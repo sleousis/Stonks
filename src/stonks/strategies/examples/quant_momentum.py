@@ -24,7 +24,7 @@ param, or every daily-bar ticker in the lake) once per day and answers
 picks. :meth:`score_universe` is the same selection over explicit tickers.
 A ticker is ranked only with ``formation_bars + 1`` bars of history (names
 listed mid-window wait) and a last bar no older than
-:data:`~stonks.strategies.examples._cross_section.MAX_STALENESS_DAYS`
+:data:`~stonks.strategies._common.MAX_STALENESS_DAYS`
 (delisted names drop out). Run it on daily bars with
 ``rebalance_every_bars = 1`` so the rebalance session is not skipped.
 """
@@ -45,11 +45,10 @@ from stonks.features.momentum import (
     trailing_return_skip,
 )
 from stonks.portfolio.base import ConstructionInput, get_constructor
-from stonks.strategies._common import LakeBarCaches
+from stonks.strategies._common import LakeBarCaches, is_fresh
 from stonks.strategies.base import BaseStrategy
 from stonks.strategies.examples._cross_section import (
     CrossSectionMemo,
-    is_fresh,
     lake_universe,
     orders_from_constructor,
     parse_universe,
@@ -206,7 +205,7 @@ class QuantMomentum(BaseStrategy):
     ) -> list[Order]:
         day, _ = session_cutoff(as_of)
         months = [int(m) for m in str(self.params["rebalance_months"]).split(",")]
-        if not is_quarter_rebalance_day(day, months):
+        if not is_quarter_rebalance_day(day, months, portfolio.last_decided):
             return []
         signals = {t: 1.0 for r, t in my_picks if r > 0}
         inp = ConstructionInput(

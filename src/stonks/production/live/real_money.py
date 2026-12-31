@@ -17,8 +17,13 @@ from stonks.store.state import SqliteState
 
 
 def _default_is_live(settings: Any) -> bool:
+    """``settings`` are the app's, or the tick's own (``TickSettings``),
+    which carry the answer already."""
     from stonks.execution.brokers import broker_mode
 
+    resolved = getattr(settings, "broker_mode", None)
+    if resolved is not None:
+        return resolved == "live"
     try:
         return broker_mode(settings) == "live"
     except Exception:  # a broken broker block reads as live: the safe side
@@ -32,6 +37,16 @@ def portfolio_trades_real_money(state: SqliteState, settings: Any, portfolio_id:
     if trades_real_money(get_stage(state, portfolio_id)):
         return True
     return portfolio_id == DEFAULT_PORTFOLIO_ID and _default_is_live(settings)
+
+
+def run_trades_real_money(settings: Any, books: int | None) -> bool | None:
+    """Whether a trading run now sends real-money orders: the system broker is
+    a live account, or ``books`` (:func:`stages.real_money_books`) trade
+    through their own broker. ``None`` when ``books`` could not be read and
+    the system broker does not settle it: unknown, never "no"."""
+    if _default_is_live(settings):
+        return True
+    return None if books is None else books > 0
 
 
 def any_real_money(state: SqliteState, settings: Any, portfolio_ids: Iterable[str]) -> bool:

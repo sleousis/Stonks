@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import time
 import traceback
+from collections import deque
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
@@ -29,7 +30,7 @@ from stonks.core.interval import Interval
 from stonks.core.progress import step
 from stonks.ingest.adjustment import adj_ratio, adjustment_drift
 from stonks.ingest.key_refusals import forget_refusal, record_refusal
-from stonks.ingest.metadata_bundle import CompanyPart, MetadataBundle
+from stonks.ingest.metadata_bundle import CompanyData, CompanyPart, MetadataBundle
 from stonks.ingest.minimal_profile import minimal_profile
 from stonks.ingest.quality import (
     BarQualityChecker,
@@ -43,7 +44,7 @@ from stonks.ingest.quality import (
 from stonks.ingest.quality_config import DataQualityConfig
 from stonks.ingest.redact import format_exception, redact_secrets
 from stonks.ingest.reference_schemas import TreasuryCurve
-from stonks.ingest.run_errors import ABORTED_MESSAGE, plain_run_error
+from stonks.ingest.run_errors import ABORTED_MESSAGE, outage_error, plain_run_error
 from stonks.ingest.schemas import (
     DefiTvlRow,
     FinancialStatementsBundle,
@@ -58,11 +59,20 @@ from stonks.ingest.sources.base import (
     DataSourceError,
     KeyRefusedError,
     SchemaDriftError,
+    SourceUnavailableError,
+    is_transient,
 )
+from stonks.ingest.spans import intraday_requests
 from stonks.ingest.volume_repair import Correction, correct_volume
 from stonks.logging import get_logger
 from stonks.notify.base import Notification, Notifier
-from stonks.store.bars import BarPartitionUnreadable, TickerCaseClashError
+from stonks.store.bars import (
+    BarPartitionDamaged,
+    BarPartitionUnreadable,
+    ParquetBarStore,
+    TickerCaseClashError,
+    read_without_damaged,
+)
 from stonks.store.corporate_actions import (
     actions_failed_on,
     clear_actions_failure,
@@ -88,6 +98,13 @@ _SOFT_FAIL_EXCEPTIONS = (
     BarPartitionUnreadable,
     TickerCaseClashError,
 )
+
+#: Units in a row a source may fail to answer (:func:`is_transient`) before
+#: the run takes it for an outage and stops.
+OUTAGE_AFTER = 5
+#: While the main source is down and a fallback serves: tickers between two
+#: requests that check whether it is back.
+_ASK_AGAIN_EVERY = 50
 
 #: A running update moves its ``ingest_runs.heartbeat_at`` at most this
 #: often (seconds), so the stuck check sees a hang, not a long run.
@@ -128,6 +145,34 @@ class IngestRunResult:
     #: Metadata runs only: the failed tickers whose splits or dividends could
     #: not be read. The others failed on another part of their data.
     events_unread: tuple[str, ...] = ()
+    #: The source did not answer: the run stopped early (:data:`OUTAGE_AFTER`),
+    #: or got an answer for none of a shorter list.
+    outage: bool = False
+    #: The units counted in ``failed`` that were never asked for, because the
+    #: run stopped on an outage or a refused key.
+    not_tried: tuple[str, ...] = ()
+
+
+class _MainSource:
+    """Whether the main source of a run with a fallback is worth asking.
+    After :data:`OUTAGE_AFTER` unanswered tickers in a row the fallback is
+    asked straight away, and the main source every now and then."""
+
+    def __init__(self) -> None:
+        self._silent = 0
+        self._skipped = 0
+
+    def ask(self) -> bool:
+        if self._silent < OUTAGE_AFTER:
+            return True
+        self._skipped += 1
+        return self._skipped % _ASK_AGAIN_EVERY == 0
+
+    def answered(self) -> None:
+        self._silent = self._skipped = 0
+
+    def silent(self) -> None:
+        self._silent += 1
 
 
 class IngestPipeline:
@@ -187,6 +232,7 @@ class IngestPipeline:
         self._lake = lake
         self._quality = quality if quality is not None else BarQualityChecker()
         self._fallback = fallback
+        self._main = _MainSource()
         self._notifier = notifier
         self._stop = stop or (lambda: False)
         self._clock = clock or (lambda: datetime.now(UTC))
@@ -225,13 +271,14 @@ class IngestPipeline:
             kind="prices",
             tickers=tickers,
             interval=Interval.DAY_1,
-            fetch=lambda src, t: fetch(src, t, starts.get(t, since), until),
+            fetches=[lambda src, t: fetch(src, t, starts.get(t, since), until)],
             fallback_fetch=_ranged(
                 fetch, ranges or {t: [(s, until)] for t, s in starts.items()}, since, until
             ),
             to_df=_prices_to_df,
             upsert=lambda df: self._lake.upsert_prices(df, volume_basis="as_traded"),
             as_of=until,
+            refetch=lambda src, t, s: fetch(src, t, s, None),
         )
 
     def _starts_at_last_bar(self, tickers: Sequence[str], since: date) -> dict[str, date]:
@@ -240,15 +287,25 @@ class IngestPipeline:
         if not tickers:
             return {}
         names = list(dict.fromkeys(tickers))
-        rows = self._lake.con.execute(
-            f"""
-            SELECT ticker, MAX(timestamp) FROM {self._lake.bars_for(names, Interval.DAY_1)}
-             WHERE ticker = ANY(?) AND interval = '1d' GROUP BY ticker
-            """,
-            [names],
-        ).fetchall()
+
+        def last_bars(names: list[str]) -> list[tuple[Any, ...]]:
+            return self._lake.con.execute(
+                f"""
+                SELECT ticker, MAX(timestamp) FROM {self._lake.bars_for(names, Interval.DAY_1)}
+                 WHERE ticker = ANY(?) AND interval = '1d' GROUP BY ticker
+                """,
+                [names],
+            ).fetchall()
+
+        # a damaged series is fetched whole when its turn comes (_run_bars)
+        rows, _ = read_without_damaged(self._lake, names, Interval.DAY_1, last_bars)
         last = {str(t): cast(date, pd.Timestamp(ts).date()) for t, ts in rows}
         return {t: day for t, day in last.items() if day < since}
+
+    @property
+    def lake(self) -> DuckDBLake:
+        """The lake this pipeline writes."""
+        return self._lake
 
     def run_intraday_bars(
         self,
@@ -259,15 +316,29 @@ class IngestPipeline:
         *,
         ranges: DateRanges | None = None,
     ) -> IngestRunResult:
-        def fetch(src: DataSource, t: str, s: date | None, u: date | None) -> Iterable[Any]:
-            return src.fetch_intraday_bars(t, interval, s, u)
+        """Intraday bars of ``tickers`` over ``[since, until]``. A range
+        longer than one request of the source may span is fetched and stored
+        one request at a time, oldest first. A request that fails ends its
+        ticker: it counts as failed, and what came before stays stored.
 
+        ``ranges`` come from a caller that cut its gaps itself: they narrow
+        what a fallback source is asked for and are left alone."""
+        today = self._clock().astimezone(UTC).date()
+
+        def fetch(src: DataSource, t: str, s: date | None, u: date | None) -> Iterable[Any]:
+            # a fallback may span fewer days than the source it stands in for
+            for start, end in intraday_requests(src, interval, s, u, today):
+                yield from src.fetch_intraday_bars(t, interval, start, end)
+
+        asks: Sequence[tuple[date | None, date | None]] = [(since, until)]
+        if not ranges:
+            asks = intraday_requests(self._source, interval, since, until, today)
         return self._run_bars(
             kind=f"intraday:{interval.code}",
             tickers=tickers,
             interval=interval,
-            fetch=lambda src, t: fetch(src, t, since, until),
-            fallback_fetch=_ranged(fetch, ranges, since, until),
+            fetches=[lambda src, t, s=s, u=u: fetch(src, t, s, u) for s, u in asks],
+            fallback_fetch=_ranged(fetch, ranges, since, until) if ranges else None,
             to_df=_intraday_to_df,
             upsert=lambda df: self._lake.upsert_bars(
                 df, interval=interval, volume_basis="as_traded"
@@ -286,7 +357,7 @@ class IngestPipeline:
 
         def ingest(ticker: str) -> dict[str, Any]:
             bundle = self._source.fetch_fundamentals(ticker)
-            self._upsert_statements_bundle(bundle)
+            self._upsert_statements([bundle])
             return {
                 "income_rows": len(bundle.income),
                 "balance_rows": len(bundle.balance),
@@ -298,15 +369,16 @@ class IngestPipeline:
             units=[({"ticker": t}, partial(ingest, t)) for t in tickers],
         )
 
-    def _upsert_statements_bundle(self, bundle: FinancialStatementsBundle) -> None:
-        # Atomic *per ticker* (not per run): a downstream NOT NULL
-        # violation on one of the three tables rolls back the other two
-        # so the ticker either has all three statements applied or
-        # none at all. Other tickers in the same run are unaffected.
+    def _upsert_statements(self, bundles: Sequence[FinancialStatementsBundle]) -> None:
+        # Atomic: a downstream NOT NULL violation on one of the three tables
+        # rolls back the other two, so a company either has all three
+        # statements applied or none at all.
         with self._lake.transaction():
-            self._lake.upsert_income_statement(_rows_to_df(bundle.income))
-            self._lake.upsert_balance_sheet(_rows_to_df(bundle.balance))
-            self._lake.upsert_cash_flow_statement(_rows_to_df(bundle.cashflow))
+            self._lake.upsert_income_statement(_rows_to_df([r for b in bundles for r in b.income]))
+            self._lake.upsert_balance_sheet(_rows_to_df([r for b in bundles for r in b.balance]))
+            self._lake.upsert_cash_flow_statement(
+                _rows_to_df([r for b in bundles for r in b.cashflow])
+            )
 
     def run_macro_indicators(
         self,
@@ -432,7 +504,8 @@ class IngestPipeline:
         the whole market) and economic events for ``countries`` (``None``:
         every country). Each calendar is one unit of soft-fail accounting,
         so a vendor outage on one never blocks the others; a source without
-        a calendar counts that unit as failed."""
+        a calendar counts that unit as failed. A whole-market answer also
+        notes the future events it no longer lists (REQ-NOTIF-EVENT-5)."""
         from stonks.calendars.store import CalendarStore
 
         store = CalendarStore(self._lake)
@@ -441,11 +514,19 @@ class IngestPipeline:
 
         def earnings() -> dict[str, Any]:
             rows = list(self._source.fetch_earnings_calendar(start, end, picked))
-            return {"rows": store.upsert_earnings(rows, source=sid)}
+            out = {"rows": store.upsert_earnings(rows, source=sid)}
+            if picked is None:  # only a whole-market answer shows what is gone
+                out["withdrawn"] = store.withdraw_unlisted("earnings", rows, start, end, source=sid)
+            return out
 
         def dividends() -> dict[str, Any]:
             rows = list(self._source.fetch_dividend_calendar(start, end, picked))
-            return {"rows": store.upsert_dividends(rows, source=sid)}
+            out = {"rows": store.upsert_dividends(rows, source=sid)}
+            if picked is None:
+                out["withdrawn"] = store.withdraw_unlisted(
+                    "dividends", rows, start, end, source=sid
+                )
+            return out
 
         def economic() -> dict[str, Any]:
             chosen = list(countries) if countries is not None else None
@@ -622,6 +703,23 @@ class IngestPipeline:
             kind="insider_filings", units=[({"ticker": t}, partial(ingest, t)) for t in tickers]
         )
 
+    def run_european_facts(self, leis: Sequence[str], years: Sequence[int]) -> IngestRunResult:
+        """Pull the yearly figures of EU and UK companies, each correction a
+        new version known from the day after the index added its report, into
+        ``european_fact_versions`` (REQ-LEAD-HIST-14). One company, by its
+        LEI, is one unit."""
+        from stonks.store.european_facts import store_european_facts
+
+        source: Any = self._source
+
+        def ingest(lei: str) -> dict[str, Any]:
+            rows = source.fetch_european_facts(lei, years)
+            return {"rows": store_european_facts(self._lake, rows)}
+
+        return self._run_units(
+            kind="european_facts", units=[({"ticker": x}, partial(ingest, x)) for x in leis]
+        )
+
     def run_filed_facts(self, tickers: Sequence[str]) -> IngestRunResult:
         """Pull each company's statement figures as filed, every correction
         a new version with its filing's accession number and ``known_at``,
@@ -699,6 +797,7 @@ class IngestPipeline:
         result = self._run_units(
             kind="metadata",
             units=[({"ticker": t}, partial(ingest, t)) for t in tickers],
+            on_not_tried=self._actions_not_tried if brings_actions else None,
         )
         if not brings_actions:
             return result
@@ -712,19 +811,22 @@ class IngestPipeline:
         """Pull only ``parts`` of each ticker's data (one
         :meth:`DataSource.fetch_company_data` call) and upsert them in one
         transaction per ticker: statements (with their versions), the
-        metadata tables and fund holdings. One ticker is one unit."""
+        metadata tables and fund holdings. One ticker is one unit.
+
+        When the source has every answer in hand, one transaction takes them
+        all (:meth:`_store_together`)."""
         chosen = tuple(parts)
+        stored = self._store_together(tickers, chosen)
         brings_actions = bool({"dividends", "splits"} & set(chosen))
 
         def ingest(ticker: str) -> dict[str, Any]:
             with self._actions_fetch(ticker) if brings_actions else nullcontext():
                 data = self._source.fetch_company_data(ticker, chosen)
-                with self._lake.transaction():
-                    if data.statements is not None:
-                        self._upsert_statements_bundle(data.statements)
-                    self._upsert_bundle(data.metadata)
-                    if data.fund_holdings:
-                        self._lake.upsert_fund_holdings(_rows_to_df(data.fund_holdings))
+                if ticker not in stored:
+                    with self._lake.transaction():
+                        if data.statements is not None:
+                            self._upsert_statements([data.statements])
+                        self._upsert_company(data)
                 _refuse_missing(ticker, data.metadata, "splits", "dividends")
             _refuse_missing(ticker, data.metadata)
             return {"kinds_found": _non_empty_parts(data.metadata)}
@@ -732,7 +834,46 @@ class IngestPipeline:
         return self._run_units(
             kind="company:" + ",".join(sorted(chosen)),
             units=[({"ticker": t}, partial(ingest, t)) for t in tickers],
+            on_not_tried=self._actions_not_tried if brings_actions else None,
         )
+
+    def _store_together(
+        self, tickers: Sequence[str], parts: tuple[CompanyPart, ...]
+    ) -> frozenset[str]:
+        """Store the companies' data in one transaction and return the tickers
+        it holds. A statement upsert costs the same for one company as for
+        many, so together they take a fraction of the time.
+
+        Nothing is stored when any part of it fails: the caller then writes
+        one company at a time, so a bad row costs only its own ticker."""
+        if not self._source.in_hand:
+            return frozenset()
+        found: dict[str, CompanyData] = {}
+        for ticker in tickers:
+            try:
+                found[ticker] = self._source.fetch_company_data(ticker, parts)
+            except Exception:  # the ticker's own turn reports it
+                continue
+        statements = [d.statements for d in found.values() if d.statements is not None]
+        if len(statements) < 2:
+            return frozenset()
+        try:
+            with self._lake.transaction():
+                self._upsert_statements(statements)
+                for data in found.values():
+                    self._upsert_company(data)
+        except Exception as exc:
+            self._log.warning(
+                "company.batch_failed", tickers=len(found), error=format_exception(exc)
+            )
+            return frozenset()
+        return frozenset(found)
+
+    def _upsert_company(self, data: CompanyData) -> None:
+        """Everything of ``data`` but the statements."""
+        self._upsert_bundle(data.metadata)
+        if data.fund_holdings:
+            self._lake.upsert_fund_holdings(_rows_to_df(data.fund_holdings))
 
     @contextmanager
     def _actions_fetch(self, ticker: str) -> Iterator[None]:
@@ -747,6 +888,13 @@ class IngestPipeline:
                 record_actions_failure(self._lake, ticker, format_exception(exc), at)
             raise
         clear_actions_failure(self._lake, ticker)
+
+    def _actions_not_tried(self, tickers: Sequence[str]) -> None:
+        """Remember the tickers a stopped run never asked for like the ones
+        that failed: their splits and dividends of the day are not known."""
+        at = self._clock().astimezone(UTC).replace(tzinfo=None)
+        for ticker in tickers:
+            record_actions_failure(self._lake, ticker, "the update stopped before it", at)
 
     def _upsert_bundle(self, bundle: MetadataBundle) -> None:
         # Atomic per ticker (C2): if any single upsert raises, every prior
@@ -838,27 +986,48 @@ class IngestPipeline:
         kind: str,
         tickers: Sequence[str],
         interval: Interval,
-        fetch: Callable[[DataSource, str], Iterable[Any]],
+        fetches: Sequence[Callable[[DataSource, str], Iterable[Any]]],
         to_df: Callable[[Iterable[Any]], pd.DataFrame],
         upsert: Callable[[pd.DataFrame], Any],
         as_of: date | None,
         fallback_fetch: Callable[[DataSource, str], Iterable[Any]] | None = None,
+        refetch: Callable[[DataSource, str, date], Iterable[Any]] | None = None,
     ) -> IngestRunResult:
         """Bar flavour of :meth:`_run_units`: fetch (with fallback) →
-        DataFrame → validate → upsert the clean rows, quarantine the rest."""
+        DataFrame → validate → upsert the clean rows, quarantine the rest.
+        A ticker's ``fetches`` run in order, each stored before the next.
+
+        A ticker with a damaged bar file gets the lost years back first, from
+        the rows in hand when they hold them whole, else from ``refetch`` (its
+        bars since a day). Without ``refetch`` it fails."""
         quality = RunQuality()
+        self._main = _MainSource()
         run: dict[str, int] = {}
         stored: set[str] = set()
         stale_ref = as_of or datetime.now(UTC).date()
 
-        def ingest(ticker: str) -> dict[str, Any]:
+        def store(
+            ticker: str, fetch: Callable[[DataSource, str], Iterable[Any]]
+        ) -> tuple[int, int]:
+            """Fetch and store one part; its rows and the ones set aside."""
             rows, supplier = self._fetch_with_fallback(fetch, ticker, fallback_fetch)
-            if supplier != self._source.source_id:
-                quality.supplied_by[ticker] = supplier
-            if not rows:
-                quality.warnings.append(
-                    SeriesWarning(ticker, "no_data", 0, "the source returned no bars")
+            try:
+                return keep(ticker, rows, supplier)
+            except BarPartitionDamaged:
+                if replace_damaged(ticker, rows, supplier):
+                    return keep(ticker, rows, supplier)
+                first = self._first_bar_on_record(ticker, interval)
+                if refetch is None or first is None:
+                    raise
+                since, again = first, refetch
+                rows, supplier = self._fetch_with_fallback(
+                    lambda src, t: again(src, t, since), ticker
                 )
+                if not replace_damaged(ticker, rows, supplier):
+                    raise
+                return keep(ticker, rows, supplier)
+
+        def as_frame(ticker: str, rows: list[Any]) -> pd.DataFrame:
             frame = to_df(rows)
             if not frame.empty:
                 # a source may answer with its own symbol; the series is the
@@ -867,6 +1036,33 @@ class IngestPipeline:
             if interval == Interval.DAY_1:
                 cls = self._lake.get_asset_classes([ticker]).get(ticker)
                 frame = drop_open_sessions(frame, self._sessions, ticker, self._clock(), cls)
+            return frame
+
+        def replace_damaged(ticker: str, rows: list[Any], supplier: str) -> bool:
+            """Put the damaged years of ``ticker`` back from ``rows``, when
+            they hold them whole. The rows go through the checks as a series
+            of their own: the stored one cannot be read."""
+            frame = as_frame(ticker, rows)
+            if frame.empty:
+                return False
+            stamps = frame["timestamp"] if "timestamp" in frame.columns else frame["date"]
+            years = pd.to_datetime(stamps, utc=True).dt.year
+            lost = cast(pd.DataFrame, frame[years.isin(self._damaged_years(ticker, interval))])
+            if lost.empty:
+                return False
+            try:
+                with self._tag(run["id"], supplier):
+                    upsert(self._sound(lost, ticker, interval, stale_ref))
+            except BarPartitionDamaged:
+                return False
+            self._log.warning("bars.damaged_refetched", ticker=ticker, bars=len(lost))
+            return True
+
+        def keep(ticker: str, rows: list[Any], supplier: str) -> tuple[int, int]:
+            """Check and store ``rows``."""
+            if supplier != self._source.source_id:
+                quality.supplied_by[ticker] = supplier
+            frame = as_frame(ticker, rows)
             clean, quarantined = self._validate(
                 frame, ticker, interval, stale_ref, run["id"], supplier, quality
             )
@@ -880,7 +1076,20 @@ class IngestPipeline:
                 # a price-only ticker still needs an asset class to trade
                 profile = minimal_profile(ticker, source_id=supplier)
                 self._lake.insert_missing_instruments(_rows_to_df([profile]))
-            return {"rows": len(rows), "quarantined": quarantined, "supplied_by": supplier}
+            return len(rows), quarantined
+
+        def ingest(ticker: str) -> dict[str, Any]:
+            rows = quarantined = 0
+            for fetch in fetches:
+                got, bad = store(ticker, fetch)
+                rows += got
+                quarantined += bad
+            if not rows:
+                quality.warnings.append(
+                    SeriesWarning(ticker, "no_data", 0, "the source returned no bars")
+                )
+            supplier = quality.supplied_by.get(ticker, self._source.source_id)
+            return {"rows": rows, "quarantined": quarantined, "supplied_by": supplier}
 
         try:
             result = self._run_units(
@@ -900,6 +1109,41 @@ class IngestPipeline:
         summary = quality.to_dict()
         self._alert(result, summary, quality.breaches(self._quality.config))
         return replace(result, quality=summary)
+
+    def _damaged_years(self, ticker: str, interval: Interval) -> set[int]:
+        store = self._lake.bar_store
+        if not isinstance(store, ParquetBarStore):
+            return set()
+        files = store.damaged_files([ticker], interval).get(ticker, [])
+        return {int(path.parent.name.removeprefix("year=")) for path in files}
+
+    def _first_bar_on_record(self, ticker: str, interval: Interval) -> date | None:
+        """The day of the series' first bar as the index has it, ``None``
+        when the lake keeps no index (the files cannot be asked)."""
+        if not self._lake.bar_series_ready():
+            return None
+        span = self._lake.bar_spans([ticker], interval).get(ticker)
+        return None if span is None else span[0].date()
+
+    def _sound(
+        self, frame: pd.DataFrame, ticker: str, interval: Interval, as_of: date
+    ) -> pd.DataFrame:
+        """``frame`` without the rows the quality check refuses, judged with
+        no stored history."""
+        if not self._quality.config.enabled:
+            return cast(pd.DataFrame, frame.dropna(subset=list(_PRICE_COLUMNS)))
+        timed = frame
+        if "timestamp" not in frame.columns:
+            timed = frame.assign(timestamp=pd.to_datetime(frame["date"]))
+        batch = self._quality.check(
+            timed,
+            interval=interval,
+            history=pd.DataFrame(),
+            splits=splits_frame(self._lake, [ticker]),
+            as_of=as_of,
+            asset_class=self._lake.get_asset_classes([ticker]).get(ticker),
+        )
+        return cast(pd.DataFrame, frame[~batch.rejected_mask])
 
     def _readjust(self, ticker: str, clean: pd.DataFrame, quality: RunQuality) -> pd.DataFrame:
         """Bring the stored daily bars that ``clean`` does not replace onto
@@ -966,15 +1210,26 @@ class IngestPipeline:
         """Rows for ``ticker`` and the id of the source that supplied them,
         refused unless their volume is as traded (``ingest/share_volume.py``).
         A soft-fail on the primary is retried once on the fallback; if both
-        fail, one :class:`DataSourceError` carries both errors."""
-        try:
-            return refuse_other_basis(fetch(self._source, ticker)), self._source.source_id
-        except KeyRefusedError:
-            raise  # the run ends on a refused key (REQ-DATA-SRC-13)
-        except _SOFT_FAIL_EXCEPTIONS as exc:
-            if self._fallback is None:
-                raise
-            primary_error = format_exception(exc)
+        fail, one :class:`DataSourceError` carries both errors. A primary
+        that stopped answering is left out (:class:`_MainSource`)."""
+        primary_down = True
+        primary_error = "not asked, it did not answer for the tickers before"
+        if self._fallback is None or self._main.ask():
+            try:
+                rows = refuse_other_basis(fetch(self._source, ticker))
+                self._main.answered()
+                return rows, self._source.source_id
+            except KeyRefusedError:
+                raise  # the run ends on a refused key (REQ-DATA-SRC-13)
+            except _SOFT_FAIL_EXCEPTIONS as exc:
+                if self._fallback is None:
+                    raise
+                primary_error = format_exception(exc)
+                primary_down = is_transient(exc)
+                if primary_down:
+                    self._main.silent()
+                else:
+                    self._main.answered()
         fallback_id = self._fallback.source_id
         self._log.warning(
             "ticker.fallback", ticker=ticker, fallback=fallback_id, error=primary_error
@@ -983,7 +1238,8 @@ class IngestPipeline:
             rows = (fallback_fetch or fetch)(self._fallback, ticker)
             return refuse_other_basis(rows), fallback_id
         except _SOFT_FAIL_EXCEPTIONS as exc:
-            raise DataSourceError(
+            both_down = primary_down and is_transient(exc)
+            raise (SourceUnavailableError if both_down else DataSourceError)(
                 f"{self._source.source_id}: {primary_error}; "
                 f"fallback {fallback_id}: {format_exception(exc)}"
             ) from exc
@@ -1130,8 +1386,17 @@ class IngestPipeline:
         event: str = "ticker",
         on_open: Callable[[int], None] | None = None,
         quality: RunQuality | None = None,
+        on_not_tried: Callable[[Sequence[str]], None] | None = None,
     ) -> IngestRunResult:
         """Run each ``(log_context, work)`` unit under one ``ingest_runs`` row.
+
+        Outage: :data:`OUTAGE_AFTER` units in a row that the source did not
+        answer (:func:`is_transient`) end the run ``error`` with the rest
+        counted as failed, so a source that hangs never holds the lake for
+        hours. The last of them is taken from the end of the list, so a
+        stretch of bad tickers cannot stop the ones after it.
+        ``on_not_tried`` gets the units never asked for when the run ends on
+        an outage, a refused key or a cancel.
 
         ``work()`` fetches + upserts one unit and returns extra fields for
         the success log line. Soft-fail exceptions count the unit as failed
@@ -1152,6 +1417,9 @@ class IngestPipeline:
         own_quality = quality is None
         run_quality_ = quality if quality is not None else RunQuality()
         units = list(units)
+        waiting = deque(units)
+        silent = 0
+        not_tried: list[str] = []
         self._close_orphans()
         run_id = self._lake.open_ingest_run(source=self._source.source_id, kind=kind)
         if on_open is not None:
@@ -1166,6 +1434,7 @@ class IngestPipeline:
         last_error: str | None = None
         last_exc: BaseException | None = None
         refused = False
+        outage = False
         beat = time.monotonic()
         left: list[str] = []
         try:
@@ -1174,15 +1443,19 @@ class IngestPipeline:
                 self._tag(run_id, self._source.source_id),
                 step("fetch", "Fetching", total=len(units), unit=unit) as fetching,
             ):
-                for i, (context, work) in enumerate(units):
-                    if i and self._stop():
-                        left = [str(c.get("ticker", c)) for c, _ in units[i:]]
+                while waiting:
+                    if len(waiting) < len(units) and self._stop():
+                        left = [_unit_name(c) for c, _ in waiting]
                         log.info("run.stopped_early", left=len(left))
                         break
                     checkpoint()  # a cancelled or overdue job stops between units
                     if time.monotonic() - beat >= HEARTBEAT_SECONDS:
                         self._lake.touch_ingest_run(run_id)
                         beat = time.monotonic()
+                    # one unanswered unit short of an outage, ask the last
+                    # unit: a bad stretch of the list ends here, an outage not
+                    probe = silent == OUTAGE_AFTER - 1
+                    context, work = waiting.pop() if probe else waiting.popleft()
                     fetching.detail(_unit_detail(context, failed))
                     try:
                         fields = work()
@@ -1190,19 +1463,19 @@ class IngestPipeline:
                         # REQ-DATA-SRC-13: every later request fails the same
                         # way, so the run stops here and ends ``error``.
                         # this unit and every one not tried yet failed
-                        rest = units[ok + failed :]
-                        failed += len(rest)
-                        failed_units.extend(str(c.get("ticker", c)) for c, _ in rest)
+                        not_tried = [_unit_name(c) for c, _ in waiting]
+                        failed += 1 + len(not_tried)
+                        failed_units += [_unit_name(context), *not_tried]
                         last_error = format_exception(exc)
                         last_exc = exc
                         refused = True
                         record_refusal(exc.source_id, exc.key_fingerprint)
                         log.error(f"{event}.key_refused", **context, error=last_error)
-                        fetching.advance(len(rest))
+                        fetching.advance(1 + len(not_tried))
                         break
                     except _SOFT_FAIL_EXCEPTIONS as exc:
                         failed += 1
-                        name = str(context.get("ticker", context))
+                        name = _unit_name(context)
                         failed_units.append(name)
                         drifted = drift_fields(exc)
                         if drifted:
@@ -1219,7 +1492,16 @@ class IngestPipeline:
                         last_exc = exc
                         log.warning(f"{event}.failed", **context, error=last_error)
                         fetching.advance()
-                        continue
+                        silent = silent + 1 if is_transient(exc) else 0
+                        if silent < OUTAGE_AFTER:
+                            continue
+                        outage = True
+                        not_tried = [_unit_name(c) for c, _ in waiting]
+                        failed += len(not_tried)
+                        failed_units += not_tried
+                        log.error("run.source_down", not_tried=len(not_tried), error=last_error)
+                        fetching.advance(len(not_tried))
+                        break
                     except Exception as exc:
                         if storage_failure(exc) is not None:
                             # a full disk or a lost lake fails every later
@@ -1230,7 +1512,8 @@ class IngestPipeline:
                         # admins get an alert naming it, so a code bug never
                         # hides as quiet partial runs. Ctrl-C still aborts.
                         failed += 1
-                        name = str(context.get("ticker", context))
+                        silent = 0
+                        name = _unit_name(context)
                         failed_units.append(name)
                         last_error = format_exception(exc)
                         last_exc = exc
@@ -1241,15 +1524,18 @@ class IngestPipeline:
                         fetching.advance()
                         continue
                     ok += 1
+                    silent = 0
                     log.info(f"{event}.ingested", **context, **fields)
                     fetching.advance()
                 fetching.detail(_unit_detail({}, failed))
-            status = "error" if refused else _status(ok, failed)
+            status = "error" if refused or outage else _status(ok, failed)
         except BaseException as exc:
             # BaseException on purpose: SystemExit / KeyboardInterrupt must
             # also close the row to a terminal status before propagating.
             if isinstance(exc, Cancelled):
                 # asked to stop: the units before it stay stored
+                if on_not_tried is not None:
+                    on_not_tried([_unit_name(c) for c, _ in waiting])
                 self._lake.close_ingest_run(
                     run_id,
                     tickers_ok=ok,
@@ -1278,25 +1564,32 @@ class IngestPipeline:
             log.error("run.aborted", status="error", error=last_error)
             raise
 
+        if not_tried and on_not_tried is not None:
+            on_not_tried(not_tried)
         # REQ-DATA-ING-10: a plain sentence for everyone, the raw
         # (credential-scrubbed) error and any traceback for admins.
         failing = status in ("error", "partial") and last_exc is not None
+        said: str | None = None
+        if failing and last_exc is not None:
+            if outage:
+                said = outage_error(last_exc, not_tried=len(not_tried))
+            else:
+                said = plain_run_error(last_exc, failed=failed, total=len(units))
         self._lake.close_ingest_run(
             run_id,
             tickers_ok=ok,
             tickers_failed=failed,
             status=status,
-            error=(
-                plain_run_error(last_exc, failed=failed, total=len(units))
-                if failing and last_exc is not None
-                else None
-            ),
+            error=said,
             error_detail=(
                 "\n\n".join(t for t in (last_error, unexpected_detail) if t) if failing else None
             ),
         )
         if ok and not refused:
             forget_refusal(self._source.source_id)
+        # a list too short to reach the limit is an outage too when the
+        # source answered for none of it
+        outage = outage or (failed > 0 and silent == failed == len(units))
         log.info("run.finished", status=status, tickers_ok=ok, tickers_failed=failed)
         if unexpected:
             self._alert_unexpected(run_id, kind, unexpected)
@@ -1310,6 +1603,8 @@ class IngestPipeline:
             unexpected=tuple(name for name, _ in unexpected),
             unexpected_errors=dict(unexpected),
             left=tuple(left),
+            outage=outage,
+            not_tried=tuple(not_tried),
         )
         if own_quality and run_quality_.warnings:
             record_run_quality(self._lake, run_id, run_quality_)
@@ -1383,6 +1678,11 @@ def _traceback_text(exc: BaseException) -> str:
 
 #: Progress unit names for ``_run_units`` events that are not plain nouns.
 _UNIT_WORDS = {"macro": "indicator"}
+
+
+def _unit_name(context: dict[str, Any]) -> str:
+    """A unit's ticker, or its whole log context when it has none."""
+    return str(context.get("ticker", context))
 
 
 def _unit_detail(context: dict[str, Any], failed: int) -> str | None:

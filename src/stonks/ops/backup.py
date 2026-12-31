@@ -65,6 +65,7 @@ import json
 import os
 import platform
 import re
+import secrets
 import shutil
 import sqlite3
 import subprocess
@@ -91,7 +92,7 @@ from stonks.logging import get_logger
 from stonks.ops import disk
 from stonks.ops.config import BackupRetention
 from stonks.ops.one_at_a_time import OperationBusyError, exclusive
-from stonks.store.bars import ParquetBarStore
+from stonks.store.bars import ParquetBarStore, is_damaged
 from stonks.store.bars_mirror import BarFile, MirrorResult, mirror_partitions
 from stonks.store.duck import connect_memory
 from stonks.store.filelock import FileLock
@@ -128,6 +129,8 @@ _LINK_WORKERS = min(8, os.cpu_count() or 1)
 _WALK_CHUNK = 32
 #: Bar files between two progress updates of a walk.
 _PROGRESS_EVERY = 5000
+#: About how many bar files verify opens (:func:`_damaged_bars`).
+_BAR_SAMPLE = 500
 #: Bar problems verify lists before it only counts the rest.
 _MAX_BAR_PROBLEMS = 50
 
@@ -184,10 +187,21 @@ class BackupRef:
 class VerifyReport:
     backup: Path
     problems: list[str] = field(default_factory=list)
+    #: Bar files (of the ones looked at) whose content cannot be decoded. The
+    #: live store holds the same file, so refusing the whole backup, or a
+    #: restore from it, over one of them would only lose more.
+    damaged_bars: list[str] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
+        """The backup is complete and what was written: it can be stored,
+        sent and restored."""
         return not self.problems
+
+    @property
+    def findings(self) -> list[str]:
+        """Everything a person who asks for a check should read."""
+        return [*self.problems, *(f"{f}: damaged, its bars are lost" for f in self.damaged_bars)]
 
 
 # ---- targets ---------------------------------------------------------------------
@@ -731,14 +745,18 @@ def _read_bar_index(path: Path) -> Iterator[tuple[str, int]]:
             yield rel, int(size)
 
 
-def _check_bars(backup: Path, facts: dict[str, Any], cancel: Cancel) -> list[str]:
-    """Problems of the bar files against the index: missing, resized or
-    unlisted files. One merge of two sorted streams, so memory stays flat
-    however many files there are."""
+def _check_bars(backup: Path, facts: dict[str, Any], cancel: Cancel) -> tuple[list[str], list[str]]:
+    """Problems of the bar files against the index (missing, resized or
+    unlisted files), and an even sample of the files to open. One merge of
+    two sorted streams, so memory stays flat however many files there are."""
     root = backup / LAKE_BARS
     index = backup / facts["index"]
     if not index.is_file():
-        return [f"{facts['index']}: missing"]
+        return [f"{facts['index']}: missing"], []
+    sample: list[str] = []
+    every = max(1, int(facts.get("files", 0)) // _BAR_SAMPLE)
+    # another part of the store each time, so in the end every file is seen
+    offset = secrets.randbelow(every)
     problems: list[str] = []
     more = 0
 
@@ -767,6 +785,8 @@ def _check_bars(backup: Path, facts: dict[str, Any], cancel: Cancel) -> list[str
             else:
                 if want[1] != got[1]:
                     problem(f"{LAKE_BARS}/{got[0]}: size {got[1]} != {want[1]}")
+                elif seen % every == offset:
+                    sample.append(got[0])
                 want = next(expected, None)
                 seen += 1
                 if seen % _PROGRESS_EVERY == 0:
@@ -775,7 +795,25 @@ def _check_bars(backup: Path, facts: dict[str, Any], cancel: Cancel) -> list[str
         checking.update(done=seen)
     if more:
         problems.append(f"{LAKE_BARS}: {counted(more, 'more bar problem')}")
-    return problems
+    return problems, sample
+
+
+def _damaged_bars(backup: Path, sample: list[str], cancel: Cancel) -> list[str]:
+    """Those files of ``sample`` whose content cannot be decoded: names and
+    sizes cannot show a file that a power cut filled with zeros."""
+    root = backup / LAKE_BARS
+    out: list[str] = []
+    con = connect_memory()
+    try:
+        for rel in sample:
+            cancel()
+            if is_damaged(con, root / rel):
+                out.append(f"{LAKE_BARS}/{rel}")
+    finally:
+        con.close()
+    if out:
+        _log.error("backup.damaged_bars", backup_id=backup.name, files=out[:_MAX_BAR_PROBLEMS])
+    return out
 
 
 def _sha256(path: Path) -> str:
@@ -796,7 +834,8 @@ def read_manifest(backup: str | Path) -> dict[str, Any]:
 
 def verify_backup(backup: str | Path, *, cancel: Cancel | None = None) -> VerifyReport:
     """Check every file's size and SHA-256 against the manifest (the bar
-    files' sizes against the bar index), then open the copies read-only
+    files' sizes against the bar index, and the content of a sample of them,
+    see :attr:`VerifyReport.damaged_bars`), then open the copies read-only
     (SQLite ``integrity_check``, DuckDB open) and compare schema versions
     and row counts. A component whose files fail the checks is not opened.
     ``cancel`` is called inside every loop and may raise to stop."""
@@ -842,7 +881,8 @@ def _verify(backup: Path, check: Cancel) -> VerifyReport:
         if rel != MANIFEST and rel not in listed:
             report.problems.append(f"{rel}: not in the manifest")
     if bars:
-        bar_problems = _check_bars(backup, bars, check)
+        bar_problems, sample = _check_bars(backup, bars, check)
+        report.damaged_bars.extend(_damaged_bars(backup, sample, check))
         report.problems.extend(bar_problems)
         if bar_problems:
             bad.add("lake")
@@ -1128,12 +1168,11 @@ def _check_free_space(paths: DataPaths, dest: Path, *, margin_pct: float, cancel
     """Refuse a backup its disk cannot hold, in a plain sentence, before a
     single file is written (REQ-OPS-BAK-21). Nothing is pruned."""
     needed = backup_space_needed(paths, dest, margin_pct=margin_pct, cancel=cancel)
-    free = disk.disk_space(dest).free
-    if free < needed:
-        _log.warning("backup.no_space", needed=needed, free=free)
+    short = disk.shortage(dest, needed, "the backup disk")
+    if short is not None:
+        _log.warning("backup.no_space", needed=needed, detail=short)
         raise BackupError(
-            f"not enough free space for a backup: it needs about {disk.format_bytes(needed)} "
-            f"and the backup disk has {disk.format_bytes(free)} free. Free some space or point "
+            f"not enough free space for a backup: {short}. Free some space or point "
             "[backup].dir at a bigger disk; older backups were kept."
         )
 

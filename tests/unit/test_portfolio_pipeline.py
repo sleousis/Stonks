@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -16,6 +17,7 @@ from stonks.portfolio.pipeline import (
     build_orders,
     vols_from_history,
 )
+from stonks.production.asked_price import AskedPrice, asked_price
 
 AS_OF = date(2026, 3, 20)
 PRICES = {"X": 10.0, "Y": 20.0, "Z": 50.0, "H": 5.0}
@@ -89,6 +91,33 @@ def test_single_winner_hands_the_book_to_the_best_pick_via_decide():
     assert (order.ticker, order.side, order.strategy_id) == ("Z", "buy", "b")
     assert order.client_id == "2026-03-20:b:Z:buy"
     assert result.attribution == {"Z": {"b": 1.0}}
+
+
+def test_a_limit_the_winner_set_is_named_as_its_own():
+    """REQ-EXEC-ORD-16: a limit on a run's order is otherwise read as the price band's."""
+
+    class Swing(Recorder):
+        def decide(self, my_picks, portfolio, prices, as_of):
+            return [
+                replace(o, order_type="limit", limit_price=48.0)
+                for o in super().decide(my_picks, portfolio, prices, as_of)
+            ]
+
+    result = build_orders(
+        {"a": {"Z": 0.5}},
+        BookInput(portfolio=Portfolio(cash=1_000.0)),
+        _market(),
+        strategies={"a": Swing("a")}.__getitem__,
+    )
+    [order] = result.orders
+    asked = asked_price(
+        order.order_type,
+        order.limit_price,
+        ticker="Z",
+        tick_id="tick_1",
+        context=order.decision_context,
+    )
+    assert asked == AskedPrice("limit", 48.0, None)
 
 
 def test_single_winner_keeps_threshold_filtering_to_the_signal_phase():
@@ -273,3 +302,34 @@ def test_vols_from_history_annualises_recent_returns():
     )
     assert set(vols) == {"X"}
     assert 0.05 < vols["X"] < 0.4
+
+
+class _Banded:
+    """A ranking strategy whose sell rank is below its buy rank."""
+
+    def band_scores(self, as_of):
+        return {"A": 1.0, "H": 0.6, "X": 0.5}
+
+    def decide(self, my_picks, portfolio, prices, as_of):  # pragma: no cover
+        raise AssertionError("the target route never asks")
+
+
+def test_a_book_sized_from_scores_keeps_a_name_inside_the_sell_band():
+    """REQ-LEAD-RANK-12: H left the top slice and stays, X is nobody's and N
+    fell out of the band, so both go."""
+    book = BookInput(
+        portfolio=Portfolio(cash=100.0, positions={"H": 1.0, "X": 1.0, "N": 1.0}),
+        construction=ConstructionSettings(method="equal_weight_top_n"),
+        strategy_weights={"rank": 0.5, "other": 0.5},
+        prior_attribution={"H": {"rank": 1.0}, "X": {"other": 1.0}, "N": {"rank": 1.0}},
+    )
+    prices = {"A": 100.0, "B": 100.0, "H": 100.0, "X": 100.0, "N": 100.0}
+    market = MarketView(as_of=date(2026, 1, 30), prices=prices)
+    signals = {"rank": {"A": 1.0}, "other": {"B": 1.0}}
+    deciders = {"rank": _Banded(), "other": object()}
+    result = build_orders(signals, book, market, strategies=lambda sid: deciders[sid])
+    sold = {o.ticker for o in result.orders if o.side == "sell" and o.quantity >= 1.0}
+    assert sold == {"X", "N"}
+    assert result.target_book.weights["H"] > 0 and result.attribution["H"] == {"rank": 1.0}
+    without = build_orders(signals, book, market)
+    assert "H" in {o.ticker for o in without.orders if o.side == "sell"}

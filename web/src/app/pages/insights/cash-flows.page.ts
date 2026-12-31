@@ -22,6 +22,7 @@ import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-tab
 import { ExportButton } from '../../shared/ui/export-button';
 import { privateText } from '../../core/privacy/amounts';
 import { WriteError } from '../../shared/ui/figure-notes';
+import { UnconfirmedCash } from '../../shared/ui/unconfirmed-cash';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { NoBook, bookState } from '../../shared/ui/no-book';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -88,6 +89,7 @@ function rateText(rate: number): string {
     EmptyState,
     ErrorState,
     WriteError,
+    UnconfirmedCash,
   ],
   template: `
     <app-page-header [title]="'Cash flows' | t" [description]="standfirst()">
@@ -115,6 +117,13 @@ function rateText(rate: number): string {
             <h2 id="flows-title">{{ 'Deposits and withdrawals' | t }}</h2>
           </div>
           <div class="section-body">
+            @if (insights.hasValue()) {
+              <app-unconfirmed-cash
+                class="unconfirmed"
+                [moves]="insights.value().unconfirmed_inflows ?? []"
+                [currency]="currency()"
+              />
+            }
             @if (flows.error(); as err) {
               <app-error-state
                 [title]="'Could not load the cash flows' | t"
@@ -166,7 +175,7 @@ function rateText(rate: number): string {
             @if (isBroker()) {
               <p class="muted">
                 {{
-                  'This portfolio is at a broker, so its deposits and withdrawals come in with each broker sync.'
+                  "This portfolio is at a broker, so its deposits and withdrawals come in with each broker sync or from the broker's statement file. Nobody types them here."
                     | t
                 }}
               </p>

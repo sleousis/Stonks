@@ -128,11 +128,11 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
   {
     path: '/studio',
-    label: msg('Build'),
+    label: msg('Strategy Studio'),
     key: 'u',
     workspace: 'Strategies',
     permission: 'lab.run',
-    keywords: ['studio', 'build a strategy', 'rules', 'new strategy'],
+    keywords: ['studio', 'build', 'build a strategy', 'rules', 'new strategy'],
   },
   {
     path: '/lab',
@@ -175,7 +175,17 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: msg('Overview'),
     key: 'e',
     workspace: 'Portfolio',
-    keywords: ['portfolio', 'insights', 'risk', 'value', 'tax', 'cash flows'],
+    keywords: [
+      'portfolio',
+      'insights',
+      'risk',
+      'value',
+      'tax',
+      'cash flows',
+      'correlation',
+      'diversification',
+      'moves together',
+    ],
   },
   {
     // Moved from Profile (F3): your books sit with your money.

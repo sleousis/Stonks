@@ -9,6 +9,7 @@ import { StatTile } from '../ui/stat-tile';
 import { numOrNa, pctOrNa } from './result-figures';
 import { ValueText } from '../ui/value-text';
 import { ResearchOnly } from '../ui/research-only';
+import { tiedText } from './tied-text';
 
 /** One plain sentence under the table: what IC means. */
 export const IC_EXPLANATION = msg(
@@ -100,6 +101,9 @@ export function signalIcEmptyText(r: Pick<SignalIcView, 'note' | 'n_tickers'>): 
               | t
           }}
         </p>
+        @if (tied(); as text) {
+          <p class="tied explain">{{ text }}</p>
+        }
       }
     }
   `,
@@ -137,6 +141,8 @@ export function signalIcEmptyText(r: Pick<SignalIcView, 'note' | 'n_tickers'>): 
 })
 export class SignalIcResult {
   readonly result = input.required<SignalIcView>();
+  /** Said under the table when names share the buckets. */
+  protected readonly tied = computed(() => tiedText(this.result()));
 
   protected readonly explanation = IC_EXPLANATION;
   /** One plain sentence when the check could not run, never empty tiles. */

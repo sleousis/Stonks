@@ -84,7 +84,20 @@ stored lab run is scored again with the costs in its own manifest, so its number
 Set `fee_min = 0.0` for a class to turn it off.
 
 The simulator charges per fill, so an order that fills over several bars pays the least fee
-on each part. The amount is in the price's currency: a price in pence makes it one penny.
+on each part. The amount is in the major unit of the share's own currency: one pound for a
+London share, also when its price is in pence.
+
+## Changing currency in a test
+
+A test keeps its cash, values and costs in one currency. It is the one asked for
+(`account_currency`, `--currency`, "Test currency" in the console), else the one most of the
+tickers trade in. A share in another currency is converted at the rate known then: the close
+of the day before for a fill at the open, the close of the day for the value at the close.
+`[backtest.costs.conversion]` charges each such buy and sale for the conversion, with the
+figures a live book plans its conversions with. Stops and limits are compared in the share's
+own currency, so a currency move alone never fills one. Without a rate from the last trading
+day nothing is bought, and a test whose rates do not cover its window is refused with the
+pair to load.
 
 ## IBKR fees (23.2)
 
@@ -168,3 +181,51 @@ liquidity = "taker"
 `CostModelSettings.for_crypto_exchange(name)` builds the same settings in code. The route
 is chosen for the whole install today. A choice per portfolio comes with the exchange
 connection (REQ-LEAD-COIN-5), which is not built yet.
+
+## Market taxes (REQ-LAB-DATA-21)
+
+Some countries tax the purchase of their companies' shares. The rates live in
+`src/stonks/backtest/market_taxes/`, one module per country, each number with its start
+date and the official page it was read from. A new country is one new module. A number
+with no official source is left out.
+
+| Shares of | Tax on a buy | Pays nothing |
+| --- | --- | --- |
+| UK companies | 0.5% | ETFs since 2014-04-28, receipts, US listings, and companies first listed since 2025-11-27 for three years |
+| Irish companies | 1% | ETFs and funds, receipts, US and Canadian listings, and from 2026 to 2030 companies worth less than EUR 1 billion |
+| French companies | 0.2% from 2012-08-01, 0.3% from 2017, 0.4% from 2025-04-01 | ETFs and funds, and companies worth less than EUR 1 billion |
+| Italian companies | 0.12% from 2013-03-01, 0.10% from 2014, 0.20% from 2026 | ETFs and funds, and companies worth less than EUR 500 million |
+
+Sales pay nothing in these four. The country is the company's, read from its ISIN (from its
+address for a receipt). So a French share bought in London pays the French tax, and an
+American share bought in London pays none.
+
+The size of a company is its shares outstanding times its price on 1 December of the year
+before (the average of November in Italy).
+
+**Where it is charged.** The tax is part of the cost model, so lab runs, backtests, the rank
+test, paper books and the cost on an order ticket charge the same. The cost stress test
+scales it with the other costs. Figures of a real broker's own preview stay the broker's.
+
+**What we assume when the data is silent:**
+
+- No known country on a London, Dublin, Paris or Milan ticker: no tax is charged and the
+  result says so.
+- An unknown size or kind of security: the tax is charged and the result says so.
+- France and Italy tax what a person bought less what they sold in one day. We charge every
+  buy, which costs more only when both fall on one day.
+- Italy: the rate of a regulated market. A trade outside one pays twice as much.
+- Ireland: a small company is taken to have sent Revenue the notice the exemption asks for.
+- Shares on AIM (UK), and on Euronext Growth Dublin before 2026, pay nothing, but the data
+  does not mark them. List them under `exempt`.
+
+```toml
+[backtest.costs.market_taxes]
+enabled = true
+exempt = ["ABC.LSE"]
+```
+
+The tax is on in the shipped settings and in the typical and IBKR presets. A lab run stored
+before the taxes existed is scored again without them. `one_way_cost_bps`, the rough figure
+behind the factor tear sheet, leaves the tax out because it knows no company. The intraday
+engine's simulated books do not use this cost model yet.

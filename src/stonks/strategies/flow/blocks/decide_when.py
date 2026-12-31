@@ -33,6 +33,14 @@ class DecideWhen(Block):
     outputs: ClassVar[tuple[FlowType, ...]] = ("yes_no",)
     offer_words = Words("Add a comparison?", "Να προστεθεί μια σύγκριση;")
     named_inputs: ClassVar[FlowType | None] = "number"
+    likely = (
+        "measure.rsi",
+        "measure.close",
+        "measure.sma",
+        "measure.roc",
+        "measure.score",
+        "measure.formula",
+    )
 
     class Settings(BlockSettings):
         all_: list[Any] | None = Field(default=None, alias="all")
@@ -41,10 +49,10 @@ class DecideWhen(Block):
         is_: list[Any] | None = Field(default=None, alias="is")
 
     settings: ClassVar[Mapping[str, Setting]] = {
-        "all": Setting(Words("All of these are true", "Ισχύουν όλα αυτά")),
-        "any": Setting(Words("Any of these is true", "Ισχύει κάποιο από αυτά")),
-        "not": Setting(Words("This is not true", "Δεν ισχύει αυτό")),
-        "is": Setting(Words("This is true", "Ισχύει αυτό")),
+        "all": Setting(Words("All of these are true", "Ισχύουν όλα αυτά"), can_try=True),
+        "any": Setting(Words("Any of these is true", "Ισχύει κάποιο από αυτά"), can_try=True),
+        "not": Setting(Words("This is not true", "Δεν ισχύει αυτό"), can_try=True),
+        "is": Setting(Words("This is true", "Ισχύει αυτό"), can_try=True),
     }
 
     def problems(

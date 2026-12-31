@@ -133,6 +133,33 @@ def test_13f_adding_filers_read_by_acceptance_time(make_lake):
     assert before.get("inst_adding", 0) == 0
 
 
+def test_a_restatement_that_drops_the_stock_ends_the_holding(make_lake):
+    """The amended report has no line for the stock, so reading the stock's
+    own lines alone would still count the holding (REQ-DATA-SRC-17)."""
+    lake = make_lake({})
+    q1, q4 = date(2025, 3, 31), date(2024, 12, 31)
+    role = {"report_role": "restatement", "amendment_number": 1}
+    rows = [
+        _holding("F1", q4, datetime(2025, 2, 10, 16), 100.0, "a1"),
+        _holding("F1", q1, datetime(2025, 5, 10, 16), 150.0, "a2"),
+        _holding("F1", q1, datetime(2025, 6, 10, 16), 10.0, "a3")
+        | role
+        | {"ticker": "B.US", "cusip": "000000001"},
+        _holding("F2", q4, datetime(2025, 2, 10, 16), 100.0, "b1"),
+        _holding("F2", q1, datetime(2025, 5, 10, 16), 90.0, "b2"),
+        # shares the first report left out are added to it
+        _holding("F2", q1, datetime(2025, 6, 10, 16), 30.0, "b3")
+        | role
+        | {"report_role": "new_holdings"},
+    ]
+    lake.upsert_institutional_holdings(pd.DataFrame(rows))
+    for source in (lake, view(lake, AS_OF)):
+        got = ownership(source, ["A.US"], AS_OF, {})["A.US"]
+        assert (got["inst_adding"], got["inst_cutting"]) == (1, 0)
+    before = ownership(view(lake, date(2025, 6, 2)), ["A.US"], date(2025, 6, 2), {})["A.US"]
+    assert (before["inst_adding"], before["inst_cutting"]) == (1, 1)
+
+
 def test_missing_tables_are_unavailable(make_lake):
     assert ownership(make_lake({}), ["A.US"], AS_OF, {})["A.US"] == {"status": "unavailable"}
     assert ownership(object(), ["A.US"], AS_OF, {})["A.US"] == {"status": "unavailable"}

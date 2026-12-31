@@ -6,8 +6,10 @@ from __future__ import annotations
 
 import asyncio
 import threading
+import time
 from datetime import UTC, datetime
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 from ib_async import (
@@ -15,6 +17,7 @@ from ib_async import (
     CommissionReport,
     Contract,
     ContractDetails,
+    DOMLevel,
     Execution,
     Fill,
     Order,
@@ -28,6 +31,7 @@ from ib_async import (
 )
 from ib_async.client import Client
 
+from stonks.execution.brokers.ibkr import ib_async_client
 from stonks.execution.brokers.ibkr.client import (
     IbApiError,
     IbConnectionError,
@@ -87,14 +91,35 @@ class FakeIB:
         self.shortable: dict[int, tuple[float, float]] = {}
         self.mkt_requests: list = []
         self.mkt_cancels: list = []
+        #: con ids whose snapshot never ends
+        self.quiet: set[int] = set()
+        #: The start-up read of the positions gets no answer.
+        self.positions_time_out = False
+        #: conId -> (bids, asks) as (price, size), or an IBKR error code
+        self.books: dict = {}
+        self.depth_requests: list = []
+        self.depth_cancels: list = []
+        self.depth_open = self.depth_most = 0
+        self.depth_tickers: dict = {}
         self.all_open: list[Trade] = []
         self.all_open_calls = 0
 
     def isConnected(self):
         return self.connected
 
-    async def connectAsync(self, host, port, clientId, timeout, readonly):  # noqa: ASYNC109
+    async def connectAsync(
+        self,
+        host,
+        port,
+        clientId,
+        timeout,  # noqa: ASYNC109
+        readonly,
+        raiseSyncErrors=False,
+    ):
         self.connect_calls += 1
+        if self.positions_time_out and raiseSyncErrors:
+            # as ib_async, which only logs it without the flag
+            raise ConnectionError(["positions request timed out"])
         if self.refuse:
             self.refuse -= 1
             raise ConnectionRefusedError("refused")
@@ -144,6 +169,8 @@ class FakeIB:
     async def reqTickersAsync(self, *contracts):
         out = []
         for c in contracts:
+            if c.conId in self.quiet:
+                await asyncio.Event().wait()
             t = Ticker(contract=c, time=NOW, marketDataType=3)
             t.bid, t.ask = 1.0, 1.2
             out.append(t)
@@ -165,6 +192,38 @@ class FakeIB:
     def cancelMktData(self, contract):
         self.mkt_cancels.append(contract.conId)
         return True
+
+    def reqMktDepth(self, contract, rows, smart):
+        """The book arrives a little later, or an error does. A contract that
+        is streaming gives the ticker it has, as ib_async does."""
+        if contract.conId in self.depth_tickers:
+            return self.depth_tickers[contract.conId]
+        self.depth_requests.append((contract.conId, rows, smart))
+        self.depth_open += 1
+        self.depth_most = max(self.depth_most, self.depth_open)
+        t = SimpleNamespace(domBids=[], domAsks=[], time=NOW)
+        self.depth_tickers[contract.conId] = t
+        answer = self.books.get(contract.conId)
+        loop = asyncio.get_running_loop()
+        if isinstance(answer, int):
+            loop.call_later(0.01, lambda: self.errorEvent.emit(900, answer, "no depth", contract))
+        elif answer is not None:
+
+            def arrive():
+                t.domBids = [DOMLevel(p, s, "X") for p, s in answer[0]]
+                t.domAsks = [DOMLevel(p, s, "X") for p, s in answer[1]]
+
+            loop.call_later(0.01, arrive)
+        return t
+
+    def cancelMktDepth(self, contract, smart):
+        """Ends the stream for everyone who reads the contract."""
+        t = self.depth_tickers.pop(contract.conId, None)
+        if t is None:
+            return
+        t.domBids, t.domAsks = [], []
+        self.depth_open -= 1
+        self.depth_cancels.append((contract.conId, smart))
 
     def placeOrder(self, contract, order):
         order.orderId = len(self.trades) + 1
@@ -283,6 +342,58 @@ def test_error_event_tracks_the_link(pair):
     ib.connected = False
     c.connect()
     assert not c.status().competing
+
+
+def test_an_answered_time_read_ends_a_competing_session_notice(pair):
+    c, ib = pair
+    c.connect()
+    ib.errorEvent.emit(5, 10197, "no market data during competing session", None)
+    c.server_time()
+    assert not c.status().competing
+    # a notice that comes while the read is out stays
+    read = ib.reqCurrentTimeAsync
+
+    async def told_meanwhile():
+        ib.errorEvent.emit(6, 10197, "no market data during competing session", None)
+        return await read()
+
+    ib.reqCurrentTimeAsync = told_meanwhile
+    c.server_time()
+    assert c.status().competing
+
+
+def test_a_start_that_never_read_the_positions_is_not_a_connection():
+    """It would read as an account that holds nothing."""
+    ib = FakeIB()
+    ib.positions_time_out = True
+    c, _ = client(ib)
+    try:
+        with pytest.raises(IbConnectionError, match="positions"):
+            c.connect_within(0.0)
+        assert not c.status().connected
+    finally:
+        c.close()
+
+
+def quotes_client(ib: FakeIB) -> IbAsyncClient:
+    ep = IbEndpoint("gw", 4004, 11, connect_timeout=1, request_timeout=1, snapshot_timeout=0.2)
+    c = IbAsyncClient(ep, ib_factory=lambda: ib, sleep=lambda s: None)
+    c.connect()
+    return c
+
+
+def test_one_quiet_ticker_keeps_the_quotes_of_the_others():
+    ib = FakeIB()
+    ib.quiet = {77}
+    c = quotes_client(ib)
+    try:
+        quiet = IbContract(77, "QUIET", "STK", "USD", "SMART")
+        assert [s.con_id for s in c.snapshots([quiet, IB_AAPL])] == [265598]
+        assert [s.con_id for s in c.option_snapshots([IB_AAPL, quiet])] == [265598]
+        with pytest.raises(TimeoutError):  # nobody answered: not "no quotes"
+            c.snapshots([quiet])
+    finally:
+        c.close()
 
 
 def test_reads_map_to_our_types(pair):
@@ -428,6 +539,7 @@ def test_completed_trades_use_the_filled_quantity_and_log_reason(pair):
                   [TradeLogEntry(NOW, "Inactive", "no funds", 201)])  # fmt: skip
     ib.completed = [trade]
     (t,) = c.completed_trades()
+    assert t.reason_code == 201
     assert (t.action, t.filled, t.perm_id, t.status, t.reason, t.avg_fill_price) == (
         "SELL",
         5.0,
@@ -493,6 +605,89 @@ def test_shortability_streams_generic_tick_236_then_cancels(pair):
         (1, "236", False),
     ]
     assert ib.mkt_cancels == [265598, 1]
+
+
+# ---- market depth (REQ-LEAD-TICK-5) -------------------------------------------------
+
+
+def test_a_book_is_read_once_and_cancelled(pair):
+    c, ib = pair
+    c.connect()
+    ib.books = {265598: ([(10.0, 5.0), (9.9, 6.0), (9.8, 1.0)], [(10.1, 7.0)])}
+    (book,) = c.depth([IB_AAPL], 2)
+    assert book.bids == ((10.0, 5.0), (9.9, 6.0))  # never more levels than asked for
+    assert book.asks == ((10.1, 7.0),)
+    assert (book.con_id, book.time) == (265598, NOW)
+    assert ib.depth_requests == [(265598, 2, True)]
+    assert ib.depth_cancels == [(265598, True)]
+
+
+def test_a_login_without_depth_gives_an_empty_book_at_once(pair):
+    c, ib = pair
+    c.connect()
+    ib.books = {265598: 10092}
+    started = time.monotonic()
+    (book,) = c.depth([IB_AAPL], 10)
+    assert (book.bids, book.asks) == ((), ())
+    assert time.monotonic() - started < 1.5  # it does not wait out the deadline
+    assert ib.depth_open == 0
+
+
+def test_at_most_three_books_are_open_for_one_gateway(pair, monkeypatch):
+    c, ib = pair
+    c.connect()
+    monkeypatch.setattr(ib_async_client, "_DEPTH_WAIT_SECONDS", 0.2)
+    slots = ib_async_client._depth_slots(c.endpoint)
+    assert [slots.acquire(blocking=False) for _ in range(4)] == [True, True, True, False]
+    try:
+        assert list(c.depth([IB_AAPL], 10)) == []  # every slot is taken: no request
+        assert ib.depth_requests == []
+    finally:
+        for _ in range(3):
+            slots.release()
+
+
+def test_two_people_who_ask_for_one_book_both_get_it(pair):
+    """Brokers on several threads share a session, and ending one request
+    ends the contract's stream: the second person reads after the first."""
+    c, ib = pair
+    c.connect()
+    ib.books = {265598: ([(10.0, 5.0)], [(10.1, 7.0)])}  # thin: read for a moment
+    books: list = []
+
+    def ask() -> None:
+        books.extend(c.depth([IB_AAPL], 10))
+
+    threads = [threading.Thread(target=ask) for _ in range(2)]
+    for t in threads:
+        t.start()
+        time.sleep(0.15)
+    for t in threads:
+        t.join(10)
+    assert [b.bids for b in books] == [((10.0, 5.0),)] * 2
+    assert (len(ib.depth_requests), ib.depth_open) == (2, 0)
+
+
+def test_an_error_of_another_request_does_not_cut_a_book_short(pair):
+    c, ib = pair
+    c.connect()
+    ib.books = {265598: ([(10.0, 5.0)], [(10.1, 7.0)])}
+    arrive = ib.reqMktDepth
+
+    def request(contract, rows, smart):
+        ticker = arrive(contract, rows, smart)
+
+        def second_level():
+            ticker.domBids = [*ticker.domBids, DOMLevel(9.9, 6.0, "X")]
+
+        loop = asyncio.get_running_loop()
+        loop.call_later(0.05, lambda: ib.errorEvent.emit(901, 354, "a quote", None))
+        loop.call_later(0.2, second_level)
+        return ticker
+
+    ib.reqMktDepth = request
+    (book,) = c.depth([IB_AAPL], 10)
+    assert book.bids == ((10.0, 5.0), (9.9, 6.0))
 
 
 def test_to_order_carries_the_oca_group():

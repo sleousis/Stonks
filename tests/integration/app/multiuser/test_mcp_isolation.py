@@ -58,6 +58,7 @@ async def test_mcp_tools_never_show_or_change_another_users_rows(
         f"{tag}JOB",
         f"{tag}LIST",
         f"{tag}SCREEN",
+        f"{tag}PLAN",
         f"{tag}-secret",
         *other.ids.values(),
     ]
@@ -128,6 +129,7 @@ async def test_mcp_tools_never_open_another_persons_private_universe(tc, bridge,
         ("refresh_universe", named | {"confirm": True}),
         ("get_factor_values", named | {"factor": "KMID", "as_of": "2026-03-31"}),
         ("run_factor_tearsheet", named | {"factor": "KMID"} | window),
+        ("run_rank_test", named | {"factor": "KMID"} | window),
         ("run_backtest", named | {"strategy_id": "bah_active"} | window),
         ("run_screen", {"spec": named}),
     ):

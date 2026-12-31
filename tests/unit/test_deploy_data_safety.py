@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.unit.test_deploy_lib import BASH, LIB, _calls, _deploy, _server, needs_bash
+from tests.unit.test_deploy_lib import BASH, LIB, _calls, _deploy, _index, _server, needs_bash
 
 #: Breaks the tar mode named in FAKE_TAR the way a full disk does: part of
 #: the output is there. FAKE_TAR_QUIET keeps the exit code 0, as a tool that
@@ -199,6 +199,83 @@ def test_rollback_with_data_swaps_in_the_snapshot_and_keeps_the_newer_data(serve
     assert _set_aside(_data(server)) == [REPLACED]
 
 
+#: What the safety step of the real image needs: the unpacked state DB beside
+#: the live one that still holds what happened since the snapshot.
+SEES_BOTH = (
+    'grep -q older "$FAKE_DATA/.restore/unpacking/state.sqlite"'
+    ' && grep -q orders "$FAKE_DATA/state.sqlite"'
+)
+
+
+@needs_bash
+def test_rollback_with_data_makes_the_state_safe_before_it_is_live(server):
+    """The version that starts next runs the step every restore runs, on the
+    unpacked copy, and only then is it put in place and started."""
+    _snapshot_of(server, OLD_SNAPSHOT, OLDER)
+    out = _deploy(
+        server,
+        "--with-data",
+        script="rollback.sh",
+        FAKE_SECURE=SEES_BOTH,
+        FAKE_DATA=str(_data(server)),
+    )
+    assert out.returncode == 0, out.stderr
+    calls = _calls(server.parent)
+    at = calls.index("secure-tag v0.9.0")
+    paths = "--state /data/.restore/unpacking/state.sqlite --replaced /data/state.sqlite"
+    assert paths in calls[at - 1]
+    # Files of an account deleted since leave the copy that goes live.
+    assert "--data-dir /data/.restore/unpacking " in calls[at - 1]
+    assert _index(calls, " up -d") > at
+
+
+@needs_bash
+def test_a_failed_deploy_makes_the_state_safe_before_the_old_version_starts(server):
+    out = _deploy(server, "v1.1.0", FAKE_DB_INIT=BAD_MIGRATION, FAKE_DATA=str(_data(server)))
+    assert "rolled back to v1.0.0" in out.stderr
+    calls = _calls(server.parent)
+    assert _index(calls, "secure-tag v1.0.0") < _index(calls, " up -d")
+
+
+@needs_bash
+def test_a_snapshot_that_cannot_be_made_safe_is_not_put_back(server):
+    _snapshot_of(server, OLD_SNAPSHOT, OLDER)
+    out = _deploy(server, "--with-data", script="rollback.sh", FAKE_SECURE="exit 1")
+    assert out.returncode == 1
+    assert "could not make the state DB" in out.stderr
+    assert _read(_data(server)) == LIVE and _set_aside(_data(server)) == []
+    calls = _calls(server.parent)
+    assert any(" start api" in c for c in calls) and not any(" up -d" in c for c in calls)
+
+
+@needs_bash
+def test_a_crash_before_the_state_is_safe_leaves_the_old_data(server):
+    """The server stops between the unpack and the swap. The next run puts
+    nothing in place that did not go through the step."""
+    _snapshot_of(server, OLD_SNAPSHOT, OLDER)
+    assert _tool(server, f"data_tool unpack {OLD_SNAPSHOT}").stdout.strip() == "state"
+    (server.parent / "docker.log.stopped").touch()
+    out = _tool(server, "data_ready")
+    assert out.returncode == 0 and "the snapshot was NOT put back" in out.stderr
+    assert _read(_data(server)) == LIVE and not (_data(server) / ".restore").exists()
+
+
+@needs_bash
+def test_a_version_without_the_step_is_refused_before_anything_stops(server):
+    _snapshot_of(server, OLD_SNAPSHOT, OLDER)
+    out = _deploy(server, "--with-data", script="rollback.sh", FAKE_NO_SECURE="1")
+    assert out.returncode == 1 and "nothing was stopped" in out.stderr
+    assert not any(" stop " in f"{c} " or "ops drain" in c for c in _calls(server.parent))
+
+
+@needs_bash
+def test_a_snapshot_without_a_state_db_has_nothing_to_make_safe(server):
+    _snapshot_of(server, OLD_SNAPSHOT, {"lake.duckdb": b"older lake"})
+    out = _tool(server, f"snapshot_restore {OLD_SNAPSHOT}", FAKE_SECURE="exit 1")
+    assert out.returncode == 0, out.stderr
+    assert "holds no state DB" in out.stderr
+
+
 @needs_bash
 def test_rollback_refuses_a_broken_snapshot_and_starts_the_app_again(server):
     snapshot = _snapshot_of(server, OLD_SNAPSHOT, OLDER)
@@ -356,7 +433,7 @@ def _crash(server: Path, at: int = 0, **fake: str) -> Path:
     Nothing runs afterwards."""
     _snapshot_of(server, OLD_SNAPSHOT, OLDER)
     fake = fake or {"FAKE_CRASH_AT": str(at)}
-    crash = _tool(server, f"data_tool restore {OLD_SNAPSHOT} T1", **fake)
+    crash = _tool(server, f"data_tool unpack {OLD_SNAPSHOT} && data_tool swap T1", **fake)
     data = _data(server)
     assert crash.returncode != 0 and (data / ".restore").exists()
     (server.parent / "docker.log.stopped").touch()

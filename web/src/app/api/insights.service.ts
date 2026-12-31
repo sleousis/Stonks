@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 
 import { PortfolioContextService } from '../core/portfolio/portfolio-context.service';
 
+import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
 import {
   getBehaviourReport,
@@ -10,8 +11,10 @@ import {
   getLookThrough,
   getPeriodReport,
   getStrategyAgreement,
+  getTogether,
+  getValueChange,
 } from './generated/sdk.gen';
-import type { GetInsightsData } from './models';
+import type { GetInsightsData, TogetherRequest, ValueChangeView } from './models';
 
 /**
  * Portfolio insights for the picked portfolio (a synced broker account too):
@@ -27,6 +30,12 @@ export class InsightsService {
     return unwrap(getInsights({ query: { ...this.ctx.query(), ...query } }));
   }
 
+  /** Why the value changed over a period: price, currency, trades, costs and
+   * the rest per holding, with deposits apart and what is left over. */
+  valueChange(period: ValueChangeView['period']) {
+    return unwrap(getValueChange({ query: { ...this.ctx.query(), period } }));
+  }
+
   agreement() {
     return unwrap(getStrategyAgreement({ query: this.ctx.query() }));
   }
@@ -37,6 +46,16 @@ export class InsightsService {
    */
   lookThrough(top?: number) {
     return unwrap(getLookThrough({ query: { ...this.ctx.query(), top } }));
+  }
+
+  /**
+   * What moves together and what carries the risk (REQ-BOOKS-TOG-1): the
+   * picked portfolio, one of your watchlists or typed names. A read that
+   * needs a body, so its error shows on the page and never as a toast.
+   */
+  together(body: TogetherRequest) {
+    const scoped = body.source === 'portfolio' ? { ...body, ...this.ctx.query() } : body;
+    return unwrap(getTogether({ body: scoped, headers: SILENT_HEADERS }));
   }
 
   /** One month (2026-03), quarter (2026-Q1) or year (2026) of the portfolio. */

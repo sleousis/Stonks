@@ -4,7 +4,10 @@
 per portfolio in ``broker_paper`` or higher (:func:`record_gate_days`):
 
 - orders sent, filled, rejected by the broker, refused by our own rules
-  (not failures), and stuck (not terminal when the metrics were taken);
+  (not failures), and stuck (still open although the session they were for
+  is over, :func:`~stonks.production.live.unfinished.unfinished_orders`: a
+  stop that rests at the broker and an order sent for the next open are
+  not);
 - fills and fills with no commission booked;
 - fill quality: the mean TCA gap (realised shortfall minus the cost
   model's estimate, in bps) of the session's orders;
@@ -35,10 +38,13 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 import numpy as np
 
+from stonks.accounts.paper import traded_follows
+from stonks.backtest.market_taxes import MarketTaxSettings
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now
 from stonks.core.progress import counted
 from stonks.execution.brokers.base import StopSupport
 from stonks.logging import get_logger
+from stonks.plans.books import MixPlan, mix_plan_running
 from stonks.production.live.amount_costs import amount_checks
 from stonks.production.live.paper_limits import (
     PAPER_SIMULATOR_LIMITS,
@@ -46,8 +52,10 @@ from stonks.production.live.paper_limits import (
     unexercised_algo_note,
     unsupported_paper_algos,
 )
+from stonks.production.live.practice import BrokerRoute
 from stonks.production.live.settings import StageGateSettings
 from stonks.production.live.stages import (
+    PRACTICE,
     STAGES,
     LiveStage,
     get_stage,
@@ -55,7 +63,9 @@ from stonks.production.live.stages import (
     stage_history,
     stages_enabled,
 )
+from stonks.production.live.unfinished import unfinished_orders
 from stonks.production.live.uptime import window_uptime
+from stonks.production.order_kinds import PLAIN_ROUTE, OrderRoute, order_routes
 from stonks.store.state import SqliteState
 
 if TYPE_CHECKING:
@@ -64,8 +74,6 @@ if TYPE_CHECKING:
 _log = get_logger("stonks.production.live.gates")
 
 TABLE = "live_gate_days"
-#: Order states that are still working (a stuck order at the end of day).
-_WORKING = ("pending", "submitted", "accepted", "partially_filled", "pending_cancel", "unknown")
 _TRADING_DAYS = 252
 _BOOTSTRAP_DRAWS = 2000
 
@@ -201,11 +209,15 @@ def compute_gate_day(
     stage: LiveStage | None = None,
     clock: Clock = SYSTEM_CLOCK,
     fx_loader: FxLoader | None = None,
+    routes: Mapping[str, OrderRoute] | None = None,
 ) -> GateDay:
     """The gate metrics of ``portfolio_id`` for the session ``day``, read
     from the ledger. Writes nothing. ``fx_loader`` converts a deposit or
-    withdrawal in another currency for the book return."""
+    withdrawal in another currency for the book return. ``routes`` says
+    what each portfolio's broker sends for an order that leaves the time in
+    force open (as shipped when left out)."""
     settings = settings or StageGateSettings()
+    route = (routes if routes is not None else order_routes(state)).get(portfolio_id, PLAIN_ROUTE)
     d = day.isoformat()
     orders = state.sql(
         "SELECT client_id, status, COALESCE(state, status) AS fine FROM orders"
@@ -229,7 +241,9 @@ def compute_gate_day(
         orders_filled=filled,
         orders_rejected=sum(1 for s in fine if s == "rejected"),
         orders_refused=_refused(state, portfolio_id, day),
-        stuck_orders=sum(1 for s in fine if s in _WORKING),
+        stuck_orders=len(
+            unfinished_orders(state, portfolio_id, day, clock.now(), route.time_in_force)
+        ),
         fills=len(fills),
         fills_missing_commission=missing,
         tca_orders=len(gaps),
@@ -314,6 +328,7 @@ def record_gate_days(
     alert: Callable[[str, Sequence[GateDay]], None] | None = None,
     clock: Clock = SYSTEM_CLOCK,
     fx_loader: FxLoader | None = None,
+    routes: Mapping[str, OrderRoute] | None = None,
 ) -> GateDaysRun:
     """Compute and store ``day`` for every live portfolio, then alert the
     owner of each one whose last week was not clean. Only alerts: the
@@ -332,6 +347,7 @@ def record_gate_days(
                 model=model,
                 clock=clock,
                 fx_loader=fx_loader,
+                routes=routes,
             )
             with state.transaction():
                 record_gate_day(state, gate)
@@ -412,9 +428,14 @@ class GateFacts:
     #: Whether the portfolio's broker can hold one (REQ-EXEC-DOWN-10).
     #: ``None``: no broker is linked, so nothing holds a stop.
     stop_support: StopSupport | None = None
+    #: The portfolio's broker: whether it has a test account, and which
+    #: order types its check-only mode takes (REQ-LEAD-COIN-18).
+    route: BrokerRoute = field(default_factory=BrokerRoute)
     #: Checks the service layer ran itself and every promotion needs, such
     #: as the replay of recent sessions (roadmap 23.15).
     extra_checks: tuple[GateCheck, ...] = ()
+    #: The market taxes of what the portfolio traded, for its yearly cost.
+    market_taxes: MarketTaxSettings = field(default_factory=MarketTaxSettings)
 
 
 @dataclass(frozen=True)
@@ -530,7 +551,7 @@ def gate_report(
     settings = settings or StageGateSettings()
     facts = facts or GateFacts()
     current = get_stage(state, portfolio_id)
-    target = next_stage(current)
+    target = next_stage(current, test_account=facts.route.test_account)
     metrics = stage_metrics(
         state, portfolio_id, current, settings, since=stage_since(state, portfolio_id)
     )
@@ -565,19 +586,17 @@ def gate_report(
 
 def _gate_gateway_readonly(g: GateInput) -> list[GateCheck]:
     """Gate 1 (sim_paper to gateway_readonly): a broker, subscriptions that
-    finished their paper days, active strategies."""
+    finished their paper days, active strategies. A portfolio a fixed mix
+    plan runs has no follow: the plan's own paper days count instead, and
+    it needs no lab test because it claims no edge (REQ-LEAD-PLAN-3)."""
     settings, facts = g.settings, g.facts
-    subs = g.state.sql(
-        "SELECT s.strategy_id, s.mode, s.paper_days_completed, st.status FROM subscriptions s"
-        " LEFT JOIN strategies st ON st.id = s.strategy_id"
-        " WHERE s.portfolio_id = ? AND s.enabled = 1 AND s.mode IN ('paper', 'approve', 'auto')",
-        [g.portfolio_id],
-    )
-    short = sorted(
-        r["strategy_id"] for r in subs if int(r["paper_days_completed"]) < settings.min_paper_days
-    )
-    inactive = sorted(r["strategy_id"] for r in subs if r["status"] != "active")
-    fewest = min((int(r["paper_days_completed"]) for r in subs), default=0)
+    plan = mix_plan_running(g.state, g.portfolio_id)
+    if plan is not None:
+        return _mix_plan_checks(plan, facts.broker_linked, settings.min_paper_days)
+    subs = traded_follows(g.state, g.portfolio_id, today=g.today)
+    short = sorted(f.strategy_id for f in subs if f.paper_days < settings.min_paper_days)
+    inactive = sorted(f.strategy_id for f in subs if f.status != "active")
+    fewest = min((f.paper_days for f in subs), default=0)
     return [
         GateCheck(
             "broker_linked",
@@ -608,6 +627,42 @@ def _gate_gateway_readonly(g: GateInput) -> list[GateCheck]:
             "every subscribed strategy is active"
             if not inactive
             else f"not active: {', '.join(inactive)}",
+        ),
+    ]
+
+
+def _mix_plan_checks(plan: MixPlan, broker_linked: bool, need: int) -> list[GateCheck]:
+    runs = plan.acts and plan.status == "active"
+    return [
+        GateCheck(
+            "broker_linked",
+            broker_linked,
+            "the portfolio trades at a broker"
+            if broker_linked
+            else "link the portfolio to a broker connection first",
+        ),
+        GateCheck(
+            "subscriptions",
+            runs,
+            "a fixed mix plan runs this portfolio"
+            if runs
+            else "the plan of this portfolio is paused"
+            if plan.acts
+            else "the plan of this portfolio only reminds you, so let it buy on paper first",
+            value=1 if runs else 0,
+            required=1,
+        ),
+        GateCheck(
+            "paper_days",
+            plan.paper_days >= need,
+            f"the plan held its mix on paper for {counted(plan.paper_days, 'session')}",
+            value=plan.paper_days,
+            required=need,
+        ),
+        GateCheck(
+            "strategies_active",
+            True,
+            "a fixed mix claims no edge, so it needs no lab test",
         ),
     ]
 
@@ -648,6 +703,33 @@ def buyable_check(found: Mapping[str, Sequence[Any]] | None) -> GateCheck:
         value=sorted(by_ticker),
         required=0,
     )
+
+
+def _gate_exchange_practice(g: GateInput) -> list[GateCheck]:
+    """Gate 2 at an exchange with no test account (REQ-LEAD-COIN-18): all
+    that ``broker_paper`` asks, and the amount to trade, which is the cash
+    practice starts from."""
+    from stonks.production.live.allocation import get_allocation
+
+    found = get_allocation(g.state, g.portfolio_id)
+    needed = g.facts.route.currency
+    if found is None or found.amount <= 0:
+        cash = GateCheck(
+            "practice_cash", False, "set the allocation first: practice starts with it"
+        )
+    elif needed is not None and found.currency.upper() != needed.upper():
+        cash = GateCheck(
+            "practice_cash",
+            False,
+            f"set the allocation in {needed}, the currency traded at {g.facts.route.name}",
+            value=found.currency,
+            required=needed,
+        )
+    else:
+        cash = GateCheck(
+            "practice_cash", True, f"practice starts with {found.amount:g} {found.currency}"
+        )
+    return [*_gate_broker_paper(g), cash]
 
 
 def _gate_broker_paper(g: GateInput) -> list[GateCheck]:
@@ -772,10 +854,71 @@ def preopen_from_lake_check(state: SqliteState, portfolio_id: str) -> GateCheck 
     )
 
 
+def _practice_path(g: GateInput) -> GateCheck:
+    """The portfolio practised where its broker lets it: the practice stage
+    never stands in for a test account the broker has."""
+    route, stage = g.facts.route, g.metrics["stage"]
+    needed = "broker_paper" if route.test_account else PRACTICE
+    ok = stage == needed
+    return GateCheck(
+        "practice_path",
+        ok,
+        (
+            f"practised at the test account of {route.name}"
+            if route.test_account
+            else f"practised in Stonks, as {route.name} has no test account"
+        )
+        if ok
+        else f"{route.name} {'has a' if route.test_account else 'has no'} test account: move"
+        f" down and practise in {needed}",
+        value=stage,
+        required=needed,
+    )
+
+
+def _order_checks(g: GateInput) -> GateCheck:
+    """Each order type passed the exchange's check-only mode in this stay
+    at the stage (REQ-LEAD-COIN-18). An exchange without one is said so,
+    and its first real orders are the first proof."""
+    from datetime import timedelta
+
+    from stonks.production.live.order_checks import latest_order_checks
+
+    route, max_age = g.facts.route, g.settings.order_check_max_age_days
+    if not route.checked_orders:
+        return GateCheck(
+            "order_checks",
+            None,
+            f"{route.name} has no check-only mode: the first real orders are the first proof",
+        )
+    since = max(stage_since(g.state, g.portfolio_id) or date.min, g.today - timedelta(days=max_age))
+    found = latest_order_checks(g.state, g.portfolio_id, since=since)
+    passed = [k for k in route.checked_orders if k in found and found[k].passed]
+    refused = [
+        f"{k} was refused: {found[k].detail}"
+        for k in route.checked_orders
+        if k in found and not found[k].passed
+    ]
+    missing = [k for k in route.checked_orders if k not in found]
+    said = refused + (
+        [f"not checked in the last {max_age} days: {', '.join(missing)}"] if missing else []
+    )
+    return GateCheck(
+        "order_checks",
+        not said,
+        "; ".join(said) or f"{route.name} checked every order type and would take it",
+        value=passed,
+        required=list(route.checked_orders),
+    )
+
+
 def _gate_live_small(g: GateInput) -> list[GateCheck]:
     metrics, facts, settings = g.metrics, g.facts, g.settings
     return [
-        _auction_path(g),
+        _practice_path(g),
+        # an exchange has no opening auction, and orders that never left
+        # Stonks prove only so much, so its check-only mode is asked instead
+        _auction_path(g) if facts.route.test_account else _order_checks(g),
         _sessions(metrics, settings.min_broker_paper_sessions),
         _clean(metrics, settings.broker_paper_clean_sessions),
         _drift_known(metrics),
@@ -802,6 +945,7 @@ def _gate_live_small(g: GateInput) -> list[GateCheck]:
             since=stage_since(g.state, g.portfolio_id),
             sessions=int(metrics["sessions"]),
             settings=settings,
+            taxes=g.facts.market_taxes,
         ),
     ]
 
@@ -956,6 +1100,7 @@ def _gate_live_scale(g: GateInput) -> list[GateCheck]:
 _GATES: dict[LiveStage, Callable[[GateInput], list[GateCheck]]] = {
     "gateway_readonly": _gate_gateway_readonly,
     "broker_paper": _gate_broker_paper,
+    PRACTICE: _gate_exchange_practice,
     "live_small": _gate_live_small,
     "live_scale": _gate_live_scale,
 }

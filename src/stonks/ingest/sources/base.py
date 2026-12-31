@@ -11,13 +11,16 @@ Normalization and persistence are the pipeline's job; sources don't touch the la
 from __future__ import annotations
 
 import functools
+import json
 import math
 from abc import ABC, abstractmethod
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
+
+import requests
 
 from stonks.core.interval import Interval
 from stonks.ingest.calendar_schemas import DividendEventRow, EarningsEventRow, EconomicEventRow
@@ -57,6 +60,9 @@ from stonks.ingest.schemas import (
     SymbolListing,
 )
 from stonks.logging import get_logger
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 _log = get_logger("stonks.ingest.sources")
 
@@ -110,6 +116,35 @@ class RateLimitedError(DataSourceError):
     with no attempt counted."""
 
 
+class SourceUnavailableError(DataSourceError):
+    """The source did not answer, or answered with something that is not
+    data (a 5xx, a maintenance page), after its own retries. It says nothing
+    about the ticker that was asked for."""
+
+
+#: Transport failures. A later request may well work.
+_TRANSPORT_ERRORS = (
+    requests.ConnectionError,
+    requests.Timeout,
+    requests.exceptions.ChunkedEncodingError,
+)
+
+
+def is_transient(exc: BaseException) -> bool:
+    """Whether ``exc`` is about the source and not about what was asked: no
+    connection, a timeout, HTTP 429 or 5xx, or a body that is not JSON (a
+    maintenance page comes with status 200). The one rule for what a source
+    retries and for what the pipeline counts as an outage."""
+    if isinstance(exc, SourceUnavailableError | RateLimitedError | json.JSONDecodeError):
+        return True  # requests' own JSON error is a json.JSONDecodeError
+    if isinstance(exc, _TRANSPORT_ERRORS):
+        return True
+    if isinstance(exc, requests.HTTPError) and exc.response is not None:
+        status = exc.response.status_code
+        return status == 429 or status >= 500
+    return False
+
+
 class UnsupportedCapabilityError(DataSourceError):
     """The source does not offer this kind of data at all (e.g. prices from
     a DeFi-TVL vendor). A :class:`DataSourceError`, so the pipeline counts
@@ -120,6 +155,11 @@ class UnsupportedIntervalError(UnsupportedCapabilityError, ValueError):
     """The source has no bars of this size: they are aggregated from finer
     ones. It fails that ticker, not the run, and stays a ``ValueError`` for
     callers that check the interval themselves."""
+
+
+class PlanLacksDataError(DataSourceError):
+    """The source has this data, but the account's plan does not include it.
+    The message is a plain sentence a person can read."""
 
 
 class AnswerTooLargeError(DataSourceError):
@@ -284,6 +324,14 @@ class DataSource(ABC):
     #: The source works its splits and dividends out of adjusted data, so
     #: they fill gaps and never replace an event already stored.
     events_fill_gaps_only: bool = False
+    #: Every answer is in memory already, so asking for all of them first
+    #: costs nothing and one write can take the whole run.
+    in_hand: bool = False
+    #: On what terms this source gives company statements: it gives none, it
+    #: is free, it is part of the owner's present plan, or it is a paid
+    #: source of its own. A ``paid`` one works only with a written comparison
+    #: (:mod:`stonks.production.source_comparison`, REQ-LEAD-HIST-15).
+    statement_terms: Literal["none", "free", "owner_plan", "paid"] = "none"
     _answer_guard: AnswerGuardConfig = AnswerGuardConfig()
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
@@ -431,6 +479,25 @@ class DataSource(ABC):
         Sources without macro data inherit the empty default."""
         return ()
 
+    def serves_trades(self, ticker: str) -> bool:
+        """Whether :meth:`fetch_trades` covers ``ticker`` at all, whatever
+        the plan. Asks the vendor for nothing."""
+        del ticker
+        return False
+
+    def fetch_trades(self, ticker: str, start: datetime, end: datetime) -> pd.DataFrame:
+        """Every trade of ``ticker`` in ``[start, end)``, oldest first, as a
+        frame of ``timestamp`` (naive UTC), ``price``, ``size`` and ``seq``
+        (the source's own order of the day, unique within it). A frame, not
+        rows: one session of a large stock has hundreds of thousands
+        (REQ-LEAD-TICK-2). Raises :class:`PlanLacksDataError` when the plan
+        does not include it.
+
+        Optional capability: the default raises
+        :class:`UnsupportedCapabilityError`."""
+        del start, end
+        raise UnsupportedCapabilityError(f"{self.source_id} does not serve trades ({ticker!r})")
+
     def fetch_option_quotes(
         self, underlying: str, since: date | None = None, until: date | None = None
     ) -> Iterable[OptionQuoteRow]:
@@ -539,6 +606,13 @@ class DataSource(ABC):
         del since, until
         raise UnsupportedCapabilityError(
             f"{self.source_id} does not serve institutional holdings ({filer_cik!r})"
+        )
+
+    def fetch_filing_document(self, filing: CorporateFilingRow) -> str:
+        """The filing's main document as HTML, as the company wrote it: text
+        from outside, never instructions."""
+        raise UnsupportedCapabilityError(
+            f"{self.source_id} does not serve the text of filings ({filing.accession_number!r})"
         )
 
     # ---- event calendars (roadmap 20.7) ----------------------------------------

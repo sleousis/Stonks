@@ -37,11 +37,11 @@ from __future__ import annotations
 
 import os
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import duckdb
 import pandas as pd
@@ -95,6 +95,29 @@ def is_ready(con: duckdb.DuckDBPyConnection) -> bool:
     except duckdb.CatalogException:
         return False
     return bool(row and row[0] == "ready") and table_exists(con)
+
+
+def stored_series(lake: Any, interval: str, wanted: Iterable[str], *, fold_sql: str) -> list[str]:
+    """The tickers with a stored series of ``interval`` (its code), spelled
+    as stored: at least every one whose folded name (``fold_sql``, SQL over
+    ``ticker``) is in ``wanted``.
+
+    A complete index answers with just those rows. Without it the store
+    lists every series it holds, one folder each on a Parquet lake, which
+    takes minutes on a cold disk (P49). So the result may hold more names:
+    callers match them again."""
+    names = sorted(set(wanted))
+    if not names:
+        return []
+    if getattr(lake, "bar_series_ready", lambda: False)():
+        rows = lake.con.execute(
+            "SELECT ticker FROM bar_series "
+            f"WHERE interval = ? AND {fold_sql} = ANY(?) ORDER BY ticker",
+            [interval, names],
+        ).fetchall()
+        return [str(r[0]) for r in rows]
+    store = getattr(lake, "bar_store", None)
+    return list(store.series_tickers(interval)) if store is not None else []
 
 
 def set_ready(con: duckdb.DuckDBPyConnection, ready: bool, *, schema: str = "") -> None:
@@ -174,6 +197,21 @@ class Indexer:
                 self._pending.append((ticker, interval, int(year), lo, hi, n, _now()))
         finally:
             cur.close()
+
+    def held(self, interval: str, ticker: str, year: int) -> tuple[datetime, datetime, int] | None:
+        """First bar, last bar and row count on record for one partition."""
+        if not self._active():
+            return None
+        cur = self._con.cursor()
+        try:
+            row = cur.execute(
+                "SELECT first_bar, last_bar, rows FROM bar_partitions "
+                "WHERE interval = ? AND ticker = ? AND year = ?",
+                [interval, ticker, int(year)],
+            ).fetchone()
+        finally:
+            cur.close()
+        return None if row is None or row[0] is None else (row[0], row[1], int(row[2]))
 
     def write_done(self) -> None:
         if not self._pending:

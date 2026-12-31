@@ -5,7 +5,15 @@ import { AssistantService } from '../../../api/assistant.service';
 import type { AssistantStatusView } from '../../../api/models';
 import { ConfirmService } from '../../../core/confirm/confirm.service';
 import { tick } from '../../../../testing/http';
-import { AssistantMetricsPage, caseWords, evalWords, pct, roleWords, tokens } from './metrics.page';
+import {
+  AssistantMetricsPage,
+  caseWords,
+  evalPill,
+  evalWords,
+  pct,
+  roleWords,
+  tokens,
+} from './metrics.page';
 
 const ROWS = [
   {
@@ -129,11 +137,22 @@ describe('AssistantMetricsPage', () => {
     const changed = evalWords(
       status({ eval: { verified: false, lastRunAt: '2026-12-10T09:00:00Z', passRate: 0.92 } }),
     );
-    expect(changed).toContain('Not checked since the model changed');
+    expect(changed).toContain('This version has not passed the check');
     expect(evalWords(status({ eval: { verified: false } }))).toBe(
       'This model has never been checked.',
     );
     expect(tokens(null)).toBe('–');
+  });
+
+  it('CHAT-OBS-9: says passed only for a full score', async () => {
+    const { el } = await render(); // 92%
+    const line = el.querySelector('[data-testid="model-check"]')!.textContent!;
+    expect(line).toContain('Missed some checks');
+    expect(line).not.toContain('Passed its checks');
+    const at = (verified: boolean, passRate: number) =>
+      evalPill(status({ eval: { verified, passRate, lastRunAt: '2026-12-10T09:00:00Z' } })).label;
+    expect(at(true, 1)).toBe('Passed its checks');
+    expect(at(false, 1)).toBe('Needs a check');
   });
 
   it('CHAT-OBS-8: lists checked models best first and makes a passing one the default', async () => {
@@ -145,7 +164,7 @@ describe('AssistantMetricsPage', () => {
       'tiny:1b',
     ]);
     expect(rows[1].textContent).toContain('Default');
-    expect(rows[2].textContent).toContain('Scores lower');
+    expect(rows[2].textContent).toContain('Below the default');
     expect(rows[2].querySelector('button')).toBeNull();
     rows[0].querySelector('button')!.click();
     await tick();

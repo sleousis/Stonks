@@ -9,6 +9,7 @@ until its input closes. Only JSON goes back to the server.
 from __future__ import annotations
 
 import base64
+import copy
 import dataclasses
 import inspect
 import os
@@ -18,7 +19,7 @@ import types
 from pathlib import Path
 from typing import IO, Any
 
-from stonks.sandbox import guard, wire
+from stonks.sandbox import guard, kernel, wire
 
 _USER_NAMESPACE = "stonks_user_strategies"
 _MAX_REQUEST_BYTES = 1 << 31
@@ -96,7 +97,9 @@ class _Worker:
         source = Path(message["file"]).read_text(encoding="utf-8")
         module_name = str(message["module"])
         layers = ["process", "clean_environment"]
-        # Heavy libraries load before the lock-down, from the Python install.
+        # Before the libraries, so it covers every thread they start.
+        layers += kernel.lock_down(read_roots=_read_roots(), write_root=str(self._workdir))
+        # Heavy libraries load before the limits and the audit hook, from the Python install.
         import numpy  # noqa: F401
         import pandas  # noqa: F401
 
@@ -111,11 +114,8 @@ class _Worker:
             cpu_seconds=int(message["cpu_seconds"]),
             max_file_mb=int(message["max_artifact_mb"]),
         )
-        read_roots = [p for p in sys.path if p and os.path.isdir(p)]
-        read_roots += [sys.prefix, sys.base_prefix, sys.exec_prefix]
-        read_roots += [p for p in _tz_paths() if os.path.isdir(p)]
         guard.install_audit_guard(
-            read_roots=read_roots,
+            read_roots=_read_roots(),
             write_root=str(self._workdir),
             deny_roots=[str(p) for p in message.get("deny_roots", ())],
         )
@@ -202,6 +202,8 @@ class _Worker:
         if op == "drop":
             self._instances.pop(int(request["iid"]), None)
             return None
+        if op == "copy":
+            return self._add(copy.deepcopy(inst))
         if op == "estimate_return":
             lake = _LakeHandle(self)
             return inst.estimate_return(request["ticker"], request["as_of"], lake)
@@ -262,6 +264,9 @@ class _LakeHandle:
     def __init__(self, worker: _Worker) -> None:
         self.__worker = worker
 
+    def __deepcopy__(self, memo: dict[int, Any]) -> _LakeHandle:
+        return self  # a copied strategy that kept its handle reads the same lake
+
     def __getattr__(self, name: str) -> Any:
         if name.startswith("_"):
             raise AttributeError(name)
@@ -271,6 +276,14 @@ class _LakeHandle:
             return worker.lake_call(name, args, kwargs)
 
         return call
+
+
+def _read_roots() -> list[str]:
+    """The folders the worker may read: the Python install, the code on its
+    path and the time zone data."""
+    roots = [p for p in sys.path if p and os.path.isdir(p)]
+    roots += [sys.prefix, sys.base_prefix, sys.exec_prefix]
+    return roots + [p for p in _tz_paths() if os.path.isdir(p)]
 
 
 def _tz_paths() -> list[str]:

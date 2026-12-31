@@ -79,6 +79,10 @@ class Permission(StrEnum):
     #: is paper only and changes nothing for anyone else.
     STRATEGY_TRIAL = "strategy.trial"
     CODE_STRATEGIES = "strategy.code"
+    #: Do the one final check of a strategy you made, on the months its tests
+    #: keep back (owner FLOW18). It happens once, so only the person in a
+    #: signed-in browser may, never a token or the assistant (FLOW16).
+    LOCKBOX_OPEN = "strategy.lockbox"
     #: Delete a universe, or change the one the tick trades: both reach every
     #: person's portfolio, so admins only.
     UNIVERSE_ADMIN = "universe.admin"
@@ -107,6 +111,10 @@ class Permission(StrEnum):
     RISK_OVERRIDE = "risk.override"
     #: A live portfolio's allocation and account profile (roadmap 19.6, 19.7).
     LIVE_MANAGE = "live.manage"
+    #: Publish a sealed record of your own portfolio as public files
+    #: (REQ-LEAD-PUB-1): its owner only, in a signed-in browser with a fresh
+    #: second factor. The service also asks that the portfolio is theirs.
+    RECORD_PUBLISH = "records.publish"
     #: A remote lab worker claims, runs and reports lab jobs (roadmap 14.9).
     LAB_WORKER = "lab.worker"
     #: Read every component's coarse health (``GET /api/status/components``),
@@ -199,6 +207,7 @@ POLICY: dict[Permission, Rule] = {
     # Code strategies run in the sandbox (REQ-STRAT-CODE-2, -7), so any
     # trader may write one once the server turns them on.
     Permission.CODE_STRATEGIES: Rule(_TRADERS, frozenset({ApiScope.LAB, ApiScope.ADMIN})),
+    Permission.LOCKBOX_OPEN: Rule(_TRADERS, frozenset({ApiScope.LAB}), session_only=True),
     Permission.UNIVERSE_ADMIN: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.OPERATIONS_RUN: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.BACKUP_RESTORE: Rule(_ADMINS, frozenset({ApiScope.ADMIN}), step_up=True),
@@ -220,6 +229,10 @@ POLICY: dict[Permission, Rule] = {
     # fresh second factor, turns one into an order.
     Permission.ORDER_APPROVE: Rule(_TRADERS, frozenset({ApiScope.TRADE}), step_up=True),
     Permission.LIVE_MANAGE: Rule(_TRADERS, frozenset({ApiScope.TRADE}), step_up=True),
+    # Making a record public cannot be undone for copies: never an API token.
+    Permission.RECORD_PUBLISH: Rule(
+        _TRADERS, frozenset({ApiScope.TRADE}), step_up=True, session_only=True
+    ),
     # A one-time waiver of a pre-trade limit: never an API token.
     Permission.RISK_OVERRIDE: Rule(
         _TRADERS, frozenset({ApiScope.TRADE}), step_up=True, session_only=True

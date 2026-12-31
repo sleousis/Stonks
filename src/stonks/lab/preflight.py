@@ -14,7 +14,7 @@ Everything else is a warning, and an error with ``strict=True``:
 * ``late_start``: a ticker's first bar is well after the window start
   (the EODHD free tier keeps one year);
 * ``insufficient_history``: fewer bars up to the window end than the
-  strategy's ``required_history_bars``, so it can never act;
+  strategy's ``required_history_bars``, so it cannot act, or acts without its filter;
 * ``short_warmup``: fewer bars before the window start than
   ``required_history_bars``, so the start of the window is spent warming up;
 * ``ensure_incomplete``: the data fetch before the run failed, or missed
@@ -30,7 +30,9 @@ Everything else is a warning, and an error with ``strict=True``:
 * ``unknown_universe`` (always an error): the named universe has no rows;
 * ``no_delisted``: a window of five years or more with no delisted name;
 * ``zero_costs``: the dataset charges no costs (BL-13);
-* ``missing_benchmark``: the benchmark ticker has no bars in the window.
+* ``missing_benchmark``: the benchmark ticker has no bars in the window;
+* ``benchmark_no_fx_rates``: the benchmark trades in another currency than the
+  book and no rate turns it into the book's;
 * ``not_point_in_time``: a strategy that reads statements or estimates
   would read, in some years, values loaded later or with an assumed date
   (REQ-LEAD-HIST-2, :mod:`stonks.lab.evidence`). The details give each
@@ -46,8 +48,10 @@ Three checks on what the basket trades are always errors (REQ-LAB-DATA-15
 and REQ-LAB-DATA-16). They read the instrument profiles, and a ticker with
 no stored currency or asset class is left out of them:
 
-* ``mixed_currencies``: the basket trades in more than one currency (or
-  unit, pence and pounds), and backtests do not convert between them.
+* ``missing_fx_rates``: part of the basket trades in another currency than
+  the book's (``LabDataset.account_currency``), and the stored rates do not
+  cover the window. The message names the pair and the command that loads
+  it. Pence and pounds are one currency.
 * ``asset_class_not_applicable``: the strategy does not declare the
   basket's asset class (``applicable_asset_classes``). It names the class.
 * ``mixed_asset_classes``: the basket mixes asset classes and the strategy
@@ -79,7 +83,7 @@ import pandas as pd
 from stonks.backtest.benchmark import normalize_spec
 from stonks.features.forecasters.cutoff import cutoff_violations, strategy_forecast_models
 from stonks.features.forecasters.registry import forecaster_classes
-from stonks.fx.units import quote_units
+from stonks.fx.account import gaps_message, load_account_money, rate_gaps
 from stonks.lab.ensure_shortfall import EnsureShortfall
 from stonks.logging import get_logger
 from stonks.strategies.base import strategy_data_tickers
@@ -199,6 +203,7 @@ def run_preflight(
 
     if shortfall is not None:
         issues.append(ensure_issue(dataset, universe, shortfall, strict=strict))
+    _currency_rates(lake, dataset, universe, add)
     _basket_mix(lake, universe, strategy, params, add)
     _coverage(lake, universe, start, end, interval, _required_history(strategy), add)
     _quality(lake, universe, start, end, interval, add)
@@ -215,6 +220,31 @@ def run_preflight(
     return report
 
 
+def _currency_rates(lake: Any, dataset: Any, universe: list[str], add: Any) -> None:
+    """Refuse a basket whose shares cannot be turned into the book's one
+    currency over the window (module doc)."""
+    try:
+        money = load_account_money(
+            lake,
+            universe,
+            currency=getattr(dataset, "account_currency", None),
+            end=dataset.end,
+            interval=dataset.interval,
+        )
+    except Exception as exc:  # a lake with no profiles: nothing to check
+        _log.info("lab.preflight.currencies_skipped", error=str(exc))
+        return
+    gaps = rate_gaps(money, dataset.start, dataset.end)
+    if gaps:
+        add(
+            "missing_fx_rates",
+            gaps_message(money, gaps, dataset.start),
+            fatal=True,
+            currency=money.currency,
+            currencies=_grouped({t: c for t, c in money.foreign.items() if c in gaps}),
+        )
+
+
 def _basket_mix(
     lake: Any,
     universe: list[str],
@@ -222,23 +252,14 @@ def _basket_mix(
     params: Mapping[str, Any] | None,
     add: Any,
 ) -> None:
-    """Refuse a basket in more than one currency, or of an asset class the
-    strategy does not declare (module doc). Never blocks a run when the
+    """Refuse a basket of an asset class the strategy does not declare
+    (module doc). Never blocks a run when the
     profiles cannot be read."""
     try:
-        currencies = _grouped(quote_units(lake, universe))
         classes = _grouped(_asset_classes(lake, universe))
     except Exception as exc:  # a lake with no profiles: nothing to check
         _log.info("lab.preflight.mix_skipped", error=str(exc))
         return
-    if len(currencies) > 1:
-        add(
-            "mixed_currencies",
-            f"the basket trades in more than one currency ({_groups(currencies)}) and "
-            "backtests do not convert between them yet: pick tickers that trade in one currency",
-            fatal=True,
-            currencies=currencies,
-        )
     if strategy is None or not classes:
         return
     declared = declared_asset_classes(strategy, params)
@@ -518,7 +539,8 @@ def _coverage(
         add(
             "insufficient_history",
             f"the strategy needs {required} bars of history but {_names(never)} "
-            f"have at most {max(total[t] for t in never)} up to {end}, so it can never act",
+            f"have at most {max(total[t] for t in never)} up to {end}, "
+            "so it cannot act, or acts without its filter",
             tickers=never,
             required_history_bars=required,
         )
@@ -687,5 +709,27 @@ def _costs_and_benchmark(lake: Any, dataset: Any, universe: list[str], add: Any)
             "missing_benchmark",
             f"benchmark {spec!r} has no {dataset.interval} bars in the window: ingest it "
             "or pick another benchmark",
+            benchmark=spec,
+        )
+        return
+    try:
+        money = load_account_money(
+            lake,
+            universe,
+            currency=getattr(dataset, "account_currency", None),
+            also=[spec],
+            end=dataset.end,
+            interval=dataset.interval,
+        )
+    except Exception as exc:  # a lake with no profiles: nothing to check
+        _log.info("lab.preflight.benchmark_currency_skipped", error=str(exc))
+        return
+    code = money.foreign.get(spec)
+    if code and code in (gaps := rate_gaps(money, dataset.start, dataset.end)):
+        add(
+            "benchmark_no_fx_rates",
+            f"benchmark {spec!r} trades in {code} and the test keeps its money in "
+            f"{money.currency}, but there is {gaps[code]}, so the comparison is left out or "
+            "starts late",
             benchmark=spec,
         )

@@ -143,12 +143,13 @@ def make_broker(
                 portfolio_id=DEFAULT_PORTFOLIO_ID,
                 role=ibkr_role,
                 state=state,
+                lake_path=settings.lake.path,
             )
         except Exception:
             state.close()
             raise
         broker.on_close(state.close)
-        return broker
+        return _proven(broker, kind, settings)
     if kind == "alpaca":
         from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
         from stonks.execution.brokers.alpaca import AlpacaBroker
@@ -157,7 +158,7 @@ def make_broker(
         cfg = settings.brokers.alpaca
         # Roadmap 19.9: the live endpoint opens positions only while the
         # default portfolio stands at live_small or higher (closes always).
-        return guard_live_stage(
+        alpaca = guard_live_stage(
             AlpacaBroker.connect(
                 cfg.api_key.get_secret_value() if cfg.api_key else None,
                 cfg.secret_key.get_secret_value() if cfg.secret_key else None,
@@ -170,4 +171,15 @@ def make_broker(
             ),
             state_stage_lookup(settings.state.path, DEFAULT_PORTFOLIO_ID),
         )
+        return _proven(alpaca, kind, settings)
     raise ValueError(f"unknown broker kind {kind!r}")
+
+
+def _proven[B](broker: B, kind: str, settings: Settings) -> B:
+    """REQ-LEAD-BRK-5: real money takes new orders only through an adapter
+    that passed the broker checks in this version. Cancels always work."""
+    if broker_mode(settings) != "live":
+        return broker
+    from stonks.execution.brokers.conformance import guard_route, route_gate
+
+    return guard_route(broker, route_gate(kind))

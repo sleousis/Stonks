@@ -78,6 +78,20 @@ describe('RunCardWidget', () => {
     expect(finishedLines({ strategy: 's', status: 'succeeded' })[0]).toBe('Survival tests not run');
   });
 
+  it('CHAT-GENUI-13: a run with no verdict on the card never claims that no tests ran', () => {
+    const { el } = mount({ jobId: 'j', kind: 'lab_sweep', strategy: 's', status: 'succeeded' });
+    expect(el.textContent).not.toContain('Survival tests');
+    expect(finishedLines({ strategy: 's', kind: 'backtest', status: 'succeeded' })).toEqual([
+      'Survival tests not run',
+    ]);
+  });
+
+  it('CHAT-GENUI-13: a failed run gives no verdict', () => {
+    const { el } = mount({ jobId: 'j', kind: 'backtest', strategy: 's', status: 'failed' });
+    expect(el.textContent).toContain('Failed');
+    expect(el.textContent).not.toContain('Survival tests');
+  });
+
   it('CHAT-TOOL-20: a failed cancel says so and the card keeps working', async () => {
     const { f, el } = mount(
       { jobId: 'job_1', strategy: 'm', status: 'running' },

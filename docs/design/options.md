@@ -94,7 +94,7 @@ flowchart TB
   EXP -- OTM --> ZERO[Expires worthless]
 ```
 
-- **Fills.** From the day's quote only: buy at `mid + f × half-spread`, sell at `mid − f × half-spread`, `f` configurable (default 1.0, i.e. at the touch). No quote, no fill: a model price never fills in v1. Fee per contract (e.g. $0.65) through the cost model.
+- **Fills.** From the day's quote only: buy at `mid + f × half-spread`, sell at `mid − f × half-spread`, `f` configurable (default 1.0, i.e. at the touch). No quote, no fill: a model price never fills in v1. A closing combo that buys back a short leg may meet legs with an ask and no bid: it buys them at the ask, and gives up a long leg out of the money at zero (`one_sided_exit` in `options/chain.py`). A live order still needs a two-sided quote on every leg (section 11). Fee per contract (e.g. $0.65) through the cost model.
 - **Multi-leg.** `ComboOrder(legs=[(contract_id, ratio, side)], net_limit)` fills all legs or none. Legs are ordinary positions; a `position_groups (group_id, portfolio_id, structure, legs_json, opened_at)` row ties them together for risk, P&L and exits.
 - **Expiry.** At the expiry close: ITM by at least $0.01 is exercised (OCC auto-exercise); physical settlement turns into `± multiplier × qty` shares of the underlying at the strike, cash settlement credits intrinsic value. OTM expires at zero.
 - **Early assignment** of short American options, via an `AssignmentModel` seam: default assigns a short call the day before ex-dividend when its extrinsic value is below the dividend, and a deep ITM short put when extrinsic value falls below a threshold. Configurable, reported.
@@ -142,7 +142,7 @@ Validation reuses the lab: survival tests run on the equity curve; options add a
 | 2 Backtests | 17.3 | Multipliers in valuation, combo fills, expiry, assignment, position groups | Simulated only |
 | 3 Risk and paper | 17.4 | Greek and max-loss rules, option margin; paper subscriptions | Paper |
 | 4 Strategies | 17.5 | The examples above through the lab and go-live | Paper, then auto |
-| 5 Live | 17.8 | Built, off by default (section 11). Opens only with `[production.options] live`, a `live_small` stage and a per-portfolio approval level (none, covered, spreads, naked) that caps the structures. Every option order is a held ticket. | Approve by default |
+| 5 Live | 17.8 | Built, off in every portfolio until its trader sets a level (section 11). Opens only at a `live_small` stage with a per-portfolio approval level (none, covered, spreads, naked) that caps the structures, and while no admin has set `[production.options] live` to false. Every option order is a held ticket. | Approve by default |
 
 Owns, by stage: `core/options.py`, `ingest/sources/<vendor>_options.py`, lake migrations for `option_contracts`, `option_quotes` and analytics; `options/{pricing,surface,structures,selector}/*`; `backtest/{options_fills,expiry}.py` and multiplier support in `core/types.py` and `backtest/engine.py`; `production/rules/{greek_limits,max_loss,option_liquidity,expiry_rules,option_margin}.py`; `strategies/examples/options/*`.
 
@@ -175,7 +175,7 @@ The build follows the sections above, with these differences.
 - QuantLib alone covers every model (question 3): Black-Scholes with a dividend yield, Black-76, Barone-Adesi-Whaley, Bjerksund-Stensland and a binomial tree, plus implied vol. py_vollib is not used.
 - Rates and dividends come from a `PricingMarket` (`options/market.py`, roadmap 17.7). It pairs a `RateCurve` with a `DividendForecast` and builds the `PricingInputs` of a contract on a pricing day. Chains (`analyze`, `analyze_chain`), Greeks, implied vol, the leg selector, the risk view and the options backtest all take one. `PricingMarket.flat(rate)` is the old flat behaviour.
 - `TreasuryRateCurve` (`options/rates.py`) reads constant maturity Treasury yields from `bond_yield_history` (`US1M.GBOND` to `US30Y.GBOND`, set in `RateCurveSettings`). For each tenor it takes the latest yield dated on or before the pricing day, drops a yield older than `max_age_days` (10), turns the bond equivalent percent into a continuous rate and interpolates linearly in time to each expiry, flat beyond the ends. With no usable yield it uses `fallback_rate` and logs `options.rate_curve.flat_fallback` with the reason, once per day.
-- `KnownDividendForecast` (`options/dividends.py`) reads `dividends`. A future ex-date counts only when its `declaration_date` is on or before the pricing day. A row with no declaration date is not known before its ex-date. After the last known ex-date, or over the whole tenor when none is declared, the trailing year's cash over the spot fills in as a yield.
+- `KnownDividendForecast` (`options/dividends.py`) reads `dividends`. A future ex-date counts only when its `declaration_date` is on or before the pricing day. A row with no declaration date is not known before its ex-date. After the last known ex-date, or over the whole tenor when none is declared, the trailing year's cash over the spot fills in as a yield. Payments are stored per share of their ex-date, so each is divided by the splits since then, up to the pricing day (`split_adjusted_cash` in `core/corporate_actions.py`, which the screener's dividend yield uses too).
 - The models still take one continuous dividend yield. Known cash dividends become the yield with `S exp(-qT) = S - PV(dividends)`, so a European price equals the escrowed dividend model (QuantLib's `AnalyticDividendEuropeanEngine`, checked in the tests). For American options this is an approximation: the early exercise just before an ex-date is not modelled exactly.
 - A quote with no implied vol says why in `iv_reason`: `no_two_sided_quote`, `below_intrinsic`, `no_spot`, `expired` or `no_solution`. The console shows a dash with the reason behind a tap. A vendor vol of 0 counts as no vol, and a price at exactly intrinsic shows no vol but keeps its delta for risk.
 - Point in time (P12): a test shocks every yield dated after the pricing day and every dividend declared after it, and checks that prices, Greeks and implied vols do not move. The backtest has the same test end to end.
@@ -183,23 +183,24 @@ The build follows the sections above, with these differences.
 **Backtest.**
 - A separate engine, `backtest/options_engine.py`, so the stock backtest and its golden results are untouched.
 - Combos fill against the next day's quotes, not the decision day's (P12).
+- Signals read the adjusted closes (`ctx.closes`). Share sizes, strikes and the at-the-money vol use the real close of the day (`ctx.spot`), the price that fills use (P13).
 - The next dividend, used for early assignment and `ctx.next_dividends`, is the next ex-date among dividends declared on or before the day (`declaration_date` in `dividends`, roadmap 17.9). A dividend with no declaration date is not known before its ex-date (P12).
 - Position groups live in the backtest ledger. There is no SQLite table: a live combo is one ledger order per leg that carries its combo id (section 11).
 
 **Risk.**
-- Four rules at order 9: `option_greek_limits`, `option_max_loss`, `option_margin` (Reg T strategy-based or a risk-based estimate) and `short_option_guard` (approval levels 1 to 4, no naked calls, cash-secured puts). Liquidity is a leg selector filter and expiry handling is each strategy's `roll_dte`, not separate rules.
+- Four rules at order 9: `option_greek_limits`, `option_max_loss`, `option_margin` (Reg T strategy-based or a risk-based estimate) and `short_option_guard` (approval levels 1 to 4, no naked calls, cash-secured puts). A long option covers a short one of the same right only when it expires on or after it (`uncovered_shorts` in `options/risk.py`, one pairing for the guard, the loss cap and the margin). `max_loss_total` reads the loss of the whole book from its positions, so it counts the combos kept earlier in the same run and holds for live books too. A position with no price makes that loss unknown, and an unknown loss opens nothing. Liquidity is a leg selector filter and expiry handling is each strategy's `roll_dte`, not separate rules.
 - The rules read the day's option market from a new `RiskContext.options` field and keep or drop a combo as one unit.
 
 **Strategies and validation.**
 - The volatility strategy sells iron condors when at-the-money implied vol is rich against realized vol. Since the option data lane, each option ingest stores the day's at-the-money vol at 30, 60, 90 and 180 days in `option_iv_history`, and `stonks options iv-history` shows IV rank and IV percentile from rows known on the day (20 days at least). The strategy does not read them yet.
-- Data care (`src/stonks/options/data/`). A crossed, one-sided or below-intrinsic quote is stored as sent but never solved for a vol, and each run counts them on its `ingest_runs` row with the rows written. An EODHD option ingest uses the backfill's daily call budget: it asks for room before it starts, meters each request and stops softly when the allowance runs out or the vendor answers HTTP 402. A chain view is stale after 3 US trading days, views say in one line when they priced at the flat fallback rate, and an options backtest is evidence only with 60 days of real quotes per underlying.
+- Data care (`src/stonks/options/data/`). A crossed, one-sided or below-intrinsic quote is stored as sent but never solved for a vol, and each run counts them on its `ingest_runs` row with the rows written. An EODHD option ingest uses the backfill's daily call budget: it asks for room before it starts, meters each request and stops softly when the allowance runs out or the vendor answers HTTP 402. A long range loads one week at a time (`options/data/windows.py`), each week stored before the next is asked for. A load that breaks off keeps the stored weeks, counts as failed for that stock and says which day to go on from. A vendor that holds more pages than the cap fails the load instead of ending it early. A chain view is stale after 3 US trading days, views say in one line when they priced at the flat fallback rate, and an options backtest is evidence only with 60 days of real quotes per underlying.
 - Options strategies have their own catalog and are not tuned in the lab. `stonks options backtest --validate` runs the tests that apply to any equity curve: out of sample PSR, deflated Sharpe, wider fills, missing quote days and doubled fees.
 - Every options backtest (console, MCP or CLI) is one trial of its strategy in the lab's trial ledger: a `lab_runs` row with one trial scored by the window's Sharpe, budget 1, so a cancelled or failed run still counts (P2). The deflated Sharpe check counts every run of the strategy so far, or the request's `trials` when larger. The run's manifest (`options/reproduce.py`) keeps the git sha, source hash, config hash, the underlyings' bars and a fingerprint of the option chains in the window, and `stonks lab verify <run>` backtests it again and names changed chains under `option_quotes`. Each result also shows buy and hold of the underlyings over the same days from the same cash (`options/benchmark.py`, P15). The job can be cancelled while it runs and shares the lab's queue, worker cap and per-person cap.
 - The CLI is `stonks options ingest|chain|strategies|backtest`. The console and MCP came with 17.6 (section 10). Operators load chains with the CLI. The `options_chain_snapshot` job (off by default, needs the EODHD options data) stores each trading day's chains of every underlying held in a portfolio or on a watchlist, after the close, with an `ingest_runs` row of the underlyings that loaded and failed (ADV3). Live option books: any Stop trading, circuit breaker or operational halt blocks option opens and the planned rolls, while closes still go out, and the start and end of day reconcile compares option positions at IBKR with the ledger like stock (ADV9).
 
 ## 10. Console and MCP (17.6)
 
-Research only: nothing here places an order or writes to the lake.
+Nothing in this section places an order or writes to the lake. The strategies that run on paper each day are in section 12.
 
 ```mermaid
 flowchart LR
@@ -230,13 +231,13 @@ flowchart LR
 
 ## 11. Live options at IBKR (17.8)
 
-Built and off by default. The owner turns it on only after live stock trading is stable and the IBKR options data add-on (OPRA) is bought. Setup and the daily steps are in `docs/operations.md` (Live options).
+Built, and off in every portfolio until its own trader turns it on. Do that only after live stock trading is stable and the IBKR options data add-on (OPRA) is bought. Setup and the daily steps are in `docs/operations.md` (Live options).
 
 ### The gate
 
 Every live option path asks one gate (`options/live/gate.py`). An option order may **open** only when:
 
-1. `[production.options] live = true`.
+1. `[production.options] live` is true, the default. An admin can set it to false, which only stops opens (REQ-LEAD-OPT-5).
 2. the portfolio's live stage is `live_small` or higher.
 3. its options approval level is above `none`.
 
@@ -298,3 +299,36 @@ The adapter's option code is `execution/brokers/ibkr/options.py` (mapping) and `
 ### Tests
 
 Hermetic, on `FakeIbGateway` with option contracts, chain parameters, option quotes with Greeks, `BAG` orders filled leg by leg and scripted assignments: `tests/unit/test_ibkr_options.py`, `tests/unit/test_options_live.py`, `tests/integration/test_options_live_flow.py`, `tests/integration/test_options_live_gate.py`. The live contract test, `tests/integration/live/test_ibkr_options_live.py`, is written and runs once the data add-on is bought: on a paper gateway with `STONKS_RUN_LIVE_TESTS=1` and `STONKS_IBKR_OPTIONS_DATA=1`, in US market hours. It reads a chain, live quotes with Greeks and the what-if of one call spread, and never sends an order. Its checks also run hermetically in `tests/unit/test_ibkr_options_contract_checks.py`.
+
+## 12. Strategies that run each day (REQ-LEAD-OPT-1 to -5)
+
+```mermaid
+flowchart LR
+  R[Paper run] --> D[One day after the chains are stored]
+  D --> S[Submit yesterday's tickets] --> F[Fill on today's quotes]
+  F --> P[Expiries, closes, the strategy's orders] --> T[Tickets]
+  T --> E{Backtest, 20 days, one expiry}
+  E -- all done --> L[The trader starts it with real money]
+  L --> W[Each order waits as a ticket]
+```
+
+One day is one pass of `options/live/strategies.py`. It uses the live path for everything that decides whether an order may exist: `run.py` prices it, asks the gate, runs the risk rules and writes the tickets, and `production/submit.py` sends them. Only the broker differs.
+
+| Module | What it does |
+|---|---|
+| `strategy_runs.py` | The runs, their days and their orders. A fingerprint names a strategy with its settings and underlyings |
+| `book.py` | Rebuilds the strategy's book from the ledger |
+| `decide.py` | Asks the strategy with the backtest's own code, on chains and prices known by that day (P12) |
+| `paper.py` | The paper broker: fills a combo whole, at its limit, when the next stored quotes reach it |
+| `known_loss.py` | The worst loss before entry, in euro, and what covers it |
+| `documents.py` | What is known about key information documents |
+| `evidence.py` | The three things a strategy must have shown |
+| `submit_checks.py` | The last look before an order is sent |
+
+- **Why the evidence is per fingerprint.** Another delta or another stock is another strategy. Changing a setting starts the count again.
+- **Why chains must be real.** Generated chains come from our own pricer, so a strategy that sells what the pricer likes always looks good on them.
+- **What a day is.** A closed US session since the strategy started, done once. A run by hand at noon is skipped, so it does not use the day up, and past days cannot be run in a row to make up the 20.
+- **After a stop.** Nothing new opens. A real account's options still close before expiry in the `options_live` job. A paper portfolio stays in this job until its last option is closed, and those days are no evidence.
+- **What it does not do.** It never opens index options settled in cash, never sells a naked option and never buys shares in a real account.
+- **State.** Migration 159: `option_strategy_runs`, `option_strategy_days`, `option_strategy_combos`, `option_backtests`, `option_documents`. Days, orders, backtests and documents are append-only.
+- **Tests.** `tests/integration/test_options_strategies_paper.py`, `tests/integration/test_options_strategies_real.py`, `tests/integration/app/multiuser/test_option_strategies_api.py`.

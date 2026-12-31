@@ -183,6 +183,8 @@ def test_the_vendor_source_names_its_feeds():
         "us-quote": ["AAPL.US"],
         "crypto": [COIN],
         "forex": ["EURUSD.FOREX"],
+        "eu": ["VOD.LSE"],
+        "eu-quote": ["VOD.LSE"],
     }
     trade = TradeTick("AAPL.US", OPEN, 10.0, 1)
     quote = QuoteTick("AAPL.US", OPEN, 9.9, 10.1)

@@ -33,6 +33,12 @@ flowing into the bar store:
    the gap ended. Until then, and after, the status counts the gap as open.
    A ticker the vendor has no bars for leaves its gap open too, and is not
    asked again: the vendor did answer.
+   The vendor's REST minutes are final only after the close, so a ticker
+   whose source serves its newest minutes itself (``serves_recent``) is
+   filled from there within the session instead. Each ticker with minutes
+   missing in the running session is marked until they are in and stored
+   (:mod:`stonks.streaming.gaps`), and the engine opens nothing on it
+   (REQ-LEAD-LIVE-10).
 5. :class:`~stonks.streaming.health.StreamHealth` records all of it, and
    says when the source sends only delayed quotes (logged once as
    ``stream.delayed_only``). Delayed quotes build bars only with
@@ -72,9 +78,10 @@ from __future__ import annotations
 
 import random
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future, wait
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import TYPE_CHECKING, Protocol
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
@@ -91,17 +98,25 @@ from stonks.streaming.base import (
     StreamError,
     StreamingSource,
 )
+from stonks.streaming.gaps import (
+    GapBook,
+    GapStore,
+    RecentFetcher,
+    TickerGap,
+    newest_minutes,
+)
 from stonks.streaming.health import Gap, GapReason, StreamHealth
 from stonks.streaming.quality import StreamQualityGate
 from stonks.streaming.recorder import StreamRecorder
 from stonks.streaming.settings import StreamingSettings
-from stonks.streaming.silence import FeedWatch, MarketHours, ticker_hours
+from stonks.streaming.silence import FeedWatch, MarketHours, session_hours, ticker_hours
 from stonks.streaming.writer import BarSink, BarWriter
 
 if TYPE_CHECKING:
     from stonks.config import Settings
     from stonks.ingest.pipeline import IngestPipeline, IngestRunResult
     from stonks.notify import Notification
+    from stonks.raw_trades.settings import RawTradeSettings
     from stonks.store.lake import DuckDBLake
     from stonks.store.state import SqliteState
 
@@ -109,21 +124,35 @@ _log = get_logger("stonks.streaming.runner")
 
 EventSubscriber = Callable[[StreamEvent], object]
 BarSubscriber = Callable[[StreamBar], object]
+#: ``(tickers, since) -> {ticker: its newest stored 1m bar}``.
+LastStored = Callable[[Sequence[str], datetime], Mapping[str, datetime]]
 #: Sends an operator alert (``Notifier.notify``).
 AlertSink = Callable[["Notification"], object]
 
 
-def cap_symbols(tickers: Sequence[str], limit: int) -> tuple[list[str], list[str]]:
-    """``tickers`` without repeats, split into the first ``limit`` and the rest."""
+def cap_symbols(
+    tickers: Sequence[str], limit: int, slots: Callable[[str], int] = lambda _ticker: 1
+) -> tuple[list[str], list[str]]:
+    """``tickers`` without repeats, split into the first ones that fit in
+    ``limit`` subscriptions (``slots`` says how many each takes) and the rest."""
     unique = list(dict.fromkeys(tickers))
-    return unique[:limit], unique[limit:]
+    used = 0
+    for i, ticker in enumerate(unique):
+        used += slots(ticker)
+        if used > limit:
+            return unique[:i], unique[i:]
+    return unique, []
 
 
 class Backfiller(Protocol):
     def backfill(self, tickers: Sequence[str], start: datetime, end: datetime) -> int:
         """Fetch ``tickers``' bars over ``[start, end]`` into the store.
         Returns how many tickers came back. Raises when one did not: a
-        :class:`~stonks.streaming.base.BackfillError` says which."""
+        :class:`~stonks.streaming.base.BackfillError` says which.
+
+        It may also say which tickers it really filled up to a minute:
+        ``covered(tickers, last) -> set[str]``. Without that answer a
+        ticker's gap in the running session stays marked."""
         ...
 
 
@@ -133,6 +162,10 @@ class _StaleError(StreamDisconnectedError):
     def __init__(self, message: str, feeds: Sequence[str]) -> None:
         super().__init__(message)
         self.feeds = list(feeds)
+
+
+class _NewSymbolsError(StreamDisconnectedError):
+    """The symbols changed and the source cannot change them in place."""
 
 
 #: The key of a gap that covers the whole connection. Others are feed names.
@@ -168,6 +201,20 @@ class PipelineBackfiller:
             )
         return result.tickers_ok
 
+    def covered(self, tickers: Sequence[str], last: datetime) -> set[str]:
+        """The tickers with a bar at or after ``last`` that the vendor
+        wrote: a streamed bar does not count."""
+        lake = self.pipeline.lake
+        since = last.astimezone(UTC).replace(tzinfo=None)
+        until = since + timedelta(days=1)
+        out: set[str] = set()
+        for ticker in tickers:
+            frame = lake.get_bars(ticker, self.interval, since, until)
+            streamed = lake.stream_coverage(ticker, self.interval, since, until)
+            if any(ts.to_pydatetime() not in streamed for ts in frame["timestamp"]):
+                out.add(ticker)
+        return out
+
 
 class StreamRunner:
     def __init__(
@@ -181,6 +228,7 @@ class StreamRunner:
         backfiller: Backfiller | None = None,
         hours: MarketHours | None = None,
         hours_of: Callable[[str], MarketHours | None] | None = None,
+        ticker_hours: Callable[[str], MarketHours | None] | None = None,
         clock: Clock = SYSTEM_CLOCK,
         sleep: Callable[[float], object] | None = None,
         rng: random.Random | None = None,
@@ -189,6 +237,9 @@ class StreamRunner:
         max_reconnects: int | None = None,
         quality: StreamQualityGate | None = None,
         alert: AlertSink | None = None,
+        gap_store: GapStore | None = None,
+        last_stored: LastStored | None = None,
+        fetcher: RecentFetcher | None = None,
     ) -> None:
         self.source = source
         self.settings = settings
@@ -197,6 +248,7 @@ class StreamRunner:
             mode=settings.bar_mode,
             grace=timedelta(seconds=settings.bar_grace_seconds),
             accept_delayed=settings.accept_delayed_quotes,
+            coverage=source.volume_coverage,
         )
         self.writer = (
             BarWriter(
@@ -219,11 +271,33 @@ class StreamRunner:
         self.hours = hours
         #: A ticker's own calendar, for judging its feed (``hours`` when unset).
         self.hours_of = hours_of or (lambda _ticker: hours)
+        #: The session a ticker's gap is measured in: a European stock misses
+        #: its own session's minutes, whatever New York does.
+        self.ticker_hours = ticker_hours or (lambda _ticker: hours)
         self.clock = clock
         self.backoff = Backoff(settings.backoff, rng=rng)
         self.subscribers = list(subscribers)
         self.bar_subscribers = list(bar_subscribers)
+        #: Hear about bars that filled a gap, after the store has them (the
+        #: engine keeps its own lake).
+        self.gap_subscribers: list[Callable[[list[StreamBar]], object]] = []
         self.max_reconnects = max_reconnects
+        #: The tickers with minutes missing in the running session.
+        self.gaps = GapBook(
+            retry=timedelta(seconds=settings.gap_retry_seconds),
+            retry_max=timedelta(seconds=settings.gap_retry_max_seconds),
+            store=gap_store,
+        )
+        self._last_stored = last_stored
+        self._fetcher = fetcher or RecentFetcher(source.recent_minutes)
+        self._rest_retry = timedelta(seconds=settings.gap_rest_retry_seconds)
+        #: Gaps being filled from the source, with the tickers still open.
+        self._filling: list[tuple[Gap, set[str]]] = []
+        self._wanted: list[str] | None = None
+        self._wanted_lock = threading.Lock()
+        #: Filled bars the store and :attr:`gap_subscribers` do not have yet.
+        #: Their tickers count as marked until then.
+        self._filled: list[StreamBar] = []
         self.health = StreamHealth(
             source=source.source_id or type(source).__name__,
             symbol_limit=settings.max_symbols,
@@ -240,8 +314,10 @@ class StreamRunner:
         self._min_gap = timedelta(seconds=settings.min_gap_seconds)
         self._backfill_delay = timedelta(seconds=settings.backfill_delay_seconds)
         #: Gaps still open or waiting for their refill: the whole connection
-        #: (:data:`_WHOLE`) and each feed that went silent on its own.
+        #: (:data:`_WHOLE`), each feed that went silent on its own, and the
+        #: part of an ended gap that only the REST ingest can fill.
         self._gaps: dict[str | None, Gap] = {}
+        self._parts = 0
         #: When a silent feed made the runner drop the others with it.
         self._cut_at: datetime | None = None
         self._watch = FeedWatch({}, after=self._stale_after, hours_of=self.hours_of)
@@ -265,14 +341,35 @@ class StreamRunner:
         self._stop.set()
         self.source.close()
 
+    def set_tickers(self, tickers: Sequence[str]) -> None:
+        """Stream ``tickers`` from now on (REQ-LEAD-LIVE-2). Safe from
+        another thread: the loop applies it at its next event, a heartbeat
+        at the latest. Open connections stay when the source can change its
+        symbols in place."""
+        with self._wanted_lock:
+            self._wanted = list(tickers)
+
+    def marked_tickers(self) -> frozenset[str]:
+        """The tickers that miss minutes of the running session now: all of
+        them while the stream is down, those of a feed while it is silent,
+        then each until its gap is filled and stored. Safe from another
+        thread."""
+        marked = self.gaps.tickers | {bar.ticker for bar in list(self._filled)}
+        if self.source.finite:
+            return marked
+        if self._cut_at is not None:
+            return frozenset(self.tickers)
+        for gap in list(self._gaps.values()):
+            if gap.end is None:
+                marked |= frozenset(self.tickers if gap.tickers is None else gap.tickers)
+        return marked
+
     def run(self) -> StreamHealth:
         """Stream until :meth:`stop`, the end of a finite source, a refused
         login (raised) or too many reconnects (raised)."""
         self._stop.clear()
         self._apply_symbol_cap()
-        self._watch = FeedWatch(
-            self.source.by_feed(self.tickers), after=self._stale_after, hours_of=self.hours_of
-        )
+        self._watch_feeds()
         self.health.started_at = self.clock.now()
         self._startup_gap(self.health.started_at)
         finite_end = False
@@ -292,6 +389,10 @@ class StreamRunner:
                     self.health.note_error("login", str(exc))
                     _log.error("stream.auth_failed", source=self.health.source, error=str(exc))
                     raise
+                except _NewSymbolsError:
+                    # connect again at once: those seconds are a gap too
+                    start = self.health.last_event_at or self.clock.now()
+                    self._open_gap(_WHOLE, start, "disconnect")
                 except (StreamDisconnectedError, OSError, TimeoutError) as exc:
                     if self._stop.is_set():
                         break
@@ -300,10 +401,17 @@ class StreamRunner:
         finally:
             self._shutdown(drain=finite_end)
 
+    def _watch_feeds(self) -> None:
+        self._watch = FeedWatch(
+            self.source.by_feed(self.tickers), after=self._stale_after, hours_of=self.hours_of
+        )
+        self._watch.restart()
+
     def _apply_symbol_cap(self) -> None:
         limit = self.settings.max_symbols
-        kept, refused = cap_symbols(self.tickers, limit)
+        kept, refused = cap_symbols(self.tickers, limit, self.source.slots)
         self.tickers = kept
+        self.health.symbols = sum(self.source.slots(t) for t in kept)
         self.health.tickers = list(kept)
         self.health.symbol_limit = limit
         self.health.symbols_refused = refused
@@ -383,6 +491,9 @@ class StreamRunner:
                 self._on_connect(now)
             self._take_in()
             self._handle(event, now)
+            self._apply_wanted(now)
+            self._fill_gaps(now)
+            self._store_filled()
             self._maybe_backfill(self._reached or now)
             self._maybe_backfill_delayed(now)
             self._retry_refills(now)
@@ -397,13 +508,42 @@ class StreamRunner:
         self.health.state = "streaming"
         self.backoff.reset()
         self._watch.restart()
-        if self._cut_at is not None and now - self._cut_at >= self._min_gap:
-            self._open_gap(_WHOLE, self._cut_at, "stale")  # reconnecting took long
+        if self._cut_at is not None:
+            if now - self._cut_at >= self._min_gap:
+                self._open_gap(_WHOLE, self._cut_at, "stale")  # reconnecting took long
+            else:
+                self._mark_cut(self._cut_at, now)
+        self._end_gap(_WHOLE, now)
         self._cut_at = None
-        whole = self._gaps.get(_WHOLE)
-        if whole is not None and whole.end is None:
-            whole.end = now
         _log.info("stream.connected", source=self.health.source, tickers=len(self.tickers))
+
+    def _apply_wanted(self, now: datetime) -> None:
+        with self._wanted_lock:
+            wanted, self._wanted = self._wanted, None
+        if wanted is None:
+            return
+        before = list(self.tickers)
+        self.tickers = wanted
+        self._apply_symbol_cap()
+        added = [t for t in self.tickers if t not in before]
+        removed = [t for t in before if t not in self.tickers]
+        if not added and not removed:
+            return
+        self.gaps.clear(removed)
+        for ticker in removed:  # no gap waits for it any more
+            self._finish_fill(ticker, filled=True)
+        self._forget(removed)
+        self._watch_feeds()
+        # A ticker added during the session misses its first minutes, also
+        # when the change below needs a new connection.
+        gap = self._session_gap(now, added) if added else None
+        if gap is not None:
+            gap.end, gap.tickers = now, tuple(added)
+            self.health.add_gap(gap)
+            self._part(gap, now)
+        _log.info("stream.symbols_changed", added=len(added), removed=len(removed))
+        if not self.source.resubscribe(self.tickers):
+            raise _NewSymbolsError("the symbols changed")
 
     def _on_disconnect(self, exc: BaseException) -> None:
         h = self.health
@@ -479,7 +619,7 @@ class StreamRunner:
         self._watch.heard(feed, now)
         gap = self._gaps.get(feed)
         if gap is not None and gap.end is None:
-            gap.end = now  # it speaks again: the gap can be refilled
+            self._end_gap(feed, now)  # it speaks again: the gap can be refilled
 
     def _check_stale(self, now: datetime) -> None:
         silent = self._watch.judge(now)
@@ -541,12 +681,31 @@ class StreamRunner:
 
     # ---- gaps -----------------------------------------------------------------------
 
+    def _session_gap(self, now: datetime, tickers: Sequence[str]) -> Gap | None:
+        """From the first open today to now, over the sessions of ``tickers``
+        that run now. :meth:`_mark` cuts it to each ticker's own session."""
+        opens: list[datetime] = []
+        for hours in {id(h): h for t in tickers if (h := self.ticker_hours(t))}.values():
+            session = hours.session(now.date())
+            if session is not None and session.open < now < session.close:
+                opens.append(session.open)
+        return Gap(min(opens), None, "startup") if opens else None
+
     def _startup_gap(self, now: datetime) -> None:
-        if self.backfiller is None or self.hours is None:
+        if self.source.finite:
             return
-        session = self.hours.session(now.date())
-        if session is not None and session.open < now < session.close:
-            self._open_gap(_WHOLE, session.open, "startup")
+        store = self.gaps.store
+        if store is not None:
+            try:
+                left = [g for g in store.load(now.date()) if g.ticker in self.tickers]
+            except Exception as exc:
+                _log.warning("stream.gap_store_failed", error=str(exc))
+            else:
+                self.gaps.restore(left, now)
+                self._note_marks()
+        gap = self._session_gap(now, self.tickers)
+        if gap is not None:
+            self._open_gap(_WHOLE, gap.start, "startup")
 
     def _open_gap(
         self,
@@ -562,6 +721,249 @@ class StreamRunner:
         else:  # still down since an earlier gap: it just gets longer
             gap.start = min(gap.start, start)
             gap.end = None
+
+    def _recent(self, ticker: str) -> bool:
+        """Whether the source itself fills ``ticker``'s gaps in the session."""
+        return self.settings.backfill and self.source.serves_recent(ticker)
+
+    def _end_gap(self, key: str | None, now: datetime) -> None:
+        """Data flows again for the gap under ``key``: mark its tickers and
+        hand it to whoever can fill it."""
+        gap = self._gaps.get(key)
+        if gap is None or gap.end is not None:
+            return
+        if self.source.finite or not any(map(self._recent, self._covers(gap))):
+            self._mark(self._covers(gap), gap, now)
+            gap.end = now
+            return  # the REST ingest fills it all (:meth:`_maybe_backfill`)
+        self._part(gap, now)
+        del self._gaps[key]
+
+    def _covers(self, gap: Gap) -> tuple[str, ...]:
+        return tuple(self.tickers) if gap.tickers is None else gap.tickers
+
+    def _part(self, gap: Gap, now: datetime) -> None:
+        """Mark a gap that ends ``now`` and split it by who fills it: the
+        source its own tickers now, the REST ingest the others later. The
+        marks come first, so :meth:`marked_tickers` never misses one."""
+        tickers = self._covers(gap)
+        recent = tuple(t for t in tickers if self._recent(t))
+        rest = tuple(t for t in tickers if t not in recent)
+        other = Gap(gap.start, now, gap.reason, tickers=rest) if recent and rest else gap
+        if recent:
+            self._mark(recent, gap, now)
+        if rest:
+            self._mark(rest, other, now)
+            self._parts += 1
+            self._gaps[f"rest {self._parts}"] = other
+        if other is not gap:
+            self.health.add_gap(other)
+            gap.tickers = recent
+        gap.end = now
+
+    def _mark_cut(self, start: datetime, now: datetime) -> None:
+        """The live feeds were dropped with a silent one for a moment. Too
+        short for the REST ingest, but the source fills its own tickers."""
+        silent = {t for g in self._gaps.values() if g.end is None for t in self._covers(g)}
+        tickers = tuple(t for t in self.tickers if self._recent(t) and t not in silent)
+        if tickers:
+            gap = Gap(start, now, "stale", tickers=tickers)
+            self.health.add_gap(gap)
+            self._mark(tickers, gap, now)
+
+    def _forget(self, removed: Sequence[str]) -> None:
+        """Tickers no longer streamed: no gap waits for them."""
+        gone = set(removed)
+        if not gone:
+            return
+        self._filled = [bar for bar in self._filled if bar.ticker not in gone]
+        for gap in [*self._gaps.values(), *self._failed]:
+            if gap.tickers is not None:
+                gap.tickers = tuple(t for t in gap.tickers if t not in gone)
+                if not gap.tickers:
+                    gap.backfilled = None
+        self._gaps = {k: g for k, g in self._gaps.items() if g.tickers != ()}
+        self._failed = [g for g in self._failed if g.tickers != ()]
+
+    def _mark(self, tickers: Sequence[str], gap: Gap, now: datetime) -> None:
+        """Mark the minutes of ``gap`` that fall in the running session."""
+        if self.source.finite:
+            return
+        starts: Mapping[str, datetime] = {}
+        if gap.reason == "startup" and self._last_stored is not None:
+            # an earlier run of this session has stored a part already
+            try:
+                starts = self._last_stored(tickers, gap.start)
+            except Exception as exc:
+                _log.warning("stream.last_stored_failed", error=str(exc))
+        waiting: set[str] = set()
+        for ticker in tickers:
+            start, end = gap.start, gap.end or now
+            hours = self.ticker_hours(ticker)
+            if hours is not None:
+                session = hours.session(end.date())
+                if session is None or start >= session.close or end <= session.open:
+                    continue
+                start = max(start, session.open)
+                end = min(end, session.close - timedelta(minutes=1))
+            recent = self._recent(ticker)
+            if not recent and end - start < self._min_gap:
+                continue
+            first = max(start, starts.get(ticker, start))
+            self.gaps.mark(
+                ticker, first, end, gap.reason, now=now, delay=None if recent else self._rest_retry
+            )
+            if recent:
+                waiting.add(ticker)
+        if waiting:
+            self._filling.append((gap, waiting))
+        self._note_marks()
+
+    def _note_marks(self) -> None:
+        self.health.marked = [g.as_dict() for g in self.gaps.all()]
+
+    def _fill_gaps(self, now: datetime) -> None:
+        """Ask for the marked minutes that are due and take the answers."""
+        if not self.gaps:
+            return
+        for ticker in self.gaps.expire(now.date()):
+            self._finish_fill(ticker, filled=False)
+        rest: list[TickerGap] = []
+        for gap in self.gaps.due(now):
+            if not self.settings.backfill:
+                break
+            if self.source.serves_recent(gap.ticker):
+                self._fetcher.ask(gap.ticker)
+            else:
+                rest.append(gap)
+        for ticker, answer in self._fetcher.answers():
+            if isinstance(answer, BaseException):
+                self.gaps.failed(ticker, now)
+                self.health.note_error("backfill", f"gap fill failed: {answer}")
+                _log.warning("stream.gap_fill_failed", ticker=ticker, error=str(answer))
+                continue
+            # known as filled before the mark goes, so it never looks whole early
+            before = self.gaps.get(ticker)
+            if before is not None:
+                self._filled += [b for b in answer if before.first <= b.timestamp <= before.last]
+            self.gaps.settle(ticker, answer, now)
+            left = self.gaps.get(ticker)
+            if left is None or left.next_try is None:
+                self._finish_fill(ticker, filled=left is None)
+        self._refill_marked(rest)
+        self._note_marks()
+
+    def _store_filled(self) -> None:
+        """Write the bars that filled gaps, then tell the subscribers. While
+        other lake work runs they wait, and so do the marks."""
+        if not self._filled or self._work is not None:
+            return
+        bars, writer = list(self._filled), self.writer
+        if writer is not None:
+            writer.add(bars)
+
+        def done(_error: BaseException | None) -> None:
+            self._flushed()  # after a failed write the writer keeps the bars
+            for subscriber in self.gap_subscribers:
+                self._notify(subscriber, bars)
+            stored = {id(bar) for bar in bars}
+            self._filled = [bar for bar in self._filled if id(bar) not in stored]
+
+        self._start(writer.flush if writer is not None else (lambda: None), done)
+
+    def _finish_fill(self, ticker: str, *, filled: bool) -> None:
+        """``ticker`` is done with every gap it was in, for this session."""
+        for gap, waiting in list(self._filling):
+            if ticker not in waiting:
+                continue
+            waiting.discard(ticker)
+            if not filled:
+                gap.backfilled = False
+            if waiting:
+                continue
+            self._filling.remove((gap, waiting))
+            if gap.backfilled is None:
+                gap.backfilled = True
+                self.health.backfills_ok += 1
+            else:
+                self.health.backfills_failed += 1
+            _log.info(
+                "stream.gap_filled" if gap.backfilled else "stream.gap_out_of_reach",
+                reason=gap.reason,
+                start=gap.start.isoformat(),
+                end=gap.end.isoformat() if gap.end else None,
+            )
+
+    def _refill_marked(self, due: Sequence[TickerGap]) -> None:
+        """Another try through the REST ingest for tickers still marked. One
+        that a refill of a gap still waits for is left to that refill."""
+        backfiller, writer = self.backfiller, self.writer
+        if backfiller is None or self._work is not None:
+            return
+        waiting = {t for g in [*self._gaps.values(), *self._failed] for t in self._covers(g)}
+        marks = [g for g in due if g.ticker not in waiting]
+        if not marks:
+            return
+        tickers = [g.ticker for g in marks]
+        start, end = min(g.first for g in marks), max(g.last for g in marks)
+        lasts = {g.ticker: g.last for g in marks}
+        covered: set[str] = set()
+
+        def refill() -> None:
+            if writer is not None:
+                writer.flush()  # stream bars first, so the vendor's bars land last
+            try:
+                backfiller.backfill(tickers, start, end)
+            finally:
+                covered.update(self._covered(lasts))
+
+        def done(error: BaseException | None) -> None:
+            self._flushed()
+            if error is not None:
+                self.health.note_error("backfill", f"backfill failed: {error}")
+                _log.warning("stream.backfill_failed", error=str(error), reasons=["marked"])
+            missing, again = _still_missing(error, tickers)
+            self._settle_rest(lasts, covered, missing - again)
+
+        self._start(refill, done)
+
+    def _covered(self, lasts: Mapping[str, datetime]) -> set[str]:
+        """The tickers whose bars the REST ingest really holds up to their
+        last missing minute (lake work)."""
+        ask: Callable[[Sequence[str], datetime], set[str]] | None = getattr(
+            self.backfiller, "covered", None
+        )
+        out: set[str] = set()
+        if ask is None:
+            return out
+        for ticker, last in lasts.items():
+            try:
+                if ticker in ask([ticker], last):
+                    out.add(ticker)
+            except Exception as exc:
+                _log.warning("stream.covered_unread", ticker=ticker, error=str(exc))
+        return out
+
+    def _settle_rest(
+        self, lasts: Mapping[str, datetime], covered: set[str], empty: set[str]
+    ) -> None:
+        """Clear the marks of the tickers the REST ingest really filled. The
+        others stay marked. One the vendor has no bars for (``empty``), one
+        past ``refill_retry_hours``, and every one when nothing can say how
+        far the answer reached, is not asked for again."""
+        now = self.clock.now()
+        told = hasattr(self.backfiller, "covered")
+        for ticker, last in lasts.items():
+            gap = self.gaps.get(ticker)
+            if gap is None:
+                continue
+            if ticker in covered and gap.last <= last:
+                self.gaps.clear([ticker])
+            elif not told or ticker in empty or now - gap.last > self._refill_for:
+                self.gaps.park(ticker)
+            else:  # not final yet, or the gap grew while the ingest ran
+                self.gaps.failed(ticker, now, wait=self._rest_retry * (gap.tries + 1))
+        self._note_marks()
 
     def _maybe_backfill(self, reached: datetime, *, force: bool = False) -> None:
         for key, gap in list(self._gaps.items()):
@@ -635,6 +1037,13 @@ class StreamRunner:
         end = max(g.end for g in gaps if g.end is not None)
         wanted = {t for g in gaps for t in (self.tickers if g.tickers is None else g.tickers)}
         tickers = [t for t in self.tickers if t in wanted]
+        if not tickers:
+            return
+        marks = (self.gaps.get(t) for t in tickers if not self._recent(t))
+        lasts = {g.ticker: g.last for g in marks if g is not None}
+        if all(g.reason == "delayed" for g in gaps):
+            lasts = {}  # a routine round, not an answer to a mark
+        final: set[str] = set()
         asked = False
 
         def refill() -> None:
@@ -645,11 +1054,15 @@ class StreamRunner:
                 # on top of the vendor's bars later.
                 writer.flush()
             asked = True
-            backfiller.backfill(tickers, start, end)
+            try:
+                backfiller.backfill(tickers, start, end)
+            finally:
+                final.update(self._covered(lasts))
 
         def done(error: BaseException | None) -> None:
             self._flushed()
             missing, again = _still_missing(error, tickers)
+            self._settle_rest(lasts, final, missing - again)
             for gap in gaps:
                 covered = tickers if gap.tickers is None else gap.tickers
                 left = tuple(t for t in covered if t in missing)
@@ -693,9 +1106,10 @@ class StreamRunner:
         now = self.clock.now()
         reached = now if self._caught_up or self._reached is None else self._reached
         self._emit(self.builder.drain() if drain else self.builder.flush(reached))
-        for key, gap in self._gaps.items():
-            if key != _WHOLE and gap.end is None:
-                gap.end = now  # a feed that stayed silent to the end
+        for key in [k for k in self._gaps if k != _WHOLE]:
+            self._end_gap(key, now)  # a feed that stayed silent to the end
+        self._store_filled()
+        self._take_in(finish=True)
         self._maybe_backfill(now, force=True)
         self._maybe_backfill_delayed(now, force=True)
         self._take_in(finish=True)
@@ -707,6 +1121,14 @@ class StreamRunner:
                 self.recorder.close()
             except Exception as exc:
                 self._recording_stopped(f"recording stopped: {exc}")
+        for subscriber in self.subscribers:  # one that holds data writes it now
+            close = getattr(subscriber, "close", None)
+            if callable(close):
+                try:
+                    close()
+                except Exception as exc:
+                    _log.warning("stream.subscriber_close_failed", error=str(exc))
+        self._fetcher.close()
         self.source.close()
         if self.health.state != "failed":
             self.health.state = "stopped"
@@ -789,19 +1211,26 @@ def build_runner(
     record: bool | None = None,
     backfiller: Backfiller | None = None,
     quality: StreamQualityGate | None = None,
+    gap_store: GapStore | None = None,
+    last_stored: LastStored | None = None,
+    raw_trades: Callable[[], RawTradeSettings] | None = None,
 ) -> StreamRunner:
     """A runner from ``[streaming]``: the source from the registry, the bar
     store of ``lake`` (or ``store``), the quality checks on its bars, the
     recorder when ``[streaming.record]`` is on, the REST backfill when
     ``backfill`` is on and its source builds (or ``backfiller``), operator
     alerts, and the market hours of each ticker's exchange (``calendar`` for
-    the startup gap and a ticker without one)."""
+    the startup gap and a ticker without one). Raw trades and quotes of the
+    chosen tickers go to the tick store (``[raw_trades]``, read through
+    ``raw_trades`` every few seconds, else fixed at the start)."""
     from stonks.ingest.sources.registry import SourceConfigError, build_source
     from stonks.ingest.wiring import build_ingest_pipeline
+    from stonks.raw_trades.keeper import RawTradeKeeper
     from stonks.scheduling.calendar import get_calendar
     from stonks.streaming.registry import build_stream_source
 
     cfg = settings.streaming
+    alert = operator_alert(settings)
     source = build_stream_source(StreamContext(settings, clock=clock, state=state), source_id)
     bar_store: BarSink | None = (
         store if store is not None else (lake.bar_store if lake is not None else None)
@@ -821,18 +1250,27 @@ def build_runner(
             backfiller = PipelineBackfiller(build_ingest_pipeline(settings, rest, lake))
         except SourceConfigError as exc:
             _log.warning("stream.backfill_off", error=str(exc))
+    if last_stored is None and lake is not None:
+        last_stored = partial(newest_minutes, lake)
+    main_hours = get_calendar(cfg.calendar)
+
     if quality is None and lake is not None and bar_store is not None:
         quality = build_quality_gate(settings, lake, source=source.source_id or "stream")
-    hours = get_calendar(cfg.calendar)
     return StreamRunner(
         source,
         cfg,
         store=bar_store,
         recorder=recorder,
         backfiller=backfiller,
-        hours=hours,
-        hours_of=ticker_hours(hours),
+        hours=main_hours,
+        hours_of=ticker_hours(main_hours),
+        ticker_hours=session_hours(main_hours),
         clock=clock,
         quality=quality,
-        alert=operator_alert(settings),
+        alert=alert,
+        gap_store=gap_store,
+        last_stored=last_stored,
+        subscribers=[
+            RawTradeKeeper(raw_trades or (lambda: settings.raw_trades), clock=clock, alert=alert)
+        ],
     )

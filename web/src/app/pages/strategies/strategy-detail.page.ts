@@ -20,6 +20,7 @@ import type {
   OrderView,
   PnlRowView,
   QuitRuleView,
+  ReturnLineView,
   StrategyReviewView,
   ShadowDecisionView,
   StatusChangeView,
@@ -38,6 +39,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { formatDate, formatDateTime, formatMoney, formatPercent } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { CompareWith, compareLines } from '../../shared/chart/compare-with';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
 import { type CheckRow, checkRow, traderChecks } from '../../shared/golive-checks';
 import {
@@ -46,6 +48,7 @@ import {
   isRealMoneyBroker,
   promoteThroughGate,
   recordBooks,
+  tradesRealMoney,
 } from '../../shared/governance';
 import {
   LIFECYCLE,
@@ -84,6 +87,7 @@ import { StatusChangeDialog, type TicketBook } from '../../shared/ui/status-chan
 import { ExportButton } from '../../shared/ui/export-button';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { WhyNotPanel } from '../../shared/ui/why-not-panel';
+import { StrategyRules } from './strategy-rules';
 import { StrategyVerdict } from '../../shared/ui/strategy-verdict';
 import { assetClassWords } from '../lab/lab-requests';
 import { OrderStatus } from '../orders/order-status';
@@ -93,6 +97,7 @@ import { GoliveCheckList } from './golive-check-list';
 import { MANAGERS_ONLY, ModelVersionsPanel } from './model-versions-panel';
 import { StageBar } from './stage-bar';
 import {
+  ALPHA_FAMILY_LABELS,
   builtByAnotherMember,
   changeActor,
   formatParam,
@@ -103,7 +108,9 @@ import {
   testedOver,
   utcTime,
 } from './strategy-format';
-import { curveSeries, curveSummary, resultTiles } from './tearsheet-data';
+import { curveSeries, curveSummary, rerunSeries, resultTiles } from './tearsheet-data';
+import { TrialRerun } from './trial-rerun';
+import { TradingViewScriptPanel } from '../studio/tradingview-script';
 import { openWord } from '../../core/http/open-enum';
 
 /**
@@ -112,9 +119,16 @@ import { openWord } from '../../core/http/open-enum';
  * figures), Review (the approval check and status changes), Details (why it
  * should work, parameters, robustness tests, history) and Model versions.
  */
-export type DetailTab = 'overview' | 'results' | 'review' | 'details' | 'versions';
+export type DetailTab = 'overview' | 'results' | 'rules' | 'review' | 'details' | 'versions';
 
-const TABS: readonly DetailTab[] = ['overview', 'results', 'review', 'details', 'versions'];
+const TABS: readonly DetailTab[] = [
+  'overview',
+  'results',
+  'rules',
+  'review',
+  'details',
+  'versions',
+];
 
 export function asTab(value: string | null | undefined): DetailTab {
   return TABS.includes(value as DetailTab) ? (value as DetailTab) : 'overview';
@@ -194,19 +208,6 @@ export function paperPerformance(rows: readonly PnlRowView[]): PaperPerformance 
 }
 
 /** Research-card labels for the metadata enums. */
-export const ALPHA_FAMILY_LABELS: Record<StrategyMetadataView['alpha_family'], string> = {
-  trend: msg('Trend'),
-  reversion: msg('Mean reversion'),
-  carry: msg('Carry'),
-  value: msg('Value'),
-  quality: msg('Quality'),
-  growth: msg('Growth'),
-  sentiment: msg('Sentiment'),
-  data_driven: msg('Data-driven'),
-  benchmark: msg('Benchmark'),
-  other: msg('Other'),
-};
-
 const PREMISE_LABELS: Record<StrategyMetadataView['premise'], string> = {
   trend: msg('Trends persist'),
   mean_reversion: msg('Prices return to a mean'),
@@ -331,6 +332,7 @@ export function tierWords(r: StrategyReviewView | null | undefined): string {
   selector: 'app-strategy-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TradingViewScriptPanel,
     GuardedSection,
     DataUpdates,
     TranslatePipe,
@@ -347,6 +349,7 @@ export function tierWords(r: StrategyReviewView | null | undefined): string {
     GoliveCheckList,
     ModelVersionsPanel,
     WhyNotPanel,
+    StrategyRules,
     MonthlyReturns,
     PermissionNote,
     PageTabs,
@@ -354,6 +357,8 @@ export function tierWords(r: StrategyReviewView | null | undefined): string {
     FiguresNote,
     RefreshNote,
     TimeSeriesChart,
+    CompareWith,
+    TrialRerun,
     LiveRecordCard,
     DataTable,
     TableCell,
@@ -412,6 +417,7 @@ export class StrategyDetailPage {
   protected readonly tabs = computed<PageTab[]>(() => [
     { id: 'overview', label: msg('Overview') },
     { id: 'results', label: msg('Results') },
+    ...(this.isRules() ? [{ id: 'rules', label: msg('Rules') }] : []),
     { id: 'review', label: msg('Review') },
     { id: 'details', label: msg('Details') },
     ...(this.canSeeVersions() ? [{ id: 'versions', label: msg('Model versions') }] : []),
@@ -522,13 +528,18 @@ export class StrategyDetailPage {
   /**
    * Real money (STRAT-UI-4): a follower portfolio at a real-money stage
    * (the approval check counts them), or a real-money system broker. A
-   * paper broker with no real-money follower stays PAPER.
+   * paper broker with no real-money follower stays PAPER. `null` when the
+   * check could not be read and some portfolio may trade real money: the
+   * stamp then reads LIVE and the words say why.
    */
-  protected readonly realMoney = computed(
-    () =>
-      (this.goliveReport()?.real_money_books ?? 0) > 0 ||
-      (this.broker.hasValue() && isRealMoneyBroker(this.broker.value())),
-  );
+  protected readonly followersRealMoney = computed<boolean | null>(() => {
+    const report = this.goliveReport();
+    if ((report?.real_money_books ?? 0) > 0) return true;
+    if (!this.broker.hasValue()) return false;
+    const broker = this.broker.value();
+    if (isRealMoneyBroker(broker)) return true;
+    return report || this.sheet.isLoading() || !tradesRealMoney(broker) ? false : null;
+  });
 
   /**
    * Your real-money portfolios that trade it, each drawn with its record
@@ -603,6 +614,29 @@ export class StrategyDetailPage {
   protected readonly chartSeries = computed(() =>
     curveSeries(this.curve(), this.sheetValue()?.currency),
   );
+  /** The lines the person added to the Results chart (REQ-LEAD-GAP-8). */
+  protected readonly compared = signal<readonly ReturnLineView[]>([]);
+  protected readonly curveRange = computed(() => {
+    const curve = this.curve();
+    const start = curve[0]?.day;
+    const end = curve.at(-1)?.day;
+    return start && end && start < end ? { start, end } : null;
+  });
+  /** The Results chart: the test book, its weekly rerun and the added lines,
+   *  each from the test book's first value. */
+  protected readonly resultsSeries = computed(() => {
+    const curve = this.curve();
+    const currency = this.sheetValue()?.currency;
+    const start = curve[0]?.total_value;
+    if (start === undefined) return this.chartSeries();
+    const [value, ...below] = this.chartSeries();
+    return [
+      value,
+      ...rerunSeries(this.sheetValue()?.rerun, curve, currency),
+      ...compareLines(this.compared(), { start, currency }),
+      ...below,
+    ];
+  });
   protected readonly chartSummary = computed(() => {
     const p = this.performance();
     if (!p) return null;

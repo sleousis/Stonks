@@ -10,11 +10,16 @@ counts as 0, like the tick's own valuation of an unpriced holding."""
 from __future__ import annotations
 
 import bisect
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
+from typing import Any
+
+import pandas as pd
 
 from stonks.fx.rates import FxRates
+from stonks.fx.units import MoneyUnits, latest_marks
+from stonks.fx.used import is_stale
 
 
 @dataclass(frozen=True)
@@ -38,6 +43,30 @@ class CloseSeries:
             return None
         i = bisect.bisect_right(days, day) - 1
         return self._values[ticker][i] if i >= 0 else None
+
+
+def load_closes(lake: Any, tickers: Iterable[str], start: date, end: date) -> CloseSeries:
+    """The closes that value ``tickers`` on every day from ``start`` to
+    ``end``, as the lake quotes them: the days themselves, and per ticker
+    the last close before them however old it is. Older history is never
+    read."""
+    from stonks.store.bars import prices_relation
+
+    names = sorted(set(tickers))
+    if not names:
+        return CloseSeries({})
+    # no units: a pence quote stays in pence, its currency says so
+    before = latest_marks(lake, names, start, units=MoneyUnits())
+    closes = {t: [(m.day, m.price)] for t, m in before.items()}
+    df = lake.sql(
+        f"SELECT ticker, date, close FROM {prices_relation(lake, names)}"
+        " WHERE ticker = ANY(?) AND date > ? AND date <= ? AND close IS NOT NULL",
+        [names, start, end],
+    )
+    days = df["date"].to_numpy(dtype="datetime64[D]").tolist()
+    for ticker, day, close in zip(df["ticker"].tolist(), days, df["close"].tolist(), strict=True):
+        closes.setdefault(str(ticker), []).append((day, float(close)))
+    return CloseSeries(closes)
 
 
 def values_in_base(
@@ -69,3 +98,32 @@ def values_in_base(
             value += converted
         points.append((snap.day, value))
     return (None if missing else points), sorted(missing)
+
+
+def closes_in_base(
+    closes: pd.DataFrame, currencies: Mapping[str, str], base: str, fx: FxRates
+) -> tuple[pd.DataFrame, list[str]]:
+    """``(closes, missing)``: daily closes (one column per ticker) in
+    ``base``, each at the rate of its own day, so a move of the currency is
+    part of the return. A day whose latest rate is stale (over 5 business
+    days old, ``fx/used.py``) has no price. ``missing`` names the currencies with no usable rate at all.
+    A ticker without a currency counts as ``base``."""
+    out = closes.copy()
+    missing: set[str] = set()
+    days = [ts.date() for ts in closes.index]
+    foreign: dict[str, list[str]] = {}
+    for ticker in closes.columns:
+        code = currencies.get(str(ticker), base)
+        if code != base:
+            foreign.setdefault(code, []).append(str(ticker))
+    for code, tickers in foreign.items():
+        rates = pd.Series([_fresh_rate(fx, code, base, d) for d in days], index=closes.index)
+        if rates.isna().all():
+            missing.add(code)
+        out[tickers] = closes[tickers].mul(rates, axis=0)
+    return out, sorted(missing)
+
+
+def _fresh_rate(fx: FxRates, source: str, target: str, day: date) -> float:
+    rate = fx.rate(source, target, day)
+    return float("nan") if rate is None or is_stale(fx.rate_day(source, target, day), day) else rate

@@ -4,7 +4,7 @@ screen at each rebalance date."""
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 import pandas as pd
 import pytest
@@ -420,3 +420,51 @@ def test_a_name_only_the_sec_has_gets_its_values(market):
     assert data.metric("roe")["BBB.US"] == pytest.approx(0.4)
     # its short term debt is not in the SEC data, so the ratio is not guessed
     assert "BBB.US" not in data.metric("debt_to_equity")
+
+
+def _dividend(ticker: str, ex: date, amount: float) -> dict:
+    return {
+        "ticker": ticker,
+        "ex_date": ex,
+        "amount": amount,
+        "currency": "USD",
+        "pay_date": None,
+        "record_date": None,
+        "declaration_date": None,
+    }
+
+
+def test_the_dividend_yield_counts_each_payment_in_the_shares_of_the_price(market):
+    """REQ-UNIV-SCR-5: a payment is stored per share of its ex-date. After a
+    10:1 split a payment before it counts a tenth, one after it counts whole.
+    A split after the date is not known yet (P12)."""
+    split = END - timedelta(days=60)
+    market.upsert_dividends(
+        pd.DataFrame(
+            [
+                _dividend("CCC.US", split - timedelta(days=30), 5.0),
+                _dividend("CCC.US", split + timedelta(days=30), 0.5),
+            ]
+        )
+    )
+    market.upsert_stock_splits(
+        pd.DataFrame(
+            [
+                {"ticker": "CCC.US", "date": split, "ratio": 10.0},
+                {"ticker": "CCC.US", "date": END + timedelta(days=1), "ratio": 4.0},
+            ]
+        )
+    )
+    data = ScreenData(market, ["BBB.US", "CCC.US"], END)
+    assert data.dividends_ttm["CCC.US"] == pytest.approx(0.5 + 0.5)
+    assert data.dividends_ttm["BBB.US"] == pytest.approx(2.0)
+    before = ScreenData(market, ["CCC.US"], split - timedelta(days=1))
+    assert before.dividends_ttm["CCC.US"] == pytest.approx(5.0)
+
+
+def test_a_split_newer_than_the_last_price_waits_for_a_price_in_the_new_shares(market):
+    """The price is still per old share, so the payments stay per old share."""
+    day = END + timedelta(days=3)
+    market.upsert_stock_splits(pd.DataFrame([{"ticker": "BBB.US", "date": day, "ratio": 10.0}]))
+    data = ScreenData(market, ["BBB.US"], day)
+    assert data.metric("dividend_yield")["BBB.US"] == pytest.approx(2.0 / 50.0)

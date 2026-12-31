@@ -14,7 +14,9 @@ from typing import Any, cast
 import typer
 from rich.table import Table
 
+from stonks import cli_app_writes as app_writes
 from stonks import cli_common
+from stonks.cli_calendars import cli_principal, own_rankings
 from stonks.cli_common import (
     JSON_FLAG,
     call,
@@ -24,6 +26,7 @@ from stonks.cli_common import (
     print_json,
     require_day,
 )
+from stonks.cli_forward import through_app
 
 app = typer.Typer(
     help="Factors: the library, formula checks, values, tear sheets and datasets",
@@ -50,6 +53,11 @@ def _service() -> Any:
     return cli_common.service(FactorService, migrate_state=False)[1]
 
 
+_USER = typer.Option(
+    None, "--user", help="whose ranking system it is (email or id); default: the owner"
+)
+
+
 def _universe(tickers: str | None, universe_id: str | None) -> dict[str, Any]:
     from stonks.cli import _parse_tickers
 
@@ -67,7 +75,7 @@ def list_factors(
     set_name: str | None = typer.Option(
         None, "--set", help="alpha158, classic, fundamentals, published or setups"
     ),
-    kind: str | None = typer.Option(None, "--kind", help="expression or fundamental"),
+    kind: str | None = typer.Option(None, "--kind", help="expression, fundamental or screen"),
     as_json: bool = JSON_FLAG,
 ) -> None:
     """Every library factor, or one family, set or kind."""
@@ -141,10 +149,13 @@ def check(
 
 @app.command("values")
 def values(
-    factor: str = typer.Argument(..., help="a library factor id or a formula"),
+    factor: str = typer.Argument(
+        ..., help="a library factor id, a formula or a ranking system (rks_...)"
+    ),
     as_of: str = typer.Option(..., "--as-of", help="YYYY-MM-DD"),
     tickers: str | None = _TICKERS,
     universe_id: str | None = _UNIVERSE,
+    user: str | None = _USER,
     top: int = typer.Option(20, "--top", min=1, help="rows to print"),
     as_json: bool = JSON_FLAG,
 ) -> None:
@@ -153,7 +164,9 @@ def values(
 
     def run() -> Any:
         request = FactorValuesRequest(
-            factor=factor, as_of=require_day(as_of, "--as-of"), **_universe(tickers, universe_id)
+            factor=own_rankings(factor, user),
+            as_of=require_day(as_of, "--as-of"),
+            **_universe(tickers, universe_id),
         )
         return _service().values(request)
 
@@ -173,9 +186,12 @@ def values(
 
 @app.command("sources")
 def sources(
-    factor: str = typer.Argument(..., help="a library factor id or a formula"),
+    factor: str = typer.Argument(
+        ..., help="a library factor id, a formula or a ranking system (rks_...)"
+    ),
     ticker: str = typer.Option(..., "--ticker", help="one ticker, e.g. AAPL.US"),
     as_of: str = typer.Option(..., "--as-of", help="YYYY-MM-DD"),
+    user: str | None = _USER,
     periods: int = typer.Option(2, "--periods", min=1, max=12, help="newest periods per frequency"),
     as_json: bool = JSON_FLAG,
 ) -> None:
@@ -185,7 +201,7 @@ def sources(
 
     def run() -> Any:
         request = FactorSourcesRequest(
-            factor=factor,
+            factor=own_rankings(factor, user),
             ticker=ticker,
             as_of=require_day(as_of, "--as-of"),
             periods=periods,
@@ -220,11 +236,14 @@ def sources(
 
 @app.command("tearsheet")
 def tearsheet(
-    factor: str = typer.Argument(..., help="a library factor id or a formula"),
+    factor: str = typer.Argument(
+        ..., help="a library factor id, a formula or a ranking system (rks_...)"
+    ),
     start: str = typer.Option(..., "--start", help="YYYY-MM-DD"),
     end: str = typer.Option(..., "--end", help="YYYY-MM-DD"),
     tickers: str | None = _TICKERS,
     universe_id: str | None = _UNIVERSE,
+    user: str | None = _USER,
     interval: str = typer.Option("1d", "--interval"),
     horizons: str = typer.Option("1,5,21", "--horizons", help="forward-return horizons in bars"),
     every_bars: int = typer.Option(5, "--every-bars", min=1, help="sample every N bars"),
@@ -239,7 +258,7 @@ def tearsheet(
 
     def run() -> Any:
         request = FactorTearSheetRequest(
-            factor=factor,
+            factor=own_rankings(factor, user),
             start=require_day(start, "--start"),
             end=require_day(end, "--end"),
             interval=interval,
@@ -308,6 +327,10 @@ def _print_sheet(sheet: Any) -> None:
         f"beta {_fmt(ab.beta, '{:+.2f}')}, coverage {_fmt(sheet.coverage, '{:.0%}')}, "
         f"top-bucket turnover {_fmt(sheet.top_quantile_turnover, '{:.2f}')}"
     )
+    if sheet.tied_dates:
+        from stonks.stats.buckets import tied_note
+
+        console.print(tied_note(sheet.tied_dates, sheet.n_dates))
     for key, groups in sheet.ic_by_group.items():
         parts = ", ".join(f"{g.group} {_fmt(g.mean_ic, '{:+.3f}')}" for g in groups)
         console.print(f"IC by {key.replace('_', ' ')}: {parts}")
@@ -326,8 +349,11 @@ def _print_sheet(sheet: Any) -> None:
 
 
 @app.command("ranktest")
+@through_app(app_writes.rank_test)
 def ranktest(
-    factor: str = typer.Argument(..., help="a library factor id or a formula"),
+    factor: str = typer.Argument(
+        ..., help="a library factor id, a formula or one of your ranking systems (rks_...)"
+    ),
     start: str = typer.Option(..., "--start", help="YYYY-MM-DD"),
     end: str = typer.Option(..., "--end", help="YYYY-MM-DD"),
     tickers: str | None = _TICKERS,
@@ -337,6 +363,11 @@ def ranktest(
     every_bars: int = typer.Option(21, "--every-bars", min=1, help="decide every N bars"),
     benchmark: str = typer.Option("auto", "--benchmark", help="a ticker, EW, auto or none"),
     cash: float = typer.Option(1_000_000.0, "--cash", help="starting money of each bucket"),
+    currency: str | None = typer.Option(
+        None,
+        "--currency",
+        help="what --cash is counted in, refused when the names trade in another",
+    ),
     no_record: bool = typer.Option(
         False, "--no-record", help="do not count the test in the trial ledger"
     ),
@@ -346,14 +377,16 @@ def ranktest(
         "--compare-universe",
         help="run the same test on this stored universe too and show both side by side",
     ),
+    user: str | None = _USER,
 ) -> None:
     """A rank test: the names in buckets by the factor on each decision
     bar, each bucket a book with the backtest's costs. Yearly return,
     excess over the equal-weight universe and the benchmark, names and
     turnover, for the whole window and each half. Windows stop the day
-    before the lab's lockbox, and the result counts this factor's rank
-    tests so far."""
-    from stonks.app.factors import RankTestRequest
+    before the lab's lockbox, and the result counts the rank tests so far
+    of this factor, or of the ranking system and its copies. Up to 5,000
+    names on daily bars; a big test waits for free memory first."""
+    from stonks.app.factors import FactorService, RankTestRequest
 
     if buckets not in (5, 10, 20):
         raise typer.BadParameter("choose 5, 10 or 20", param_hint="--buckets")
@@ -368,12 +401,16 @@ def ranktest(
             every_bars=every_bars,
             benchmark=benchmark,
             cash=cash,
+            currency=currency,
             record=not no_record,
             **_universe(tickers, universe_id),
         )
+        context, service = cli_common.service(FactorService)
+        owner = cli_principal(context, user).user_id
+        cli_common.wait_for_memory(service.rank_test_size(request))
         if compare_universe is not None:
-            return _service().rank_test_pair(request, compare_universe)
-        return _service().rank_test(request)
+            return service.rank_test_pair(request, compare_universe, owner_id=owner)
+        return service.rank_test(request, owner_id=owner)
 
     out = call(run)
     if compare_universe is not None:
@@ -509,7 +546,7 @@ def _print_rank_test(factor: str, result: Any) -> None:
                 _fmt(_finite(p.excess_benchmark), "{:+.2%}"),
                 _fmt(_finite(p.names), "{:.1f}"),
                 _fmt(_finite(p.turnover), "{:.2f}"),
-                _fmt(_finite(p.cost), "{:.2%}"),
+                _fmt(_finite(p.costs), "{:.2%}"),
             )
         console.print(table)
         console.print(
@@ -520,7 +557,8 @@ def _print_rank_test(factor: str, result: Any) -> None:
         )
     capacity = getattr(result, "capacity", None)
     if capacity is not None:
-        console.print(f"Top bucket at {capacity.tested_cash:,.0f}: {capacity.note}")
+        money = f"{capacity.tested_cash:,.0f} {capacity.currency or ''}".strip()
+        console.print(f"Top bucket at {money}: {capacity.note}")
 
 
 def _finite(x: float | None) -> float | None:
@@ -537,6 +575,7 @@ def bench(
     end: str = typer.Option(..., "--end", help="YYYY-MM-DD"),
     tickers: str | None = _TICKERS,
     universe_id: str | None = _UNIVERSE,
+    user: str | None = _USER,
     interval: str = typer.Option("1d", "--interval"),
     horizon: int = typer.Option(21, "--horizon", min=1, help="forward-return horizon in bars"),
     every_bars: int = typer.Option(5, "--every-bars", min=1, help="sample every N bars"),
@@ -552,7 +591,7 @@ def bench(
 
     def run() -> Any:
         request = FactorBenchRequest(
-            factors=factors,
+            factors=own_rankings(factors, user),
             start=require_day(start, "--start"),
             end=require_day(end, "--end"),
             interval=interval,
@@ -612,12 +651,15 @@ def bench(
 
 @app.command("dataset")
 def dataset(
-    factors: str = typer.Argument(..., help="sets, ids and formulas, e.g. 'alpha158,mom_12_1'"),
+    factors: str = typer.Argument(
+        ..., help="sets, ids, formulas and ranking systems, e.g. 'alpha158,mom_12_1'"
+    ),
     start: str = typer.Option(..., "--start", help="YYYY-MM-DD"),
     end: str = typer.Option(..., "--end", help="YYYY-MM-DD"),
     out: str = typer.Option(..., "--out", help="a .parquet or .csv file"),
     tickers: str | None = _TICKERS,
     universe_id: str | None = _UNIVERSE,
+    user: str | None = _USER,
     interval: str = typer.Option("1d", "--interval"),
     label_horizon: int = typer.Option(1, "--label-horizon", min=1, help="bars of the label"),
     no_label: bool = typer.Option(False, "--no-label", help="leave the label out"),
@@ -638,7 +680,7 @@ def dataset(
 
     def run() -> Any:
         request = FactorDatasetRequest(
-            factors=factors,
+            factors=own_rankings(factors, user),
             start=require_day(start, "--start"),
             end=require_day(end, "--end"),
             interval=interval,
@@ -655,8 +697,10 @@ def dataset(
     console.print(f"wrote {len(frame)} rows x {len(frame.columns)} columns to {target}")
 
 
+from stonks.cli_ranking_models import app as ranking_model_app  # noqa: E402
 from stonks.cli_rankings import app as ranking_app  # noqa: E402
 from stonks.cli_rankings import rank_gap  # noqa: E402
 
 app.add_typer(ranking_app, name="ranking")
+app.add_typer(ranking_model_app, name="ranking-model")
 app.command("rank-gap")(rank_gap)

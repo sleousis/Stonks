@@ -115,6 +115,11 @@
   font-weight: var(--weight-regular);
 }
 
+// The open screen's pill is ink: muted text does not read on it.
+.current .pill-when {
+  color: inherit;
+}
+
 .screen-pill .pill-delete {
   justify-content: center;
   width: 30px;

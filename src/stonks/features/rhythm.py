@@ -6,17 +6,29 @@ trading day of the quarter"). The answer comes from the exchange calendar,
 which is published in advance, so it never needs the next bar
 (:mod:`stonks.features.sessions`). Every day counts for ``daily``, also a
 Sunday, because coins trade then.
+
+A book may have no run on that session: its own exchange is closed that day,
+or the run failed. When the caller knows the last day the book decided, the
+period is made up on the next day it does (:func:`is_due`), once.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from datetime import date, timedelta
 from typing import Literal, get_args
 
-from stonks.features.sessions import is_session, last_session_of_month
+from stonks.features.sessions import is_session, last_session_of_month, weekly_session
 
-__all__ = ["RHYTHMS", "Rhythm", "decision_days", "is_decision_day"]
+__all__ = [
+    "RHYTHMS",
+    "Rhythm",
+    "decision_days",
+    "is_decision_day",
+    "is_due",
+    "is_month_end_due",
+    "is_week_session_due",
+]
 
 Rhythm = Literal["daily", "weekly", "monthly", "quarterly", "yearly"]
 RHYTHMS: tuple[Rhythm, ...] = get_args(Rhythm)
@@ -40,9 +52,34 @@ def decision_days(day: date, rhythm: Rhythm) -> Iterator[date]:
     return _month_ends(day, _MONTHS[rhythm])
 
 
-def is_decision_day(day: date, rhythm: Rhythm) -> bool:
-    """Whether the rhythm decides on ``day``."""
-    return next(decision_days(day, rhythm)) == day
+def is_due(day: date, newest: date, last_decided: date | None = None) -> bool:
+    """Whether to decide on ``day`` for the newest decision day on or before
+    it: on that very day, or later when the book has not decided since
+    (``last_decided`` is before it). Without ``last_decided`` only the day
+    itself counts, so a book just started never trades mid-period."""
+    return newest == day or (last_decided is not None and last_decided < newest <= day)
+
+
+def is_decision_day(day: date, rhythm: Rhythm, last_decided: date | None = None) -> bool:
+    """Whether the rhythm decides on ``day``, a missed day included."""
+    return is_due(day, next(decision_days(day, rhythm)), last_decided)
+
+
+def is_month_end_due(day: date, months: Collection[int], last_decided: date | None = None) -> bool:
+    """Whether to decide on ``day`` for the last session of the newest month
+    in ``months``."""
+    if not months:
+        return False
+    return is_due(day, next(_month_ends(day, months)), last_decided)
+
+
+def is_week_session_due(day: date, weekday: int, last_decided: date | None = None) -> bool:
+    """Whether to decide on ``day`` for the week's session on ``weekday``
+    (:func:`~stonks.features.sessions.weekly_session`)."""
+    week = day
+    while (session := weekly_session(week, weekday)) is None or session > day:
+        week -= timedelta(days=7)
+    return is_due(day, session, last_decided)
 
 
 def _sessions_back(day: date) -> Iterator[date]:
@@ -64,7 +101,7 @@ def _week_ends(day: date) -> Iterator[date]:
         monday -= timedelta(days=7)
 
 
-def _month_ends(day: date, months: tuple[int, ...]) -> Iterator[date]:
+def _month_ends(day: date, months: Collection[int]) -> Iterator[date]:
     year, month = day.year, day.month
     while True:
         if month in months:

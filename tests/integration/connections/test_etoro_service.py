@@ -22,6 +22,7 @@ from stonks.execution.brokers.etoro import client as etoro_client
 from stonks.execution.brokers.etoro.instruments import reset_catalogs
 from stonks.execution.cancel import cancel_working_orders
 from stonks.execution.reconcile import reconcile_orders
+from stonks.execution.refusals import SENTENCES
 from stonks.production.halts import trip_halt
 from stonks.production.live.stages import change_stage
 from stonks.production.tick import TickSettings, load_tick_plan, run_tick
@@ -268,7 +269,8 @@ def test_a_real_account_below_live_small_only_closes(
 
     w.tick(DAY1)  # the tick's buy is refused the same way, and recorded as rejected
     [order] = [o for o in w.orders() if o["side"] == "buy"]
-    assert order["status"] == "rejected" and "live_small" in (order["status_reason"] or "")
+    assert order["status"] == "rejected"
+    assert order["status_reason"] == SENTENCES["not_live_yet"]
     assert not fake.orders
 
 

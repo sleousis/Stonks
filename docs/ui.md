@@ -3,7 +3,7 @@
 The Angular app in `web/` is the trader console: sign-in, Today,
 profile, the first-run guide (Get set up), watchlists, charts, the calendar, strategies, orders,
 approvals and trade costs, insights, notifications and alert settings, the research pages
-(Build a strategy, the Lab, trial results, leaderboard and tear sheets, screener,
+(Strategy Studio, the Lab, trial results, leaderboard and tear sheets, screener,
 options, strategy review) and the admin pages (dashboard, health, schedule and
 backups, data, data quality, universes, model versions, halts, users). It talks only to the
 REST API (`src/stonks/api/`) through a client generated from the checked-in
@@ -396,6 +396,8 @@ robustness test shows its deciding figures first (`KEY_METRICS`: DSR, PBO,
 the Monte Carlo drawdown band, cost stress, walk-forward efficiency…) and
 folds the rest into "All figures".
 
+Two parts stand under a result when it has them. `<app-fill-sources>` shows an intraday test that filled from stored trades: the share of fills from trades, quotes and bars, and the result beside the same test on bars alone ([raw trades](raw-trades.md)). `<app-time-split-line>` names the part of the run that took longest, then the others. It says "of work", never how long you waited, because worker processes add up. The page of a stored lab run says it too, under Summary.
+
 ### Lab form
 
 The Lab opens on a **simple test** (`pages/lab/simple-test-form.ts`):
@@ -536,7 +538,7 @@ table scrolls inside its own labelled box.
 The Lab's screens sit in one row of underline tabs (`pages/lab/lab-nav.ts`)
 that scroll sideways in their own row on phones: Test a strategy (`/lab`) and Lab history
 (`/lab/ledger`), then **More tools**: Sweep (`/lab/sweeps`), Signal check
-(`/lab/signal-ic`), Factors (`/lab/factors`) and Research sessions
+(`/lab/signal-ic`), Factors (`/lab/factors`), Rankings (`/lab/rankings`) and Research sessions
 (`/lab/research`). A sweep
 runs every strategy, or the ones picked, on typed tickers or a saved
 universe, and `<app-sweep-result>` ranks the rows best first. Signal check
@@ -598,6 +600,26 @@ Factors (`pages/lab/factors/`, `api/factors.service.ts`):
     for the whole search, so the tuner only moves the slice held. A
     library factor starts from its own hypothesis. A formula starts blank,
     and a hypothesis is required (P1).
+
+Rankings (`pages/lab/rankings/`, `api/rankings.service.ts`):
+
+- `/lab/rankings` lists your rankings. `/lab/rankings/new` and
+  `/lab/rankings/:id` are one page, in the order a person works.
+- Factors and weights: `<app-ranking-editor>` shows the tree as lines, each
+  with its part of the score. A save that changes the tree is a new version.
+  Leaving with unsaved edits asks first.
+- Everything under the editor uses the saved version (`rks_x@3`) and one
+  basket of tickers. It starts again when the version changes.
+- Who comes first: the scores on a date, best first. A row opens
+  `<app-score-parts>`, whose points add up to the score. On 409 `needs_job`
+  the page starts the job by itself.
+- Did it work before: a rank test in groups, with a sentence first, then the
+  bars, then the same figures as a table.
+- Test as a strategy: `<app-factor-lab-run>`, shared with the factor page.
+  Its next step puts a passed run on trial, then links to follow it on paper.
+- Versions: which strategies hold which version, and Bring back.
+- A strategy, a trial or a run that holds a ranking shows its name and
+  version (`shared/ranking-param.ts`), never the stored text.
 
 Research sessions (`pages/lab/research/`, `api/research.service.ts`):
 
@@ -709,6 +731,7 @@ Journal) are palette entries too, and Notifications keeps `g n`.
 | Halts | `/ops/halts` | Active and past halts, Stop trading (the same sheet as the strip), Resume and Clear |
 | Schedule and backups | `/ops/schedule` | Jobs with next and last run, recent runs and Run now. Every backup on disk with its size, Back up now, Verify and a staged Restore (admins) |
 | Backfill | `/data/backfill` | The full data backfill run inside the app: state, Pause or Resume, calls today against the budget, and done, failed and left per phase. A tab next to Data and Data quality |
+| Filing review | `/data/filing-review` | Admins only. A person reads five figures in each of 30 filings and types them as printed. The stored figure stays hidden until then, and the page shows the score and how much the data vendor changed since the first filing |
 | Data quality | `/ops/data-quality` | For every role. Statement audit flags, filtered by ticker and severity. An admin marks one as reviewed with a reason, and it leaves the list until its figures change. Price checks by day: prices set aside and series warnings over the last 30 days. Prices set aside: prices that failed a check, filtered by ticker, reason and dates. Putting one back stays in the CLI and the API |
 | Model versions | `/ops/models` | Candidates across strategies and Retrain all (see Model versions below) |
 | Users | `/admin/users` | People, who needs attention, roles, sign-in app and password resets. Alone, the admin reads how to add the next person |
@@ -727,17 +750,25 @@ Journal) are palette entries too, and Notifications keeps `g n`.
   shown it stays on that device.
   `HaltStateService` (`core/halts/`) reads active halts again when the
   console event stream says halts moved, right after any halt action, and
-  every 30 s while that stream is down. A Stop trading turned on outside
+  every 8 s while that stream is down. A Stop trading turned on outside
   the console names where: "Trading stopped in Telegram".
 - **One live connection per browser.** `ConsoleEventsService`
   (`core/live/`) reads `GET /api/console/events`, which names a topic
-  (`halts`, `tickets`, `drafts`) each time one moves, whoever moved it
-  (another tab, Telegram, the CLI, a breaker). A browser opens at most 6
+  (`halts`, `tickets`, `drafts`, `follows`) each time one moves, whoever
+  moved it (another tab, Telegram, the CLI, a breaker). `follows` covers the
+  signed-in person's own follows and the status of the strategies in them:
+  nobody hears of another person's. A browser opens at most 6
   connections per host, so one tab holds the stream (a Web Lock picks it)
   and passes each change to the other tabs over a `BroadcastChannel`. When
   that tab closes, the next one takes over. The stream ends every minute
   and the console opens a new one, comparing versions so nothing moved in
-  between is missed. The halt state and the Approvals badge listen to it.
+  between is missed. A stream silent for 7 s counts as down. The halt state
+  and the Approvals badge listen to it.
+  A page that shows one of these topics calls `liveReads()`
+  (`shared/live-reads.ts`): it reads again when the topic moves, every 20 s
+  while the stream is down, and once when a hidden tab comes back. So a
+  halt, an approval or a follow changed anywhere shows within 30 s on
+  Today, Approvals, the strategy pages, Halts, Orders and Going live.
 - **Today loads in one call.** A phone pays a round trip for each API call,
   and Today's shell and sections ask for about 25 small things. On a page
   load of `/`, `FirstScreenService` (`core/http/first-screen.ts`) opens
@@ -783,10 +814,12 @@ Journal) are palette entries too, and Notifications keeps `g n`.
   again, never a silent "Finished".
 - Run now on the trading run is the same order ticket as the runner
   (`tickTicket()`): broker, PAPER or LIVE stamp, and the broker label
-  typed. The stamp is LIVE when the system broker is live or when
-  `GET /api/brokers` counts `real_money_books` (portfolios at a real-money
-  stage with an approve or automatic follow). The approval ticket does the
-  same with the go-live report's `real_money_books` for that strategy.
+  typed. The stamp is LIVE when `GET /api/brokers` answers
+  `trades_real_money`: the system broker is live, or `real_money_books`
+  counts portfolios at a real-money stage with an approve or automatic
+  follow. An answer the server could not give also shows LIVE and says so.
+  The approval ticket does the same with the go-live report's
+  `real_money_books` for that strategy.
   Other jobs ask plainly, named by `jobLabel()`
   (`core/schedule/job-labels.ts`: Trading run, Price update, Broker sync,
   Health check, Broker check before the open, ...). Every default job has
@@ -868,7 +901,7 @@ top of Settings, System. It reads `GET /api/settings/system` through
 | Page | Route | What it does |
 |---|---|---|
 | Notifications | `/notifications` | The in-app feed, unread first marks, Mark read and Mark all read, deep links, and "Your devices" (push devices, Remove) |
-| Broker connections | `/connections`, `/connections/:id`, `/connections/callback` | Provider cards (reads only, or reads and trades when you allow it), "When Stonks trades", connect by keys or the provider's sign-in page, accounts, Link to a portfolio, Sync now, Disconnect |
+| Broker connections | `/connections`, `/connections/:id`, `/connections/callback` | Provider cards (a crypto exchange names the company behind it, and its page lists the safety checks of the key and the EU register, `exchange-panel.ts`) (reads only, or reads and trades when you allow it), "When Stonks trades", connect by keys or the provider's sign-in page, accounts, Link to a portfolio, Sync now, Disconnect |
 | Trade costs | `/trades`, `/trades/orders/:clientId` | A tab of the Trade workspace with its own title: a summary strip of totals, the breakdown by strategy, ticker or portfolio beside a How to read this callout, the trade journal, and each order as a ticket with notes |
 | Journal | `/journal`, `/journal/trades/:tradeId` | A tab of the Trade workspace, its views as a tab row. Round trips from fills with excursions, R and exit efficiency, the P&L calendar, results by plan, tag, mistake, playbook, strategy or exit, playbooks, and a review per trade |
 | Sweep, Signal check | `/lab/sweeps`, `/lab/signal-ic` | See Lab form above |
@@ -1072,14 +1105,14 @@ top of Settings, System. It reads `GET /api/settings/system` through
   candidate, skipped, or a failed fit. "Refit even when fitted in the last
   few days" sends `force`.
 
-## Build a strategy (Studio)
+## Strategy Studio
 
-The menu calls it Build a strategy. The code and the page title keep the
-name Studio (`pages/studio/`).
+The menu and the page title call it Strategy Studio. Typing build in the
+search finds it too. The code is in `pages/studio/`.
 
 | Page | Route | What it does |
 |---|---|---|
-| Build a strategy | `/studio` | New draft: pick a starting point (Blank rules or a template such as SMA trend following or RSI mean reversion), a draft name, then Create draft. Your drafts are listed below |
+| Strategy Studio | `/studio` | New draft: pick a starting point (Blank rules or a template such as SMA trend following or RSI mean reversion), a draft name, then Create draft. Your drafts are listed below |
 | Draft | `/studio/:id` | Three tabs: Build (each candle is, asset classes, indicators said in words, Buy when and Sell when, Check on sample data), Test (tickers, dates, More options with the cost model, Run backtest, and the lab run) and Ship |
 
 ```mermaid
@@ -1180,8 +1213,9 @@ from the data, a summary strip, then sections on ink rules.
   Leaderboard beside the forward step. A summary strip (Trial return, Worst
   drop, Days on trial, Go-live check), the status ladder as a stepper, then
   the underline tabs. The verdict is the one callout, with each go-live check
-  as a row with a pass or fail glyph and its value.
-- **Build a strategy** (`/studio/:id`). Two panes from 1100px: the rules on
+  as a row with a pass or fail glyph and its value. A strategy made of rules
+  has a Rules tab: the Studio's map, steps and words, to read only.
+- **Strategy Studio** (`/studio/:id`). Two panes from 1100px: the rules on
   the left as field groups (indicators as numbered rows, condition groups as
   an accent rule, no boxes) and a sticky Check column on the right (the
   check on sample data, problems, and Show JSON for admins).
@@ -1202,7 +1236,8 @@ from the data, a summary strip, then sections on ink rules.
   `/go-live?strategy=<id>` link opens that Review tab for anyone, before
   the admin check.
 - **Going live** (`/going-live`). The stage path as a horizontal stepper
-  (Simulated, Broker paper, Real money small, Real money full): the current
+  (Simulated, Broker read-only, Broker paper or Practice, Real money small,
+  Real money full), read from the API's `path`: the current
   stage in accent, the real-money stages in brass. The steps are rows on an
   ink rule.
 
@@ -1210,6 +1245,39 @@ from the data, a summary strip, then sections on ink rules.
 
 One strategy page judges a strategy, and the Leaderboard compares them.
 Every other page links there.
+
+### The library
+
+The Library view (`views/library-view.ts`, `GET /api/strategies/library`)
+lists every strategy ever put on trial, retired ones included, and the
+built-in ideas. The server gives each one evidence level: the highest rung
+whose check and all lower checks pass (`production/evidence_level.py`).
+
+| Level | What the server checked |
+|---|---|
+| Held up on paper | Its test book covers the days the approval check asks for and reads On track, by the one rule of `insights/track.py` |
+| Held up in its lockbox | A lab run that an admin let into the lockbox found the kept back months about the same as the practice months. The first clear answer for the same rules counts (`lab_lockbox_answers`) |
+| Passed the robustness tests | The whole promotion suite is on record, every test passed and the backtest paid costs |
+| Tested on past years | It has a robustness test on record, or its maker saw a Studio test of these rules over at least a year |
+| Idea only | None of these |
+
+- **One order.** Level, then days on paper, then name. No route offers a sort
+  by return or Sharpe ratio, and an entry carries no return.
+- **Fell short of its test.** When the test book, or the sleeve of an approved
+  strategy, reads below its test, the entry loses Held up on paper at the next
+  trading run and shows the first day of that stretch. It stays listed.
+- **Strategies are ranked, never people.** The author is You, Another member
+  or Stonks. Nothing says who follows a strategy, in which portfolio or with
+  what money.
+- **Almost the same.** A strategy with the same rules as an earlier entry, or
+  with test returns that moved together, folds under it (`almost_same_as`).
+- **How often a test told the truth.** The line above the list counts the
+  strategies that finished their paper period and did as well as their test
+  suggested, stopped ones included, and shows no share below ten.
+- **Copying.** A strategy made of Studio rules copies into a private draft.
+  The copy starts at Idea only, and its practice note keeps how often the
+  maker had checked it. The luck bar of its next test counts those tries.
+  The maker is not told. A code strategy says Its code is private.
 
 ### How a strategy return is shown
 
@@ -1240,13 +1308,15 @@ How fresh a price series is comes from the server (`freshness`,
 | Page | Route | What it does |
 |---|---|---|
 | Strategy page | `/strategies/:id?tab=` | Tabs: Overview (verdict, follow, trial results, orders in this portfolio), Results (the tear sheet's figures), Review (the go-live check, Change its status, status history), Details (why it should work, parameters, robustness tests, technical details), Model versions |
-| Ranked | `/strategies?view=ranked` | Every strategy side by side, by verdict: approved and passing, ready to approve, needs more data, approved by override, failed tests. Also by Sharpe, smallest drop or trades, never by return |
+| Ranked | `/strategies?view=ranked` | Every strategy side by side, by verdict: approved and passing, ready to approve, needs more data, approved by override, failed tests, then by evidence level. Also by smallest drop or trades, never by a return or a Sharpe ratio |
+| Library | `/strategies?view=library` | Every strategy put on trial here and the built-in ideas, by evidence level. See [the library](#the-library) |
 | Trial results | `/paper` (`/shadow` redirects) | Each test book against your portfolio over the same days, with a Review link |
 | Strategy review | `/go-live` | Admins: strategies on trial, the ready ones first, each linking to its Review tab, and the broker an approval sends orders to. `?strategy=<id>` opens that Review tab |
 
 ```mermaid
 flowchart LR
   L[Leaderboard] --> S[Strategy page]
+  Y[Library] --> S
   T[Trial results] --> S
   R[Strategy review] --> S
   S --> O[Overview: verdict, follow]
@@ -1284,8 +1354,9 @@ flowchart LR
 
 | Page | Route | What it does |
 |---|---|---|
-| Insights | `/insights` | The picked portfolio's value, beta, exposure and largest holding, where the money sits (asset class, sector, currency or holding), returns over periods, a monthly returns heatmap, risk, which strategies agree with each holding, and the snapshot history |
+| Insights | `/insights` | The picked portfolio's value, beta, exposure and largest holding, why the value changed over a period, where the money sits (asset class, sector, currency or holding), returns over periods, a monthly returns heatmap, risk, which strategies agree with each holding, and the snapshot history |
 | Behaviour | `/insights/behaviour` | How you trade by hand: manual and synced broker trades as round trips, P&L by holding time and weekday, win rate, the disposition effect, busy days, revenge trades after a loss, and what trading against the active strategies cost. It says how many trades it is based on, and a group of fewer than 5 trades shows no win rate |
+| What moves together | `/insights/together` | Which holdings move alike and which carry the risk: share of the money against share of the risk, how many independent bets that is, how alike each two are, the companies inside funds, and a basket to try before you buy it. For a portfolio, a watchlist or typed names ([moves-together](moves-together.md)) |
 | Risk | `/insights/risk` | Each measure against the limit it trades under (your own limits where they are stricter), today's VaR and ES with how often the model missed, each strategy's part with its alpha-decay check, and the daily history as a chart and a table |
 
 ```mermaid
@@ -1307,6 +1378,12 @@ flowchart LR
   The Returns panel works one example through change, the time-weighted
   and the money-weighted return. Asset classes read as words ("Equity").
   Strategies are named with `strategyDisplayName()`.
+- **Why the value changed** (`value-change.ts`, `GET /api/insights/value-change`)
+  reads as a statement: the value at the start, one line per cause with a bar
+  that starts where the line above ended, the gain or loss, then deposits and
+  withdrawals on their own neutral line, and the value at the end. What is
+  left over always has a line, and a list under it says where it was found.
+  The table under it has the same causes per holding and adds up to the gain.
 - **Portfolio history** leads with the trading day a snapshot is for
   (`SnapshotView.as_of`) and links it to its trading run. When it was
   saved is a second column, hidden on phones.
@@ -1374,7 +1451,7 @@ flowchart LR
 | Page | Route | What it does |
 |---|---|---|
 | Going live | `/going-live?portfolio=` | The checklist of every step from paper to real money for one portfolio, in order, each done or not with a link (F52) |
-| Real-money settings | `/profile/live/:id` | A broker portfolio's stage, allocation and account profile, which safeguards and account rules act on it, the dry-run preview, and its options state ("Options live: off" by default) with the options approval level |
+| Real-money settings | `/profile/live/:id` | A broker portfolio's stage, allocation and account profile, which safeguards and account rules act on it, the dry-run preview, and its options state ("Real-money options: off" by default) with the options approval level, the options strategy that runs there and the key information documents |
 | Broker gateways | `/health` (a panel) | Each IB Gateway: connected or down, the last good check, the fault, today's order messages per filled order against the broker's limit, and the auto strategies it paused |
 
 ```mermaid
@@ -1420,7 +1497,10 @@ flowchart LR
   lacks reads "Not available at this broker" with what happens to opening
   orders (REQ-EXEC-BRK-18).
 - **Stage words** (`shared/live-stages.ts`, docs/design/vocabulary.md):
-  Simulated, Broker paper, Real money, small, Real money, full. The typed
+  Simulated, Broker read-only, Broker paper, Practice, Real money, small,
+  Real money, full. Practice takes the place of Broker paper at an exchange
+  with no paper account. There the Stage card has "Ask the exchange", which
+  checks each order type and places nothing (REQ-LEAD-COIN-18). The typed
   confirmation to move up is the next stage's name ("Broker paper"). Server
   sentences with stage ids go through `stageText()`.
 - **Getting there.** Portfolios (`/portfolios`) lists "Real-money settings" next to each broker
@@ -1429,7 +1509,7 @@ flowchart LR
 - **Brass only for real money.** The page reads the stage from the stage
   card (`(stageChange)`). The header stamp, the brass allocation frame and
   red buttons show only at Real money, small or Real money, full. At
-  Simulated or Broker paper the stamp is PAPER and the tickets are PAPER.
+  Simulated, Broker paper or Practice the stamp is PAPER and the tickets are PAPER.
 - **Stage everywhere.** `GET /api/portfolios` and `.../trading-modes` send
   `live_stage`, and a broker portfolio's `trading` is `live` only at
   `live_small` or `live_scale`. So the portfolio picker, Portfolios, ticket
@@ -1459,15 +1539,24 @@ flowchart LR
   each account rule with whether it applies to the profile. Words for every
   rule live in `shared/live-rules.ts`.
 - **Options** (roadmap 17.8, `live-options-card.ts`). A lamp reads
-  "Options live: off" until the admin's switch, a `live_small` stage and an
-  approval level all hold, and the card lists every missing one. While
-  the server's switch is off the card shows one line, "Not available on
-  this server yet", with the rest folded under "Why, and the approval
-  level" (F58). The owner
+  "Real-money options: off" until the portfolio's own trader has set an
+  approval level and it is at `live_small` or higher, and the card lists
+  what is missing. While an admin has turned options off for the whole
+  server the card shows one line, "An admin has turned off new option
+  positions on this server", with the rest folded under "Why, and the
+  approval level" (F58). The owner
   picks the level (None, Covered, Spreads, Naked) with a reason, then the
   order ticket (LIVE) and a fresh code. `GET` and `PUT
   /api/portfolios/{id}/live/options[/approval]`, permission `live.manage`
   for the change.
+- **Options strategy** (`live-option-strategy.ts`, REQ-LEAD-OPT-2 and -4).
+  Under the options card: the strategy that runs with real money, or the
+  paper runs with complete evidence to pick from, or one line on what is
+  missing with a link to the Options page. Starting one asks for a live
+  ticket, a reason and a fresh code. **Key information documents** lists
+  what the trader found per underlying and what the broker refused, with
+  a form to record an answer. It opens by itself when the account needs
+  documents.
 - **Trading run detail.** A risk adjustment tagged `account_rules.<rule>`
   reads "Account rule: Settled cash only", a live safeguard its own name
   (`liveAdjustmentLabel()`).
@@ -1523,6 +1612,7 @@ drive paper portfolios too).
 | Page | Route | What it does |
 |---|---|---|
 | Assistant | `/assistant`, `/assistant/<id>`, `/assistant/<id>?m=<message>` | Chat with the AI assistant: your chats with search, the chat, header chips for what it can do, skills, attachments and settings |
+| Assistant tasks | `/assistant/tasks` | Questions the assistant asks for you on a schedule: when each runs next, how the last run ended, its history, one switch that pauses all, and your briefings |
 | Assistant quality | `/assistant/admin` | Admins only: speed and use by model and prompt version, next to the thumbs-down rate and the unverified share |
 | Cash flows | `/insights/cash-flows` | Returns with deposits and withdrawals left out, the list of flows, a form to record one, and "Correct" on an entry recorded by mistake: a linked entry of today takes it back and the first one stays |
 | Period report | `/insights/report` | One month, quarter or year: TWR and MWR beside the benchmark, net deposits, realised and unrealised P&L, fees, dividends and the largest drawdown, each with the days it covers, as CSV or a page to print |
@@ -1625,7 +1715,7 @@ flowchart LR
 | Get set up | `/welcome` | The first-run guide: protect your account, follow a strategy, turn on alerts, then two optional steps (a paper portfolio, a watchlist). Each can be skipped, kept per user on the server. Admins also see the install checklist |
 | Watchlists | `/watchlists` | Your own ticker lists: create, edit, delete, open in the lab, chart a ticker |
 | Charts (the instrument page) | `/charts`, `/charts/:ticker?vs=` | Daily candles, volume, moving averages, your fills (B and S) and strategy signals; About the ticker (profile, next earnings and ex-dividend dates, recent filings and news, its universes and your screens); a forecast fan for traders; other tickers compared on one scale, the rolling Sharpe and drawdown, with the fills and signals listed below |
-| Leaderboard | `/leaderboard` | The comparison view: every strategy ranked by its trial result, with its status and verdict, each linking to its strategy page |
+| Leaderboard | `/leaderboard` | The comparison view: every strategy ranked by its verdict, with its status and verdict, each linking to its strategy page |
 | Tear sheet | `/strategies/:id/tearsheet` | The printable version of the strategy page: verdict, trial figures and curve, monthly returns, test book trades, robustness tests, go-live check, status history, Download PDF |
 
 ```mermaid
@@ -1687,7 +1777,7 @@ flowchart LR
   `<app-time-series-chart>`, so the `ChartEngine` seam stays the only door
   to the charting library.
 - **Leaderboard and tear sheets.** `GET /api/strategies/leaderboard?sort=`
-  (`sharpe`, `return`, `drawdown`, `trades`) and
+  (`verdict`, `drawdown`, `trades`) and
   `GET /api/strategies/{id}/tearsheet`. The test book value is a `primary`
   line, never brass. The status words come from `shared/governance-labels.ts`
   and the verdict from `shared/strategy-verdict.ts`.
@@ -1739,13 +1829,14 @@ flowchart LR
   T --> P[Place order] --> W[Your orders by hand: Change, Cancel]
 ```
 
-- **Order ticket.** `pages/orders/manual-ticket.page.ts`. A side sheet on the right of your orders by hand (a bottom sheet first on phones), with the PAPER or LIVE stamp on top and a brass edge for real money. Side, ticker, quantity, market or limit, the trade plan and a reason (kept with the order). Side is a two-segment control: Buy turns green and Sell red when picked, and a line under it says "You are buying" or "You are selling" with the side tag (M13). Preview rows in mono say the order so far, and the confirm is brass (`btn-live`) on a LIVE portfolio, the primary otherwise. **Review order** is the one step (PO-08): it calls `POST /api/orders/manual/preview`, where every halt and risk rule runs and nothing is placed, then opens the order ticket (`ConfirmService`, `ticket`) with any cut by the risk limits or a halt note. At a broker the ticket also shows the latest quote next to the last close, the commission, the margin and the buying power (`broker-preview.ts`). A check past 2 s (5 s for real money) says it is still running. **Place order** on the ticket places it, **Cancel** sends nothing. A refusal reads in plain words (`order-refusal.ts`). A real-money book asks for a fresh code first (`StepUpService.ensure()`) and the ticker typed on the ticket. `?ticker=&side=` prefill it.
+- **Order ticket.** `pages/orders/manual-ticket.page.ts`. A side sheet on the right of your orders by hand (a bottom sheet first on phones), with the PAPER or LIVE stamp on top and a brass edge for real money. Side, ticker, quantity, market or limit, the trade plan and a reason (kept with the order). Side is a two-segment control: Buy turns green and Sell red when picked, and a line under it says "You are buying" or "You are selling" with the side tag (M13). Preview rows in mono say the order so far, and the confirm is brass (`btn-live`) on a LIVE portfolio, the primary otherwise. **Review order** is the one step (PO-08): it calls `POST /api/orders/manual/preview`, where every halt and risk rule runs and nothing is placed, then opens the order ticket (`ConfirmService`, `ticket`) with any cut by the risk limits or a halt note. At a broker the ticket also shows the latest quote next to the last close, the commission, the margin and the buying power (`broker-preview.ts`), and with market depth in the broker login the spread and the cost of filling the order through the book. A check past 2 s (5 s for real money) says it is still running. **Place order** on the ticket places it, **Cancel** sends nothing. A paper limit the last close does not meet stops here: the reason shows at the limit field and nothing is placed. A refusal reads in plain words (`order-refusal.ts`). A real-money book asks for a fresh code first (`StepUpService.ensure()`) and the ticker typed on the ticket. `?ticker=&side=` prefill it.
 - **Refusals.** A 409 `order_refused` carries `risk_adjustments`. `refusalOf()` (`pages/orders/order-refusal.ts`) reads them from `ApiError.problem`, the whole problem body. `<app-order-refusal>` lists each rule with what it did ("Cuts 100 to 40", "Drops the order") and, when the rules allow a smaller order, offers **Accept a smaller order**, which sends `allow_reduce` and checks again. Preview, place and change are silent: the ticket shows the failure, so no toast repeats it.
 - **Idempotency.** The ticket sends its own `client_id`. A new key is made when the order changes and after it is placed, so a retry of the same order never places it twice.
 - **Change and cancel.** "Your orders by hand" lists `GET /api/orders?origin=manual`. A working order (pending, submitted, partly filled) has **Change** (`<app-order-change-sheet>`: new quantity or limit and a reason, the same refusal panel) and **Cancel** (a reason, `<app-status-change-dialog>`).
 - **Suggested orders.** The Approvals page reads `GET /api/orders/drafts` once: pending ones under Waiting for you, the rest under History. `pages/tickets/suggested-orders.ts` shows them. **Approve** asks for a fresh code, shows the order ticket (the ticker typed for real money), then calls `.../approve`. A refused approval shows its reason on the card, and the order turns rejected. **Reject** takes an optional note.
 - **Notifications.** `<app-notifications-tabs>` is an underline tab row: Inbox, Price alerts and Settings (the Alert settings page). The standfirst counts the unread items. Each inbox row has its category's glyph in a sunk squircle, the title and message, and the time with Mark read and Open on the right. Unread rows carry a 3px accent edge and the word Unread.
-- **Price alerts.** The page says alerts read daily closing prices, and each alert's detail says when it is checked ("On daily closes, 40 min after the session close"). Alerts check each day's closing price after the evening data update, not live prices. The editor watches one ticker or a watchlist and fires when the price rises above or falls below a level, or moves by a percent either way over some days (`pct` is in percent, 8 means 8%). Changing an alert keeps its target and condition and starts it fresh. Firings are a server-paged table filtered by alert, with the ticker linking to its chart.
+- **Price alerts.** Alerts check each day's closing price after the evening data update. Those of people who may see real-time prices are also checked on them while the market is open, when the data plan has them. Each alert's detail says when it is checked ("On daily closes, 40 min after the session close", or "While the market is open, and on the close 40 min after it"). The editor watches one ticker or a watchlist and fires when the price rises above or falls below a level, or moves by a percent either way over some days (`pct` is in percent, 8 means 8%). Changing an alert keeps its target and condition and starts it fresh. Firings are a server-paged table filtered by alert, with the ticker linking to its chart.
+- **Latest prices.** `<app-live-price>` (`shared/ui/live-price.ts`) shows a ticker's newest price with its age and source on Holdings, watchlists, the instrument page and the order ticket: "Real time, Cboe only, 3 s ago" for up to 60 seconds in market hours, then "Price from 15:31", then "Close of" its day. `LivePricesService` (`core/live/`) asks `GET /api/live-prices` for the whole page at once and takes `prices` events from the shared console stream. Never call such a price Live: that word means real money. Settings, System names who sees them (`pages/settings/live-price-access.ts`).
 - **Telegram.** `<app-telegram-link>` (`pages/notifications/telegram-link.ts`) reads `GET /api/telegram/link`. **Get a link code** shows `/link CODE` once in `<app-one-time-secret>`, with **Open Telegram** (the bot's `t.me` link with the code in it, so Start links the chat) and the time it runs out. The panel reads the status again when the person comes back to the page. **Check the link** does it by hand. **Unlink** asks first. Without a bot on the server the panel says so and offers nothing, and an admin also gets the next step (the operations guide's Telegram section).
 - **Alert settings** (`pages/notifications/alert-settings.page.ts`) is its own page and the one home of every alert setting, the third tab of Notifications. Two groups, in this order: "Where alerts reach you" (`<app-telegram-link>` first, the main channel without a broker, then `<app-notification-settings>` (Push on this device), `<app-push-devices>` (Your devices), and More channels: Email and the webhook through `[only]="['webhook']"`), then "What reaches you, and when" (`<app-notification-prefs [only]="['channels', 'events', 'quiet']">`: Which alerts go where with a one-line hint per alert on wider screens and Send a test notification, upcoming events and economic releases with the countries folded, quiet hours, Hide money amounts in Telegram answers too, Briefings while the server has them on, and a Price alerts panel that links to the tab). The grid shows a column only for a channel that is set up: Push, Telegram once linked, Email and Webhook once added under More channels. The server's own `log` channel is never offered. Two columns on a desktop, one on a phone. Settings has no alerts section, and the Inbox no longer carries the devices list.
 - **Daily summary** (`pages/notifications/daily-summary.ts`) lists every category with its count of the last 7 days and a switch to get it once a day, plus the time. **Not delivered** (`failed-deliveries.ts`) lists messages no retry could deliver, with Send again. It shows only while there are some.
@@ -1798,7 +1889,7 @@ flowchart LR
 
 | Page | Route | What it does |
 |---|---|---|
-| Options | `/options` | Read a stored chain with IV and Greeks, draw a structure's payoff, list the options strategies and backtest one. Research only |
+| Options | `/options` | Read a stored chain with IV and Greeks, draw a structure's payoff, list the options strategies, backtest one and run one on paper each day |
 
 ```mermaid
 flowchart LR
@@ -1808,7 +1899,8 @@ flowchart LR
   B[Backtest form] --> J[POST /api/options/backtests] --> R[Equity, figures, checks]
 ```
 
-- **Research note.** The page opens with "Research only, nothing trades options." No order, paper portfolio or real-money portfolio uses anything on it. With no chains stored it shows the data-plan note.
+- **Note.** The page opens with "What you start on this page trades on paper." With no chains stored it shows the data-plan note.
+- **Strategies that run each day.** `<app-option-runs>` (`option-runs.ts`) lists each run (`option-run.ts`): the PAPER stamp, the paper tape (one cell per trading day it needs, printed for each day that counted), its last day in one sentence, the three checks before real money and its orders with the worst loss in euro. Stop asks for a reason. The start form picks a strategy, underlyings, settings and paper money, and is open until there is a first run. Words come from the codes the API sends, so they are in Greek too (`option-runs-view.ts`).
 - **Plain names.** Options strategies show their names in words (`optionsStrategyName`), pricing models by name ("Barone-Adesi Whaley (American)", `pricingModelName`), and chain columns keep short forms in capitals ("Call IV"). IV, delta, gamma, theta, vega and open interest carry glossary tips.
 - **Chain.** `pages/options/options.page.ts`. Underlying, date (empty means the latest stored day), expiry and a Show switch for both sides, calls or puts. A dense table with calls and puts mirrored around the strike column (calls read outward from the strike), in-the-money cells shaded in accent soft and the underlying's price marked between two strikes. Phones keep bid, ask and delta each side. A hint names the units: theta per share per day, vega per share per vol point. Generated chains carry a tag, "Generated chains, not market quotes".
 - **Payoff.** Pick a structure from `GET /api/options/structures`. Its fields follow the parameters it reads (days to expiry, delta, long leg, short leg or wing delta). `<app-payoff-diagram>` (`payoff-diagram.ts`) draws the profit at expiry in SVG: the line, gain and loss shaded on either side of zero, today's price dashed. The cost, max loss, max gain ("Unlimited" when there is no bound) and breakevens sit above it and the legs below. The SVG has `role="img"` and a one sentence summary. A payoff the chain cannot supply shows inline with Retry.
@@ -2528,8 +2620,8 @@ same moment at the exchange: "Exchange time: 09:30 New York".
   returns focus); `?` lists every shortcut; `g` then a key jumps between
   pages (`g m` Today, `g o` Orders, `g t` Journal, `g z` Charts,
   `g x` Watchlists, `g f` Screener, `g s` Strategies, `g b` Ranked strategies,
-  `g w` On trial, `g g` To review, `g u` Build, `g l` Lab, `g v` Universes,
-  `g y` Assistant, `g e` Overview, `g k` Stop and resume, `g c` Broker
+  `g w` On trial, `g g` To review, `g u` Strategy
+  Studio, `g l` Lab, `g v` Universes, `g y` Assistant, `g e` Overview, `g k` Stop and resume, `g c` Broker
   connections, `g n` Notifications, `g p` Profile, `g i` Help, and for admins
   `g h` Dashboard, `g j` Schedule, `g a` Data, `g q` Data quality, `g r`
   People, `g ,` Settings), and `n b` new
@@ -2674,7 +2766,7 @@ flowchart LR
 
   | Group | Pages | Who |
   |---|---|---|
-  | (top) | Today, Strategies, Build a strategy (`/studio`), Lab, Orders, Insights, Charts | everyone signed in (Build a strategy and Lab need `lab.run`) |
+  | (top) | Today, Strategies, Strategy Studio (`/studio`), Lab, Orders, Insights, Charts | everyone signed in (Strategy Studio and Lab need `lab.run`) |
   | More | Approvals (`/tickets`), Going live (`/going-live`), Watchlists, Calendar, Screener, Trial results (`/paper`), Leaderboard, Assistant | everyone. Approvals needs `portfolio.trade`, the Assistant shows only while it is on |
   | Advanced | Strategy review (`/go-live`), Options, Trade costs (`/trades`), Halts (traders: their own halts) | Strategy review admins only, Options once option chains are stored, Halts `killswitch.user` |
   | System | Dashboard (`/dashboard`), Health, Intraday engine (`/live`), Schedule, Data, Data quality, Universes, Model versions, Halts, Users | admins. Intraday engine once the engine streams or has run, Model versions while a new version waits |
@@ -2747,16 +2839,18 @@ flowchart LR
      meter (one tick per day, accent when done) for the furthest follow.
      Admins get the totals across traders under it, never holdings, or one
      quiet line while there are too few traders with real money to sum.
-  3. The fills tape (`fills-tape.ts`): one row between hairlines, "Fills"
-     and a count badge, each fill of the latest session (side tag, ticker,
-     quantity at price, time) with thin rules between and a fade on the
-     right. It scrolls inside itself. On a phone it lists the first four.
-  4. Two columns (`.cols`): Strategies I follow (`strategies-card.ts`) and
-     Holdings (`holdings-section.ts`, weight bars without a track) on the
-     left, Signals and runs (`signals-card.ts`, a timeline with mono times on
-     a 1px rail, the next run as an accent ring, ticker tags) and Market
-     breadth (a split bar, four figures, a callout reading them) on the
-     right.
+  3. What moved (`moves-section.ts`), see "The markets on Today" below.
+  4. The day's tape (`signals-card.ts`): one clock-ordered list of the price
+     check, signals, runs, waiting tickets, fills, halts, Now and the next
+     run.
+  5. The markets: exchanges (`exchanges-section.ts`), index charts
+     (`index-charts.ts`), headlines (`headlines-section.ts`) and Market
+     breadth (`breadth-card.ts`).
+  6. Holdings (`holdings-section.ts`) and Strategies I follow
+     (`strategies-card.ts`).
+  From 1280 px 3, 4 and 6 stand on the left and 5 is the 380 px side column.
+  The last row takes up the difference in height, so no gap opens. From
+  768 px to there it is one column with the markets two by two.
   The sections share their reads through `HomeStore` (`home-store.ts`,
   provided by the page), so the portfolio, orders and follows are each asked
   for once. A strategy row shows the name, its paper return and the last 30
@@ -2770,8 +2864,44 @@ flowchart LR
   under the list. Approve each trade and Automatic stay hidden until the
   broker portfolio, the paper days and the server's other checks pass, then
   ask for the step-up and a ticket. Automatic asks for the strategy's name as
-  shown, never its id. On a phone the order is setup, portfolio, facts,
-  fills, strategies, holdings, signals, breadth.
+  shown, never its id. On a phone the order is setup, portfolio, what
+  moved, the tape, exchanges, indices, headlines, breadth, holdings,
+  strategies.
+- **The markets on Today** (REQ-UX-TODAY-12 to 15) come from one read,
+  `GET /api/today/markets` (`src/stonks/app/today_markets.py`), which
+  arrives with the first screen, so they add no API call. The server sends
+  it after every other answer, so it never holds up the figures on top. It
+  covers all
+  your portfolios and watchlists and uses only stored data. The sections
+  load once the page is idle.
+  - What moved compares the last two closes. Each row has a gauge whose unit
+    is that instrument's own usual day (its average daily change over the 20
+    sessions before, at least 5), so a calm bond and a wild coin read on one
+    scale. The most unusual moves come first, not the biggest percents. The
+    grey lane is one usual day each way. A cut bar went past the end of the
+    scale, four usual days. Under the row are the dated facts between the
+    two closes: results, an SEC filing, an ex-dividend date, a headline.
+    They are never called the cause. A report whose result is not stored
+    reads "Results were planned for", never as results, and a day the
+    source only estimated is left out until the result is there.
+  - Exchanges shows the ones your instruments trade on, most used first, in
+    your own time, on the server's clock. It turns over on the minute
+    without a request. A lunch break (Hong Kong, Shanghai) is not shown.
+  - Indices draws up to four stored series. A fund that stands in for an
+    index shows its ticker instead of a level. An index that stopped
+    updating gives way to its fund.
+  - Headlines are outside text. They are bound as text, never as markup, and
+    link only over https.
+  - What the data does not hold is said in words (`missing` in the answer),
+    with a link to Data for an admin. Someone with no portfolio and no
+    watchlist sees the usual exchanges, the index charts and headlines about
+    those indices under their first step.
+  - A read that broke says "Could not read this just now" (`unread` in the
+    answer), never that the data is not there.
+  - Someone with a watchlist but no portfolio sees What moved too, above the
+    index charts.
+  - Counts, days and the list of indices are set in `[today]`
+    (`config/default.toml`).
 - **Dashboard** (admins, `pages/dashboard/`): a standfirst from the checks
   and strategy counts ("All 12 checks passed. 4 approved, 2 on trial."), a
   summary strip (value, cash, positions, drawdown, strategies), then the

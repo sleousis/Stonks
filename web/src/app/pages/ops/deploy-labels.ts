@@ -2,6 +2,8 @@ import type { BrokerInfo, HistoryRecord, VersionView } from '../../api/models';
 import type { ConfirmOptions } from '../../core/confirm/confirm.service';
 import { msg, t } from '../../core/i18n/translate';
 import type { PillTone } from '../../shared/ui/status-pill';
+import { tradesRealMoney } from '../../shared/governance';
+import { realMoneyBooksRow } from '../orders/tick-confirm';
 
 /** The deployer's phase in plain words (docs/design/auto-deploy.md section 6). */
 const PHASE_WORDS: Readonly<Record<string, string>> = {
@@ -117,14 +119,13 @@ export const KIND_WORDS: Readonly<Record<string, string>> = {
  * sent twice.
  */
 export function liveImpactLine(broker: BrokerInfo | null): string {
-  if (!broker) {
+  if (!broker || broker.trades_real_money === null) {
     return t(
       'Could not read whether a portfolio trades real money. The restart still waits for trading runs and approved tickets.',
     );
   }
   const books = broker.real_money_books ?? 0;
-  const liveBroker = broker.kind !== 'simulated' && !broker.paper;
-  if (books === 0 && !liveBroker) {
+  if (!tradesRealMoney(broker)) {
     return t('No portfolio trades real money, so no live order is affected.');
   }
   const who =
@@ -143,22 +144,14 @@ export function withLiveImpact(options: ConfirmOptions, broker: BrokerInfo | nul
   return {
     ...options,
     message: `${options.message} ${liveImpactLine(broker)}`,
-    ...(restartTouchesLive(broker)
+    ...(broker && tradesRealMoney(broker)
       ? {
           ticket: {
             kind: t('Restart'),
             live: true,
-            lines: [
-              { label: t('Real-money portfolios'), value: String(broker?.real_money_books ?? 0) },
-            ],
+            lines: [realMoneyBooksRow(broker)],
           },
         }
       : {}),
   };
-}
-
-/** True when a restart can touch real money: a live broker or a real-money portfolio. */
-export function restartTouchesLive(broker: BrokerInfo | null): boolean {
-  if (!broker) return false;
-  return (broker.real_money_books ?? 0) > 0 || (broker.kind !== 'simulated' && !broker.paper);
 }

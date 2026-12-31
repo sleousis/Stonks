@@ -1,0 +1,9 @@
+kind = "new"
+
+[title]
+en = "Ask how a US company did over the last twelve months"
+el = "Ρωτήστε πώς τα πήγε μια αμερικανική εταιρεία τους τελευταίους δώδεκα μήνες"
+
+[body]
+en = "The assistant can now read a US company's sales, profit and debt from the reports the company filed itself, and it names the report behind each number. When a number can't be worked out safely, it is left out. This works once an admin has loaded the company's filings."
+el = "Ο βοηθός μπορεί πλέον να διαβάζει τις πωλήσεις, τα κέρδη και το χρέος μιας αμερικανικής εταιρείας από τις εκθέσεις που κατέθεσε η ίδια, και λέει από ποια έκθεση προέρχεται κάθε αριθμός. Όταν ένας αριθμός δεν μπορεί να υπολογιστεί με ασφάλεια, τον παραλείπει. Λειτουργεί αφού ένας διαχειριστής φορτώσει τις καταθέσεις της εταιρείας."

@@ -141,6 +141,9 @@ def test_a_three_condition_strategy_is_built_and_put_on_trial_by_keyboard(browse
     with page.expect_response(lambda r: r.url.endswith("/flow/edits") and r.ok):
         form.get_by_role("button", name="Remove “is not”").focus()
         keys.press("Enter")
+    # Escape is heard where the focus is, so wait until the rule has it again.
+    expect(form.get_by_text("This is not true:")).to_have_count(0)
+    page.wait_for_function("() => !!document.activeElement.closest('app-block-form')")
 
     # Connect: Hold picks the best by another measure. Escape closes the
     # settings, beside the list or in the sheet, and focus goes back to the step.
@@ -214,7 +217,7 @@ def test_a_first_visit_opens_a_template_and_the_test_is_one_tap_away(browse, sta
         )
     # A later visit opens the list.
     v.go("/studio")
-    expect(page.get_by_role("heading", level=1)).to_have_text("Build a strategy")
+    expect(page.get_by_role("heading", level=1)).to_have_text("Strategy Studio")
     page.get_by_role("link", name="Buy the dip in strong stocks").click()
     expect(page.get_by_role("link", name="Try another idea")).to_have_count(0)
     v.guard.assert_clean()
@@ -277,6 +280,9 @@ def _from_template(v: Visit, name: str) -> None:
     """A new draft from the "Ride the trend" template, made in the start picker."""
     page = v.go("/studio?step=new")
     page.get_by_role("radio", name=re.compile(r"^Ride the trend")).check()
+    # The choice fills the name in a frame later. Typed over before that, the
+    # two names end up in the field one after the other.
+    expect(page.locator("#new-name")).to_have_value(re.compile(r"^Ride the trend"))
     page.locator("#new-name").fill(name)
     page.get_by_role("button", name="Create draft").click()
     expect(page).to_have_url(re.compile(r"/studio/[^/?]+$"))

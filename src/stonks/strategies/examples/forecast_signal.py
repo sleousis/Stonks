@@ -53,9 +53,9 @@ from stonks.features.forecasters.runtime import (
     runtime_settings,
 )
 from stonks.logging import get_logger
-from stonks.strategies._common import LakeBarCaches
+from stonks.strategies._common import LakeBarCaches, is_fresh
 from stonks.strategies.base import BaseStrategy
-from stonks.strategies.examples._cross_section import is_fresh, session_cutoff
+from stonks.strategies.examples._cross_section import session_cutoff
 
 _log = get_logger("stonks.strategies.forecast_signal")
 

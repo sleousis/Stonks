@@ -355,7 +355,7 @@ describe('FlowBuild, the step list', () => {
     );
     expect(lanes).toEqual(['Choose from', 'Measure', 'Decide', 'How much', 'Holdings']);
     const buy = row('Buy when');
-    expect(buy.textContent).toContain('How hard it fell or rose is under 30');
+    expect(buy.textContent).toContain('“How hard it fell or rose” is under 30');
     expect(buy.textContent).toContain('Ready');
     // A screen reader hears what it reads, too.
     expect(buy.querySelector('.visually-hidden')!.textContent).toContain(
@@ -385,6 +385,10 @@ describe('FlowBuild, the step list', () => {
     expect(fields).toEqual([{ op: 'set_fields', id: 'rsi14', set: { period: 10 } }]);
     note(fields);
 
+    // set_try: a range the lab may try.
+    button('Try a range', form).click();
+    note(await sent());
+
     // connect and disconnect: what a block reads.
     form = await open('Hold');
     change(form.querySelector<HTMLSelectElement>('#in-rank')!, 'sma50');
@@ -400,12 +404,80 @@ describe('FlowBuild, the step list', () => {
     change(el.querySelector<HTMLSelectElement>('#flow-interval')!, '1w');
     note(await sent());
 
+    // set_off: one optional block (REQ-FLOW-WIRE-6).
+    form = await open('Sell when');
+    button('Switch it off', form).click();
+    note(await sent());
+
     // remove_block.
     form = await open('Price');
     button('Remove this block', form).click();
     note(await sent());
 
     expect([...seen].sort()).toEqual([...MEANING_OPS].sort());
+  });
+
+  it('shows a block that is off as Off, with one way back (REQ-FLOW-WIRE-6)', async () => {
+    await setup();
+    // Only a block the strategy works without can be switched off.
+    expect((await open('Hold')).querySelector('#block-switch')).toBeNull();
+    const form = await open('Sell when');
+    form.querySelector<HTMLButtonElement>('#block-switch')!.click();
+    const req = await nextRequest(controller, EDIT_URL, 'POST');
+    const edits = (req.request.body as { edits: FlowEdit[] }).edits;
+    expect(edits).toEqual([{ op: 'set_off', id: 'sell', off: true }]);
+    const flow = structuredClone(fixture.componentInstance.editor.flow()!);
+    flow.document.blocks!.find((b) => b.id === 'sell')!.off = true;
+    flow.check.off = ['sell'];
+    flow.check.optional = [];
+    req.flush(saved(flow, [{ op: 'set_off', id: 'sell', off: false }]));
+    await settle();
+    expect(row('Sell when').querySelector('app-block-state')?.textContent).toContain('Off');
+    expect(row('Sell when').closest('.step')?.getAttribute('data-state')).toBe('off');
+    expect(form.textContent).toContain('This step is off');
+    button('Switch it on', form).click();
+    expect(await sent()).toEqual([{ op: 'set_off', id: 'sell', off: false }]);
+  });
+
+  it('offers a few blocks that fit an open connection and connects the picked one (REQ-FLOW-WIRE-4)', async () => {
+    await setup();
+    const form = await open('Hold');
+    const fits = [...form.querySelectorAll<HTMLButtonElement>('.fit')];
+    expect(fits.length).toBeGreaterThan(0);
+    const calm = fits.find((b) => b.textContent?.trim() === 'Market is calm')!;
+    calm.click();
+    const edits = await sent();
+    expect(edits).toEqual([
+      { op: 'add_block', block: { id: 'market', kind: 'decide.market' } },
+      { op: 'connect', to: 'hold', input: 'market', from: 'market' },
+    ]);
+  });
+
+  it('warns beside the candle that the daily run is slower, with the daily version one tap away (REQ-FLOW-TEST-6)', async () => {
+    await setup();
+    change(el.querySelector<HTMLSelectElement>('#flow-interval')!, '1h');
+    const req = await nextRequest(controller, EDIT_URL, 'POST');
+    const flow = structuredClone(fixture.componentInstance.editor.flow()!);
+    flow.document.decides = { interval: '1h' };
+    flow.check.problems = [
+      {
+        code: 'daily_run_is_slower',
+        weight: 'warning',
+        blocks: [],
+        field: null,
+        message: { en: 'The daily trading run decides once a day.', el: '' },
+        fix: {
+          text: { en: 'Use the daily version.', el: '' },
+          edits: [{ op: 'set_interval', interval: '1d' }],
+        },
+      } as unknown as (typeof flow.check.problems)[number],
+    ];
+    req.flush(saved(flow, [{ op: 'set_interval', interval: '1d' }]));
+    await settle();
+    const pace = el.querySelector<HTMLElement>('.pace')!;
+    expect(pace.textContent).toContain('once a day');
+    button('Use the daily version.', pace).click();
+    expect(await sent()).toEqual([{ op: 'set_interval', interval: '1d' }]);
   });
 
   it('edits nested conditions in the same form as the map (REQ-FLOW-MAP-4)', async () => {
@@ -530,6 +602,31 @@ describe('FlowBuild, the step list', () => {
     expect(form.textContent).toContain('This is not true:');
     expect(form.contains(document.activeElement)).toBe(true);
     expect(document.activeElement?.textContent).toContain('Remove “is not”');
+  });
+
+  it('leaves focus alone when the settings close before a change is answered', async () => {
+    await setup();
+    const failed = vi.fn();
+    interface Events {
+      on(event: string, call: () => void): void;
+      off(event: string, call: () => void): void;
+    }
+    const process = (globalThis as unknown as { process: Events }).process;
+    process.on('unhandledRejection', failed);
+    try {
+      const form = await open('Buy when');
+      const turn = button('Turn into “is not”', form);
+      turn.focus();
+      turn.click();
+      const req = await nextRequest(controller, EDIT_URL, 'POST');
+      fixture.destroy();
+      req.flush(saved(dipFlow(), []));
+      await tick(5);
+      await new Promise((done) => setTimeout(done));
+      expect(failed).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', failed);
+    }
   });
 
   it('a second change to a rule before the first is answered keeps the first (no lost edit)', async () => {

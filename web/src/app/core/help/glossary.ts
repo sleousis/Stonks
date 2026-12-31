@@ -32,6 +32,10 @@ export const METRIC_KEYS = [
   'max_drawdown',
   'var',
   'expected_shortfall',
+  // What moves together (REQ-BOOKS-TOG-4, -5)
+  'risk_share',
+  'independent_bets',
+  'alike',
   // Trades
   'profit_factor',
   'expectancy',
@@ -161,6 +165,7 @@ export const PRODUCT_KEYS = [
   'simulated',
   'broker_read_only',
   'broker_paper',
+  'exchange_practice',
   'real_money_small',
   'real_money_full',
   'strategy_part',
@@ -597,6 +602,12 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
     term: msg('Broker paper'),
     short: msg("A portfolio stage: orders go to the broker's paper account. No real money."),
   },
+  exchange_practice: {
+    term: msg('Practice stage'),
+    short: msg(
+      "A portfolio stage for an exchange with no paper account: Stonks fills orders itself at the exchange's current prices. No real money.",
+    ),
+  },
   real_money_small: {
     term: msg('Real money, small'),
     short: msg(
@@ -767,6 +778,27 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
     term: msg('Expected shortfall (ES)'),
     short: msg('The average loss on the days that are worse than VaR. Also called CVaR.'),
     aliases: ['ES', 'CVaR', 'Conditional VaR', 'es_95', 'cvar', 'ES 95%'],
+  },
+  risk_share: {
+    term: msg('Share of the risk'),
+    short: msg(
+      "A holding's part of the portfolio's day to day ups and downs. The parts sum to 100%. A minus means it takes risk away.",
+    ),
+    aliases: ['Risk share', 'Risk contribution'],
+  },
+  independent_bets: {
+    term: msg('Independent bets'),
+    short: msg(
+      'How many equal, unrelated holdings would spread risk as well as these do. Ten holdings that move as one are 1 bet.',
+    ),
+    aliases: ['Effective number of bets'],
+  },
+  alike: {
+    term: msg('How alike (correlation)'),
+    short: msg(
+      'How closely two prices move from day to day. 1 moves as one, 0 is unrelated and -1 moves the opposite way.',
+    ),
+    aliases: ['Correlation', 'Likeness'],
   },
   profit_factor: {
     term: msg('Profit factor'),
@@ -1230,7 +1262,7 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
   price_alert: {
     term: msg('Price alert'),
     short: msg(
-      "A rule on a ticker's price. It checks the close after the evening data update, and prices in the day only while the price stream is on.",
+      "A rule on a ticker's price. It checks each day's close in the evening, and with real-time prices also the price during the day.",
     ),
     aliases: ['Price alerts'],
   },

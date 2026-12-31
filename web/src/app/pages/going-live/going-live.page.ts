@@ -16,7 +16,14 @@ import { SessionService } from '../../core/auth/session.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
-import { type LiveStage, STAGES, STAGE_WORDS, stageWords } from '../../shared/live-stages';
+import { liveReads } from '../../shared/live-reads';
+import {
+  type LiveStage,
+  STAGES,
+  STAGE_WORDS,
+  stageStep,
+  stageWords,
+} from '../../shared/live-stages';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { HelpTip } from '../../shared/ui/help-tip';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
@@ -30,6 +37,7 @@ import { LivePathCard } from './live-path-card';
 import { LiveRecordCard } from './live-record-card';
 import { LiveSettings, type SettingsChange } from './live-settings';
 import { lastPreview } from './preview-memory';
+import { SealedRecordsCard } from './sealed-records-card';
 
 /**
  * Going live: one page per portfolio for the whole road from paper to real
@@ -60,6 +68,7 @@ import { lastPreview } from './preview-memory';
     LivePathCard,
     LiveRecordCard,
     LiveSettings,
+    SealedRecordsCard,
     RiskLimitsPanel,
     TranslatePipe,
   ],
@@ -243,6 +252,9 @@ import { lastPreview } from './preview-memory';
         <!-- The real-money record next to its test (Gap 1, REQ-LEAD-GAP-2). -->
         <app-live-record-card id="record" [portfolioId]="p.id" />
 
+        <!-- Declared, sealed records and publishing one (REQ-LEAD-PUB-1). -->
+        <app-sealed-records-card id="sealed-records" [portfolioId]="p.id" />
+
         <!-- Real-money settings of a portfolio at a broker (was /profile/live/:id). -->
         @if (brokerId(); as id) {
           <app-live-settings [id]="id" (changed)="onSettingsChange($event)" />
@@ -279,7 +291,7 @@ import { lastPreview } from './preview-memory';
     /* Stage ladder: a horizontal stepper on one 2px track. */
     .stages {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(5, minmax(0, 1fr));
       margin: 0;
       padding: 0;
       list-style: none;
@@ -611,13 +623,16 @@ export class GoingLivePage {
   protected readonly realMoney = computed(
     () => this.stageLoaded() && (this.stage.value()?.real_money ?? false),
   );
-  /** The four stages with where this portfolio stands: a paper portfolio sits at Simulated. */
+  /** The stages of its path with where this portfolio stands: a paper portfolio sits at Simulated. */
   protected readonly stagePath = computed(() => {
     const now: LiveStage = this.stageLoaded()
       ? ((this.stage.value()?.stage as LiveStage | undefined) ?? 'sim_paper')
       : 'sim_paper';
-    const at = STAGES.indexOf(now);
-    return STAGES.map((id, i) => ({
+    const path = this.stageLoaded()
+      ? ((this.stage.value()?.path as LiveStage[] | undefined) ?? STAGES)
+      : STAGES;
+    const at = stageStep(now, path);
+    return path.map((id, i) => ({
       id,
       label: STAGE_WORDS[id].label,
       means: STAGE_WORDS[id].means,
@@ -646,6 +661,7 @@ export class GoingLivePage {
 
   constructor() {
     void this.ctx.load();
+    liveReads('follows', () => [this.follows]);
   }
 
   protected pick(id: string): void {

@@ -1,0 +1,10 @@
+kind = "better"
+link = "/going-live"
+
+[title]
+en = "Set the day trading rule your broker uses"
+el = "Ορίστε τον κανόνα ενδοημερήσιων συναλλαγών του χρηματιστή σας"
+
+[body]
+en = "In June 2026 the US replaced the rule that limited buying and selling the same stock in one day on accounts under 25,000 dollars. If you borrow from your broker to trade, you can now record which rule it applies to you. Until you do, Stonks keeps to the old, stricter one."
+el = "Τον Ιούνιο του 2026 οι ΗΠΑ αντικατέστησαν τον κανόνα που περιόριζε την αγορά και πώληση της ίδιας μετοχής μέσα στην ίδια ημέρα σε λογαριασμούς κάτω από 25.000 δολάρια. Αν δανείζεστε από τον χρηματιστή σας για συναλλαγές, μπορείτε πλέον να σημειώσετε ποιον κανόνα εφαρμόζει σε εσάς. Μέχρι τότε, το Stonks τηρεί τον παλιό, πιο αυστηρό."

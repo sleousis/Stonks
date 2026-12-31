@@ -8,6 +8,7 @@ equity curve bar by bar."""
 from __future__ import annotations
 
 import math
+from datetime import date
 
 import numpy as np
 import pandas as pd
@@ -20,6 +21,7 @@ from stonks.backtest.costs import (
     FixedCostModel,
 )
 from stonks.backtest.engine import BacktestConfig, Backtester
+from stonks.backtest.market_taxes import MarketTaxSettings, TaxFacts
 from stonks.backtest.simulated_broker import SimulatedBroker
 from stonks.core.types import Order, Portfolio
 from stonks.lab.rank_test import RankTestOptions, bucket_targets, rank_test
@@ -130,7 +132,18 @@ def _engine_curve(lake, weights: pd.DataFrame, cost_model, cash: float) -> np.nd
     return np.asarray(report.equity_curve, dtype=float)
 
 
+def _taxed_model():
+    """Half the names are large French companies. A trade that lost its day
+    would fall back to 2012, before the tax, and cost less than the engine's."""
+    large = TaxFacts(company_country="FR", kind="common_stock", values_eur={2024: 5e9})
+    rules = MarketTaxSettings(
+        enabled=True, facts=dict.fromkeys(TICKERS[::2], large), on=date(2012, 1, 2)
+    )
+    return CostModelSettings.realistic().model_copy(update={"market_taxes": rules}).build()
+
+
 COST_MODELS = {
+    "market_taxes": _taxed_model,
     "zero": lambda: AssetClassCostModel(CostModelSettings()),
     "realistic": lambda: CostModelSettings.realistic().build(),
     "ibkr_commission": lambda: CostModelSettings.ibkr().build(),
@@ -307,7 +320,7 @@ def test_a_rank_test_ranks_a_foresight_factor_and_reports_each_half(lake):
     bench_whole = result.benchmark_return["whole"]
     assert whole[5].excess_benchmark == pytest.approx(whole[5].yearly_return - bench_whole)
     assert 2.0 <= whole[5].names <= 3.0  # 12 names (some unscored) in 5 buckets
-    assert whole[5].turnover > 0 and whole[5].cost > 0
+    assert whole[5].turnover > 0 and whole[5].costs > 0
     payload = result.to_dict()
     assert payload["buckets"][0]["periods"][0]["period"] == "whole"
 

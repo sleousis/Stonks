@@ -8,6 +8,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { WatchlistContextService } from '../../core/watchlists/watchlist-context.service';
 import { TRADER } from '../../../testing/auth-fixtures';
+import { latest, showLatestPrices } from '../../../testing/live-prices';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { setTickers, setUnresolved, tickerChips } from '../../../testing/ticker-field';
 import { auditTable } from '../../shared/ui/data-table/table-audit';
@@ -136,6 +137,10 @@ describe('WatchlistsPage', () => {
     );
     expect(lab?.getAttribute('href')).toBe('/lab?tickers=AAPL.US,MSFT.US');
     expect(labLink(TECH)).toEqual({ tickers: 'AAPL.US,MSFT.US' });
+    const alike = [...el.querySelectorAll('a')].find((a) =>
+      a.textContent?.includes('What moves together'),
+    );
+    expect(alike?.getAttribute('href')).toBe(`/insights/together?of=watchlist&list=${TECH.id}`);
     // F37: price alerts are reached from the lists, and no callout repeats the empty state (F128).
     const alerts = [...el.querySelectorAll('a')].find(
       (a) => a.textContent?.trim() === 'Set price alerts',
@@ -163,6 +168,22 @@ describe('WatchlistsPage', () => {
     const day = [...el.querySelectorAll('thead th')].find((th) => th.textContent?.includes('Day'))!;
     expect(day.querySelector('button.sort')).not.toBeNull();
     expect(auditTable(el)).toEqual([]);
+  });
+
+  it('leads with a price newer than the last close (REQ-LEAD-LIVE-5)', async () => {
+    showLatestPrices(latest());
+    const fixture = await render([TECH]);
+    const el: HTMLElement = fixture.nativeElement;
+    await tick(5);
+    flushBars();
+    await tick(5);
+    fixture.detectChanges();
+    const [apple, microsoft] = [...el.querySelectorAll('tbody tr')].map((r) => r.textContent);
+    expect(apple).toContain('$105.00');
+    expect(apple).toContain('+5.00%');
+    expect(apple).toContain('Real time, Cboe only, 3 s ago');
+    expect(microsoft).toContain('$102.00');
+    expect(microsoft).toContain('+2.00%');
   });
 
   it('reads a quote from daily bars', () => {

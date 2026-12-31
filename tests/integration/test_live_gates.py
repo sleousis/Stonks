@@ -490,3 +490,104 @@ def test_a_cost_model_that_is_too_cheap_fails_gate_three(state):
     by = {c.name: c for c in gate_report(state, PF, settings=settings).checks}
     assert by["tca_gap"].passed is False
     assert "too cheap" in by["tca_gap"].detail
+
+
+# ---- an exchange with no test account (REQ-LEAD-COIN-18) -----------------------------
+
+
+def _exchange(**facts):
+    from stonks.production.live.practice import BrokerRoute
+
+    route = BrokerRoute("Kraken", False, facts.pop("checked", ("market", "limit")), "EUR")
+    return GateFacts(broker_linked=True, route=route, **facts)
+
+
+def _practise(state):
+    for t in ("gateway_readonly", "exchange_practice"):
+        change_stage(
+            state, PF, t, actor="u", reason="r", gate_report={"target": t, "passed": True},
+            test_account=False, clock=PROMOTED,
+        )  # fmt: skip
+
+
+def _checked(state, kind, passed=True, day=DAY):
+    state.execute(
+        "INSERT INTO exchange_order_checks (portfolio_id, order_type, ticker, quantity, passed,"
+        " detail, checked_at, checked_by) VALUES (?, ?, 'BTC-EUR.CC', 0.0001, ?, 'said', ?, 'u')",
+        [PF, kind, int(passed), f"{day.isoformat()}T10:00:00+00:00"],
+    )
+
+
+def _failed(state, facts, settings=None):
+    report = gate_report(state, PF, facts=facts, settings=settings, clock=CLOCK)
+    return report, {c.name for c in report.checks if c.passed is False}
+
+
+def test_the_practice_gate_asks_all_of_broker_paper_and_the_cash(state):
+    from stonks.production.live.allocation import set_allocation
+
+    _promote(state, "gateway_readonly")
+    settings = StageGateSettings(min_gateway_readonly_sessions=3)
+    report, failed = _failed(state, _exchange(), settings)
+    assert report.target == "exchange_practice"
+    assert {"sessions", "reconciliation", "practice_cash"} <= failed
+    _readonly_days(state, 3)
+    set_allocation(state, PF, 500, currency="USD", actor="u", reason="r")
+    assert _failed(state, _exchange(), settings)[1] == {"practice_cash"}
+    set_allocation(state, PF, 500, currency="EUR", actor="u", reason="r")
+    assert _failed(state, _exchange(), settings)[0].passed
+
+
+def test_practice_needs_the_same_twenty_sessions_and_every_check_of_broker_paper(state):
+    _practise(state)
+    report, failed = _failed(state, _exchange())
+    by = {c.name: c for c in report.checks}
+    assert (by["sessions"].required, by["clean_sessions"].required) == (20, 20)
+    asked = set(by) - {"order_checks"}
+    _to_broker_paper(state)
+    paper = {c.name for c in gate_report(state, PF, clock=CLOCK).checks}
+    assert asked == paper - {"opening_auction"}  # an exchange has no auction
+    assert {"sessions", "order_checks", "kill_switch_drill", "protective_stops"} <= failed
+
+
+def _to_broker_paper(state):
+    change_stage(state, PF, "gateway_readonly", actor="u", reason="r", test_account=False)
+    change_stage(
+        state, PF, "broker_paper", actor="u", reason="r",
+        gate_report={"target": "broker_paper", "passed": True}, clock=PROMOTED,
+    )  # fmt: skip
+
+
+def test_every_order_type_is_checked_in_this_stay_and_lately(state):
+    _practise(state)
+    ready = _exchange(allocation_set=True, profile_set=True, stops_on=True, stop_support=HOLDS)
+    _clean_days(state, 20, "exchange_practice")
+    _passing_drill(state)
+    assert _failed(state, ready)[1] == {"order_checks"}
+    _checked(state, "market")
+    _checked(state, "limit", day=DAY - timedelta(days=8))  # too old
+    report, failed = _failed(state, ready)
+    assert failed == {"order_checks"}
+    assert "limit" in next(c.detail for c in report.checks if c.name == "order_checks")
+    _checked(state, "limit")
+    assert _failed(state, ready)[0].passed
+    _checked(state, "market", passed=False)  # a refusal after a pass takes its place
+    assert _failed(state, ready)[1] == {"order_checks"}
+
+
+def test_an_exchange_with_no_check_only_mode_is_said_so(state):
+    _practise(state)
+    by = {c.name: c for c in _failed(state, _exchange(checked=()))[0].checks}
+    assert by["order_checks"].passed is None
+    assert "no check-only mode" in by["order_checks"].detail
+
+
+def test_practice_never_stands_in_for_a_test_account(state):
+    """The broker changed under the portfolio, either way round."""
+    from stonks.production.live.practice import BrokerRoute
+
+    _practise(state)
+    _, failed = _failed(state, GateFacts(route=BrokerRoute("Interactive Brokers")))
+    assert "practice_path" in failed
+    _to_broker_paper(state)
+    assert "practice_path" in _failed(state, _exchange())[1]

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 
 import { ManualOrdersService } from '../../api/manual-orders.service';
 import type { ManualOrderResult, OrderView } from '../../api/models';
+import { LargeOrderService } from '../../core/confirm/large-order.service';
 import { formatQuantity } from '../../core/format/format';
 import { ApiError, errorMessage } from '../../core/http/api-error';
 import { msg } from '../../core/i18n/translate';
@@ -64,7 +65,7 @@ interface Open {
               (input)="quantity.set($any($event.target).value); refusal.set(null)"
             />
           </div>
-          @if (c.order.order_type === 'limit') {
+          @if (c.order.asked_order_type === 'limit') {
             <div class="field">
               <label for="co-limit">{{ 'New limit price' | t }}</label>
               <input
@@ -82,9 +83,12 @@ interface Open {
             </div>
           }
           <div class="field">
-            <label for="co-reason">{{ 'Why change it' | t }}</label>
+            <label for="co-reason"
+              >{{ 'Why change it' | t }} <span class="muted">{{ '(needed)' | t }}</span></label
+            >
             <textarea
               id="co-reason"
+              aria-required="true"
               class="input"
               rows="2"
               maxlength="500"
@@ -135,6 +139,7 @@ interface Open {
 })
 export class OrderChangeSheet {
   private readonly api = inject(ManualOrdersService);
+  private readonly largeOrders = inject(LargeOrderService);
 
   protected readonly current = signal<Open | null>(null);
   protected readonly quantity = signal('');
@@ -149,7 +154,7 @@ export class OrderChangeSheet {
   protected readonly problem = computed(() => {
     const c = this.current();
     if (!(Number(this.quantity()) > 0)) return msg('Enter a quantity above zero.');
-    if (c?.order.order_type === 'limit' && !(Number(this.limit()) > 0)) {
+    if (c?.order.asked_order_type === 'limit' && !(Number(this.limit()) > 0)) {
       return msg('Enter a limit price above zero.');
     }
     if (!this.reason().trim()) return msg('Say why, in a few words.');
@@ -161,7 +166,7 @@ export class OrderChangeSheet {
   open(order: OrderView, live: boolean): Promise<ManualOrderResult | null> {
     this.current()?.resolve(null);
     this.quantity.set(String(order.quantity));
-    this.limit.set(order.limit_price === null ? '' : String(order.limit_price));
+    this.limit.set(order.asked_limit_price == null ? '' : String(order.asked_limit_price));
     this.reason.set('');
     this.allowReduce.set(false);
     this.refusal.set(null);
@@ -186,12 +191,21 @@ export class OrderChangeSheet {
     this.busy.set(true);
     this.failure.set(null);
     try {
-      const result = await this.api.change(c.order.client_id, {
+      const body = {
         quantity: Number(this.quantity()),
-        limit_price: c.order.order_type === 'limit' ? Number(this.limit()) : null,
+        limit_price: c.order.asked_order_type === 'limit' ? Number(this.limit()) : null,
         reason: this.reason().trim(),
         allow_reduce: this.allowReduce(),
-      });
+      };
+      // A large new order is asked about before the working one is cancelled,
+      // so stopping there keeps the order and everything typed here.
+      const result = await this.largeOrders.send((confirmAmount) =>
+        this.api.change(
+          c.order.client_id,
+          confirmAmount === null ? body : { ...body, confirm_amount: confirmAmount },
+        ),
+      );
+      if (!result) return;
       // Resolve the order this change was for, even if the sheet moved on.
       if (this.current() === c) this.current.set(null);
       c.resolve(result);

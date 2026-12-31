@@ -16,7 +16,7 @@ load only when such a metric asks.
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime, time, timedelta
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, cast
@@ -24,16 +24,20 @@ from typing import TYPE_CHECKING, Any, cast
 import numpy as np
 import pandas as pd
 
+from stonks.core.corporate_actions import CorporateActions, Split, split_adjusted_cash
 from stonks.core.interval import Interval
 from stonks.features.price_adjustment import volume_against_price_sql
 from stonks.store.bars import bars_relation
 from stonks.store.duck import registered
 
 if TYPE_CHECKING:  # pragma: no cover
+    from stonks.factors.base import Factor
     from stonks.store.lake import DuckDBLake
 
 #: Calendar days of bars loaded before the date (a year of sessions plus room).
 BAR_LOOKBACK_DAYS = 400
+#: What ``beta`` measures against unless a screen names another.
+BETA_BENCHMARK = "SPY.US"
 #: A last bar older than this many days means no price on the date.
 STALE_DAYS = 10
 #: Days after the period end a statement counts as known when the vendor
@@ -108,6 +112,14 @@ def _nan_null(col: str) -> str:
     return f"CASE WHEN isnan({col}) THEN NULL ELSE {col} END"
 
 
+def reads_statements(factor: Factor) -> bool:
+    """``factor`` reads a company's statements, itself or through one of
+    the factors of a ranking system."""
+    from stonks.factors.sources import statement_tables
+
+    return bool(statement_tables(factor))
+
+
 class ScreenData:
     """Lazy, cached inputs of one screen on one date."""
 
@@ -118,9 +130,12 @@ class ScreenData:
         as_of: date,
         *,
         base_currency: str | None = None,
-        beta_benchmark: str = "SPY.US",
+        beta_benchmark: str = BETA_BENCHMARK,
+        rankings: Mapping[str, str] | None = None,
     ) -> None:
         self.lake = lake
+        #: The ranking systems the screen names, written out whole.
+        self.rankings = dict(rankings or {})
         self.tickers = list(dict.fromkeys(tickers))
         self.as_of = as_of
         #: Money metrics are converted to this currency (REQ-UNIV-SCR-9);
@@ -139,9 +154,10 @@ class ScreenData:
         """The values of one registered metric (cached), money metrics in
         :attr:`base_currency` when one is set."""
         if metric_id not in self._values:
+            from stonks.screener.factor_metric import ranking_metric
             from stonks.screener.registry import metric_for
 
-            metric = metric_for(metric_id)
+            metric = ranking_metric(metric_id, self.rankings) or metric_for(metric_id)
             values = finite(metric.compute(self))
             if self.base_currency is not None and metric.unit == "money":
                 values = self.to_base(values)
@@ -467,11 +483,17 @@ class ScreenData:
         (REQ-UNIV-SCR-14)."""
         from stonks.factors.registry import get_factor
 
+        return self.values_of(get_factor(factor_id))
+
+    def values_of(self, factor: Factor) -> dict[str, float]:
+        """:meth:`factor_values` of a factor at hand."""
         if not self.tickers:
             return {}
-        factor = get_factor(factor_id)
         values = factor.values_at(self.lake, self.tickers, datetime.combine(self.as_of, time()))
-        _ = self.income if factor.kind == "fundamental" else self.price_stats
+        if factor.kind == "fundamental" or reads_statements(factor):
+            _ = self.income
+        if factor.kind != "fundamental":
+            _ = self.price_stats
         return values
 
     @property
@@ -781,13 +803,75 @@ class ScreenData:
 
     @cached_property
     def dividends_ttm(self) -> dict[str, float]:
-        """Cash dividends per share with an ex date in the last year."""
+        """Cash dividends with an ex date in the last year, per share of the
+        day :attr:`last_close` is from: a payment before a split since then
+        counts in the new shares, as the price does."""
         if not self.tickers:
             return {}
-        rows = self.lake.con.execute(
-            """SELECT ticker, SUM(amount) FROM dividends
+        span = [self.tickers, self.as_of, self.as_of - timedelta(days=365)]
+        paid = self.lake.con.execute(
+            """SELECT ticker, list((ex_date, amount) ORDER BY ex_date) FROM dividends
                 WHERE ticker = ANY(?) AND ex_date <= ? AND ex_date > ?
+                  AND amount IS NOT NULL
                 GROUP BY ticker""",
-            [self.tickers, self.as_of, self.as_of - timedelta(days=365)],
+            span,
+        ).fetchall()
+        splits = self.lake.con.execute(
+            """SELECT ticker, date, ratio FROM stock_splits
+                WHERE ticker = ANY(?) AND date <= ? AND date > ? AND ratio > 0""",
+            span,
+        ).fetchall()
+        actions = CorporateActions.from_events(Split(*row) for row in splits)
+        stats = self.price_stats
+        priced: dict[Any, date] = {}
+        if "last_bar" in stats:
+            priced = pd.to_datetime(stats["last_bar"]).dropna().dt.date.to_dict()
+        return finite(
+            {
+                ticker: split_adjusted_cash(
+                    payments, ticker, actions, priced.get(ticker, self.as_of)
+                )
+                for ticker, payments in paid
+            }
+        )
+
+    # ---- calendar events (REQ-UNIV-SCR-8) ------------------------------------------------
+
+    @cached_property
+    def days_to_earnings(self) -> dict[str, float]:
+        """Calendar days to each ticker's next earnings report."""
+        return self._days_to_event("earnings", "earnings_calendar_versions", "period_end")
+
+    @cached_property
+    def days_to_ex_dividend(self) -> dict[str, float]:
+        """Calendar days to each ticker's next ex-dividend date."""
+        return self._days_to_event("dividends", "dividend_calendar_versions", "ex_date")
+
+    def _days_to_event(self, calendar: str, table: str, key: str) -> dict[str, float]:
+        """Days from the date to the first event on or after it, as known by
+        the end of it (P12): the newest version of each event seen by then,
+        without the events its source had stopped listing by then."""
+        if not self.tickers:
+            return {}
+        day = {"earnings": "report_date", "dividends": "ex_date"}[calendar]
+        end = datetime.combine(self.as_of + timedelta(days=1), time())
+        rows = self.lake.con.execute(
+            f"""WITH known AS (
+                    SELECT ticker, {key} AS event_key, {day} AS event_day
+                      FROM {table}
+                     WHERE ticker = ANY($tickers) AND known_at < $end
+                   QUALIFY row_number() OVER (
+                               PARTITION BY ticker, {key} ORDER BY known_at DESC) = 1
+                )
+                SELECT k.ticker, date_diff('day', CAST($day AS DATE), min(k.event_day))
+                  FROM known k
+                 WHERE k.event_day >= $day
+                   AND NOT EXISTS (
+                        SELECT 1 FROM calendar_withdrawals w
+                         WHERE w.calendar = $calendar AND w.ticker = k.ticker
+                           AND w.event_key = k.event_key AND w.withdrawn_at < $end
+                           AND (w.relisted_at IS NULL OR w.relisted_at >= $end))
+                 GROUP BY k.ticker""",
+            {"tickers": self.tickers, "end": end, "day": self.as_of, "calendar": calendar},
         ).fetchall()
         return finite(dict(rows))

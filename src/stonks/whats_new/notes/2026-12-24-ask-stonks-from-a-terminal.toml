@@ -1,0 +1,10 @@
+kind = "new"
+link = "/assistant"
+
+[title]
+en = "Talk to the assistant from a terminal"
+el = "Μιλήστε με τον βοηθό από το τερματικό"
+
+[body]
+en = "If you like to type commands, you can now ask Stonks from a terminal window on your computer: write stonks chat to talk, or stonks ask with one question. They are the same chats you see here. A change or an order still needs your yes, and you give it here in the app."
+el = "Αν σας αρέσει να γράφετε εντολές, μπορείτε πλέον να ρωτάτε το Stonks από ένα παράθυρο τερματικού στον υπολογιστή σας: γράψτε stonks chat για συζήτηση ή stonks ask με μία ερώτηση. Είναι οι ίδιες συζητήσεις που βλέπετε εδώ. Κάθε αλλαγή και κάθε εντολή αγοράς ή πώλησης θέλει ακόμη το δικό σας ναι, και το δίνετε εδώ, στην εφαρμογή."

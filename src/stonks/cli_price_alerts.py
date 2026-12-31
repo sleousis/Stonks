@@ -14,7 +14,7 @@ from rich.table import Table
 
 from stonks import cli_app_writes as app_writes
 from stonks import cli_common
-from stonks.cli_common import JSON_FLAG, call, console, parse_day, print_json
+from stonks.cli_common import JSON_FLAG, call, console, parse_day, person_principal, print_json
 from stonks.cli_forward import through_app
 
 app = typer.Typer(help="Price alerts on tickers and watchlists", no_args_is_help=True)
@@ -28,27 +28,6 @@ def _service() -> tuple[Any, Any]:
     return cli_common.service(PriceAlertService)
 
 
-def _principal(context: Any, user: str) -> Any:
-    """The person as a principal acting from the shell (their role's scopes)."""
-    from stonks.accounts import NotFound, UserRepository
-    from stonks.auth.principal import ROLE_SCOPES, Principal
-
-    with context.state() as state:
-        users = UserRepository(state)
-        try:
-            found = users.get_by_email(user) if "@" in user else users.get(user)
-        except NotFound:
-            raise typer.BadParameter(f"no user {user!r}", param_hint="--user") from None
-    return Principal.create(
-        user_id=found.id,
-        kind=found.kind,
-        role=found.role,
-        scopes=ROLE_SCOPES[found.role],
-        mfa_fresh=False,
-        via="cli",
-    )
-
-
 def _target(rule: Any) -> str:
     return rule.ticker or f"watchlist {rule.watchlist_id}"
 
@@ -56,11 +35,17 @@ def _target(rule: Any) -> str:
 def _threshold(rule: Any) -> str:
     if rule.condition == "moves_pct":
         return f"{rule.pct:g}% in {rule.window_days}d"
+    if rule.days_ahead is not None:
+        return f"within {rule.days_ahead}d"
     return f"{rule.level:g}"
 
 
+def _every(rule: Any) -> str:
+    return "every" if rule.days_ahead is not None else f"every ({rule.cooldown_hours or 0} h)"
+
+
 def _fires(rule: Any) -> str:
-    out = "once" if rule.trigger_mode == "once" else f"every ({rule.cooldown_hours or 0} h)"
+    out = "once" if rule.trigger_mode == "once" else _every(rule)
     return out + (f", ends {rule.expires_on}" if rule.expires_on else "")
 
 
@@ -78,7 +63,7 @@ def _print_when(after: int | None) -> None:
 def list_rules(user: str = _USER, as_json: bool = JSON_FLAG) -> None:
     """A person's rules, with the price each last saw."""
     context, service = _service()
-    rules = call(lambda: service.list(_principal(context, user)))
+    rules = call(lambda: service.list(person_principal(context, user)))
     if as_json:
         print_json(rules)
         return
@@ -107,13 +92,18 @@ def list_rules(user: str = _USER, as_json: bool = JSON_FLAG) -> None:
 @app.command("create")
 def create(
     condition: str = typer.Option(
-        ..., "--condition", help="crosses_above | crosses_below | moves_pct"
+        ...,
+        "--condition",
+        help="crosses_above | crosses_below | moves_pct | earnings_within | ex_dividend_within",
     ),
     ticker: str | None = typer.Option(None, "--ticker", help="one instrument id"),
     watchlist: str | None = typer.Option(None, "--watchlist", help="or one of the watchlist ids"),
     level: float | None = typer.Option(None, "--level", help="the price (crossings)"),
     pct: float | None = typer.Option(None, "--pct", help="percent move (moves_pct)"),
     window_days: int | None = typer.Option(None, "--window-days", help="days (moves_pct)"),
+    days_ahead: int | None = typer.Option(
+        None, "--days-ahead", help="days before the event (earnings_within, ex_dividend_within)"
+    ),
     name: str | None = typer.Option(None, "--name"),
     trigger: str = typer.Option(
         "once", "--trigger", help="once (turns off after it fires) | every (with a cooldown)"
@@ -137,7 +127,7 @@ def create(
     from stonks.app.price_alerts import PriceAlertCreate
 
     context, service = _service()
-    principal = _principal(context, user)
+    principal = person_principal(context, user)
     try:
         body = PriceAlertCreate(
             condition=condition,  # type: ignore[arg-type]
@@ -146,6 +136,7 @@ def create(
             level=level,
             pct=pct,
             window_days=window_days,
+            days_ahead=days_ahead,
             name=name,
             trigger_mode=trigger,  # type: ignore[arg-type]
             cooldown_hours=cooldown_hours,
@@ -164,7 +155,7 @@ def create(
 def delete(alert_id: str = typer.Argument(...), user: str = _USER) -> None:
     """Delete one of the person's rules."""
     context, service = _service()
-    principal = _principal(context, user)
+    principal = person_principal(context, user)
     call(lambda: service.delete(principal, alert_id))
     console.print(f"deleted {alert_id}")
 
@@ -177,7 +168,7 @@ def events(
 ) -> None:
     """When the person's rules fired, newest first."""
     context, service = _service()
-    principal = _principal(context, user)
+    principal = person_principal(context, user)
     page = call(lambda: service.events(principal, rule_id=None, limit=limit, offset=0))
     if as_json:
         print_json(page)
@@ -186,7 +177,8 @@ def events(
         console.print("no price alert has fired yet")
         return
     for e in page.items:
-        console.print(f"{e.observed_at} {e.ticker} {e.price:g}: {e.detail} ({e.rule_id})")
+        price = "" if e.price is None else f" {e.price:g}"
+        console.print(f"{e.observed_at} {e.ticker}{price}: {e.detail} ({e.rule_id})")
 
 
 @app.command("run")

@@ -64,7 +64,7 @@ in the worker.
 ``STONKS_LAB_MAX_WORKERS`` environment variable when set, else
 ``os.cpu_count()``. :class:`ParallelSettings` is the settings-model form
 (``max_workers=0`` for all cores, capped at :data:`MAX_AUTO_WORKERS`).
-With ``worker_memory_gb`` set it also never starts more workers than fit
+With ``worker_memory_gb`` above 0 it also never starts more workers than fit
 in the machine's memory less ``memory_reserve_gb`` (each lab worker holds
 the run's bars and a strategy's caches, so a wide universe can run out of
 memory before it runs out of cores).
@@ -110,9 +110,11 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from stonks import memory
 from stonks.core.cancel import checkpoint as job_checkpoint
 from stonks.core.progress import WorkerMessage, WorkerReporter, current, step, tracking
 from stonks.core.protocols import Strategy
+from stonks.core.timing import TimeSplit, measure, merge, waiting
 from stonks.lab.lake_copy import copy_universe_lake
 from stonks.lab.parallel_settings import MAX_AUTO_WORKERS as MAX_AUTO_WORKERS
 from stonks.lab.parallel_settings import ParallelSettings as ParallelSettings
@@ -163,9 +165,13 @@ class ProcessBudget:
             raise ValueError("cap must be >= 1")
         self._cap = cap
 
-    def configure(self, settings: ParallelSettings) -> None:
-        """Cap at ``settings``' resolved worker count (``[lab.parallel]``)."""
-        self.set_cap(settings.resolved_workers())
+    def configure(self, settings: ParallelSettings, *, memory_limit: int | None = None) -> None:
+        """Cap at ``settings``' resolved worker count (``[lab.parallel]``).
+        ``memory_limit`` is what the app's memory guard allows in bytes: a
+        pool planned past it would only be stopped half way."""
+        workers = settings.resolved_workers()
+        fit = settings.workers_within(memory_limit)
+        self.set_cap(workers if fit is None else min(workers, fit))
 
     @contextmanager
     def reserve(self, wanted: int) -> Iterator[int]:
@@ -188,32 +194,9 @@ PROCESS_BUDGET = ProcessBudget()
 
 
 def physical_memory_bytes() -> int | None:
-    """The machine's physical memory in bytes, or ``None`` when unknown."""
-    try:
-        if os.name == "nt":
-            import ctypes
-
-            class _MemoryStatus(ctypes.Structure):
-                _fields_ = (
-                    ("dwLength", ctypes.c_ulong),
-                    ("dwMemoryLoad", ctypes.c_ulong),
-                    ("ullTotalPhys", ctypes.c_ulonglong),
-                    ("ullAvailPhys", ctypes.c_ulonglong),
-                    ("ullTotalPageFile", ctypes.c_ulonglong),
-                    ("ullAvailPageFile", ctypes.c_ulonglong),
-                    ("ullTotalVirtual", ctypes.c_ulonglong),
-                    ("ullAvailVirtual", ctypes.c_ulonglong),
-                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
-                )
-
-            status = _MemoryStatus()
-            status.dwLength = ctypes.sizeof(_MemoryStatus)
-            if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):  # type: ignore[attr-defined]
-                return None
-            return int(status.ullTotalPhys)
-        return int(os.sysconf("SC_PAGE_SIZE")) * int(os.sysconf("SC_PHYS_PAGES"))
-    except (AttributeError, OSError, ValueError):
-        return None
+    """The memory this process may use in bytes (a container's limit when
+    that is lower than the machine's), or ``None`` when unknown."""
+    return memory.total_ram_bytes()
 
 
 @contextmanager
@@ -449,6 +432,7 @@ def _run_planned[T, R](
     bridge = _Bridge.open(counter) if counter is not None else None
     try:
         with (
+            waiting(),  # the workers time their own tasks (REQ-LEAD-SPEED-6)
             pinned_thread_env(blas),
             ProcessPoolExecutor(
                 max_workers=workers,
@@ -457,7 +441,7 @@ def _run_planned[T, R](
                 initargs=(setup, payload, bridge.queue if bridge is not None else None),
             ) as pool,
         ):
-            futures: dict[int, Future[R]] = {}
+            futures: dict[int, Future[_Timed[R]]] = {}
             for i, (task, seed) in enumerate(zip(tasks, seeds, strict=True)):
                 if i in known:
                     continue
@@ -471,7 +455,7 @@ def _run_planned[T, R](
             try:
                 out = dict(known)
                 for i, future in futures.items():
-                    out[i] = future.result()
+                    out[i] = _take(future)
                     reported = i
                     if on_result is not None:
                         on_result(i, out[i])
@@ -489,8 +473,23 @@ def _run_planned[T, R](
             bridge.close()
 
 
+@dataclasses.dataclass(frozen=True)
+class _Timed[R]:
+    """A task's result and the seconds its worker spent on it, by part."""
+
+    result: R
+    timing: TimeSplit
+
+
+def _take[R](future: Future[_Timed[R]]) -> R:
+    """The task's result, its seconds added to the running measurement."""
+    done = future.result()
+    merge(done.timing)
+    return done.result
+
+
 def _report_finished[R](
-    futures: Mapping[int, Future[R]], reported: int, on_result: Callable[[int, R], None]
+    futures: Mapping[int, Future[_Timed[R]]], reported: int, on_result: Callable[[int, R], None]
 ) -> None:
     """Hand ``on_result`` the tasks after ``reported`` that still finished:
     the workers complete what they hold before the pool closes, so that work
@@ -499,7 +498,7 @@ def _report_finished[R](
         if i <= reported or future.cancelled():
             continue
         try:
-            on_result(i, future.result())
+            on_result(i, _take(future))
         except BaseException as exc:  # the first error is the one to raise
             _log.debug("parallel.late_result_lost", task=i, error=str(exc))
 
@@ -556,6 +555,14 @@ def _call(
     seed: int | None,
     index: int = 0,
     name: str | None = None,
+) -> _Timed[Any]:
+    with measure() as clock:
+        result = _call_reporting(task_fn, task, seed, index, name)
+    return _Timed(result, clock.split())
+
+
+def _call_reporting(
+    task_fn: Callable[[Any, Any], Any], task: Any, seed: int | None, index: int, name: str | None
 ) -> Any:
     reporter = _WORKER_REPORTER
     if reporter is None or name is None:
@@ -845,6 +852,14 @@ class PortableStrategy:
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         self._portable = state["portable"]
+
+
+def fresh_copy(strategy: Strategy) -> Strategy:
+    """A copy of ``strategy`` from its saved state: no memo and nothing it
+    remembered from an earlier run."""
+    clone = PortableStrategy.__new__(PortableStrategy)
+    clone.__setstate__(PortableStrategy(strategy).__getstate__())
+    return clone.strategy
 
 
 class PortableLake:

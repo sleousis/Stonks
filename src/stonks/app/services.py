@@ -16,11 +16,13 @@ from stonks.app.assistant import AssistantService
 from stonks.app.assistant_chat import AssistantChatService
 from stonks.app.assistant_models import ModelSlotService
 from stonks.app.assistant_research import ResearchService
+from stonks.app.assistant_tasks import AssistantTaskService
 from stonks.app.backfill_job import BackfillJobService
 from stonks.app.backfill_topup import BackfillTopupService
 from stonks.app.backups import BackupService
 from stonks.app.briefings import BriefingService
 from stonks.app.brokers import BrokerConnector, BrokerService
+from stonks.app.buyable import BuyableService
 from stonks.app.calendar_feeds import CalendarFeedService
 from stonks.app.calendar_push import CalendarPushService
 from stonks.app.calendars import CalendarService
@@ -35,18 +37,23 @@ from stonks.app.drain_gates import ChatStreams, OrderGate, RequestTracker
 from stonks.app.engine_host import EngineHostService
 from stonks.app.errors import ConflictError, NotFoundError
 from stonks.app.factors import FactorService
+from stonks.app.filed_accounts import FiledAccountsService
+from stonks.app.filing_reviews import FilingReviewService
+from stonks.app.filing_text import FilingTextService
 from stonks.app.http_metrics import HttpMetrics
 from stonks.app.ideas_recheck import IdeasRecheckService
 from stonks.app.indices import IndexService
 from stonks.app.ingest import IngestService
 from stonks.app.insights import InsightsService
 from stonks.app.instrument import InstrumentService
+from stonks.app.intraday_setup import IntradaySetupService
 from stonks.app.jobs import Job, JobRunner, JobStore
 from stonks.app.lab import LabService, lab_objectives
 from stonks.app.lab_verify import LabVerifyService
 from stonks.app.lab_workers import LabWorkerService
 from stonks.app.last_known import SlowReads
 from stonks.app.live import LiveService
+from stonks.app.live_prices import LivePricesService
 from stonks.app.live_readiness import LiveReadinessService
 from stonks.app.log_view import LogViewService
 from stonks.app.manual_orders import ManualOrdersService
@@ -54,6 +61,7 @@ from stonks.app.market import MarketDataService
 from stonks.app.model_versions import ModelVersionService
 from stonks.app.notifications import NotificationsAppService
 from stonks.app.operations import OperationsService
+from stonks.app.option_strategies import OptionStrategyService
 from stonks.app.options import OptionsService
 from stonks.app.order_drafts import OrderDraftService
 from stonks.app.orders import OrdersService
@@ -66,7 +74,11 @@ from stonks.app.portfolio_access import PortfolioAccessService
 from stonks.app.price_alerts import PriceAlertService
 from stonks.app.price_checks import PriceCheckService
 from stonks.app.ranking import RankingService
+from stonks.app.ranking_models import RankingModelService
+from stonks.app.raw_trades import RawTradeService
 from stonks.app.real_money import RealMoneyService
+from stonks.app.records import RecordService
+from stonks.app.reruns import RerunService
 from stonks.app.retirement_choices import RetirementChoiceService
 from stonks.app.sample_checks import SampleCheckService
 from stonks.app.schedule import ScheduleService
@@ -82,6 +94,8 @@ from stonks.app.subscriptions import SubscriptionService
 from stonks.app.telegram import TelegramService
 from stonks.app.tickets import TicketService
 from stonks.app.ticks import TickService
+from stonks.app.today_markets import TodayMarketsService
+from stonks.app.together import TogetherService
 from stonks.app.trial_ledger import TrialLedgerService
 from stonks.app.universes import UniverseService
 from stonks.app.user_strategies import UserStrategyFinder, install_for, uninstall
@@ -315,6 +329,7 @@ class Services:
     execution: ExecutionService
     price_alerts: PriceAlertService
     plans: PlanService
+    buyable: BuyableService
     retirement_choices: RetirementChoiceService
     ingest: IngestService
     ticks: TickService
@@ -323,6 +338,9 @@ class Services:
     operations: OperationsService
     price_checks: PriceCheckService
     sample_checks: SampleCheckService
+    reruns: RerunService
+    records: RecordService
+    filing_reviews: FilingReviewService
     brokers: BrokerService
     studio: StudioService
     alerts: AlertService
@@ -343,16 +361,24 @@ class Services:
     real_money: RealMoneyService
     subscriptions: SubscriptionService
     insights: InsightsService
+    #: What moves together and what carries the risk (REQ-BOOKS-TOG-1).
+    together: TogetherService
     ledger: TrialLedgerService
     assistant: AssistantService
     assistant_chat: AssistantChatService
+    assistant_tasks: AssistantTaskService
     assistant_models: ModelSlotService
     research: ResearchService
     telegram: TelegramService
     factors: FactorService
     #: Saved ranking systems and their scores (REQ-LEAD-RANK-1).
     ranking: RankingService
+    #: Trained ranking models, each a factor for a system (REQ-LEAD-RANK-18).
+    ranking_models: RankingModelService
     options: OptionsService
+    #: Options strategies that run each day, on paper or for real
+    #: (REQ-LEAD-OPT-1).
+    option_strategies: OptionStrategyService
     calendars: CalendarService
     #: The iCalendar feed behind a revocable token (REQ-UNIV-CAL-17).
     calendar_feeds: CalendarFeedService
@@ -360,6 +386,12 @@ class Services:
     calendar_push: CalendarPushService
     #: The instrument page's facts next to the chart (REQ-UNIV-MKT-9).
     instrument: InstrumentService
+    #: Moves, exchanges, index charts and headlines on Today (REQ-UX-TODAY-12).
+    today_markets: TodayMarketsService
+    #: Quarters, last twelve months and ratios from SEC filings (REQ-LEAD-HIST-12).
+    filed_accounts: FiledAccountsService
+    #: Quoted passages of a company's SEC filing (REQ-DATA-SRC-16).
+    filing_text: FilingTextService
     screener: ScreenerService
     #: Saved screens that run on a schedule and notify their owner.
     screen_alerts: ScreenAlertService
@@ -386,8 +418,12 @@ class Services:
     stream_host: StreamHostService = field(init=False)
     #: "Fetch data" from a chart without prices (REQ-UNIV-MKT-10).
     chart_fetch: ChartFetchService = field(init=False)
+    live_prices: LivePricesService = field(init=False)
+    #: Raw trades and quotes of a few chosen tickers (REQ-LEAD-TICK-1).
+    raw_trades: RawTradeService = field(init=False)
     #: The engine inside the app with ``[engine] run_in_app`` (REQ-ADV-STREAM-13).
     engine_host: EngineHostService = field(init=False)
+    intraday_setup: IntradaySetupService = field(init=False)
     #: HTTP requests in progress, the order gate and the streaming chat
     #: answers: what the drain waits for or closes.
     requests: RequestTracker = field(default_factory=RequestTracker)
@@ -441,10 +477,13 @@ class Services:
         )
         # REQ-LAB-PAR-6: every lab pool of this process shares the
         # [lab.parallel] cap, so concurrent lab jobs never start more
-        # worker processes than it and the tick and the API stay responsive
+        # worker processes than it and the tick and the API stay responsive.
+        # The memory guard below counts them, so they must fit its limit too
         from stonks.lab.parallel import PROCESS_BUDGET
 
-        PROCESS_BUDGET.configure(settings.lab.parallel)
+        PROCESS_BUDGET.configure(
+            settings.lab.parallel, memory_limit=settings.jobs.memory_limit_bytes()
+        )
         # P49: a lab job whose progress stops for the health check's limit
         # reads as stalled on every job read (REQ-LAB-RUN-13)
         runner.store.stall_after_seconds = lambda: (
@@ -476,6 +515,7 @@ class Services:
         lab = LabService(context, strategies, runner)
         portfolio = PortfolioService(context)
         assistant = AssistantService(context)
+        assistant_chat = AssistantChatService(context, assistant)
         universes = UniverseService(context, runner)
         auth = _auth_service(context)
         quotas = QuotaService(context.state, lambda: context.settings.accounts.quotas)
@@ -487,6 +527,7 @@ class Services:
             context, jobs=runner.store, backfill=backfill, assistant=assistant
         )
         deploys = DeployService(context)
+        insights = InsightsService(context, portfolio)
         services = cls(
             context=context,
             runner=runner,
@@ -511,6 +552,7 @@ class Services:
             execution=ExecutionService(context),
             price_alerts=PriceAlertService(context, runner=runner),
             plans=PlanService(context),
+            buyable=BuyableService(context),
             retirement_choices=RetirementChoiceService(context),
             ingest=IngestService(context, runner, after_prices=market.refresh_breadth),
             ticks=TickService(context, orders, runner),
@@ -522,6 +564,9 @@ class Services:
             ),
             price_checks=PriceCheckService(context),
             sample_checks=SampleCheckService(context),
+            reruns=RerunService(context),
+            records=RecordService(context),
+            filing_reviews=FilingReviewService(context),
             brokers=BrokerService(
                 context, connector=broker_connector, secrets=lambda: _configured_secrets(context)
             ),
@@ -541,10 +586,12 @@ class Services:
             account=AccountService(context, runner, quotas, auth),
             real_money=RealMoneyService(context),
             subscriptions=SubscriptionService(context),
-            insights=InsightsService(context, portfolio),
+            insights=insights,
+            together=TogetherService(context, portfolio, insights),
             ledger=TrialLedgerService(context),
             assistant=assistant,
-            assistant_chat=AssistantChatService(context, assistant),
+            assistant_chat=assistant_chat,
+            assistant_tasks=AssistantTaskService(context, assistant, assistant_chat),
             assistant_models=ModelSlotService(context, assistant),
             # Roadmap 22.9: the research loop runs as a job, so it is wired
             # here with the other job kinds. It uses the assistant's model.
@@ -557,14 +604,19 @@ class Services:
                 model_factory=lambda: assistant.scheduled_model_factory,
             ),
             telegram=TelegramService(context),
-            briefings=BriefingService(context, assistant),
+            briefings=BriefingService(context, assistant, assistant_chat),
             factors=FactorService(context, runner),
-            ranking=RankingService(context),
+            ranking=RankingService(context, runner),
+            ranking_models=RankingModelService(context, runner),
             options=OptionsService(context, runner, portfolio),
+            option_strategies=OptionStrategyService(context),
             calendars=CalendarService(context, runner, after_refresh=calendar_push.push_all),
             calendar_feeds=calendar_feeds,
             calendar_push=calendar_push,
             instrument=InstrumentService(context, universe_filter=universes.access.visible_ids),
+            today_markets=TodayMarketsService(context),
+            filed_accounts=FiledAccountsService(context),
+            filing_text=FilingTextService(context),
             screener=ScreenerService(context, universes, runner),
             screen_alerts=ScreenAlertService(context, runner),
             backfill_topup=BackfillTopupService(context, runner),
@@ -576,6 +628,7 @@ class Services:
         )
         services.schedule.bind(services)
         services.plans.bind(services)
+        services.assistant_chat.followers.append(services.assistant_tasks.follow)
         services.assistant_chat.app_getter = lambda: services.asgi_app
         services.order_drafts.on_change = services.assistant_chat.draft_changed
         services.order_drafts.on_recheck = services.assistant_chat.draft_rechecked
@@ -590,8 +643,19 @@ class Services:
         services.manual_orders.order_gate = services.order_gate
         services.tickets.order_gate = services.order_gate
         services.stream_host = StreamHostService(context, runner)
+        host = services.stream_host
+        services.live_prices = LivePricesService(context, host)
+        host.looking = services.live_prices.looking
+        services.engine_host = EngineHostService(context, host.feed)
+        services.intraday_setup = IntradaySetupService(context, live_prices=lambda: host.state)
+        services.price_alerts.live_prices = lambda: host.state
         services.chart_fetch = ChartFetchService(context, runner)
-        services.engine_host = EngineHostService(context, runner)
+        services.raw_trades = RawTradeService(
+            context,
+            runner,
+            sees_stream=services.live_prices.sees_stream,
+            following=host.following,
+        )
         return services
 
     def start(self, *, need_lake: bool = False) -> None:
@@ -639,10 +703,12 @@ class Services:
             _log.warning("ingest.recover_interrupted_failed", error=str(exc))
 
     def shutdown(self, wait: bool = True) -> None:
-        # the engine and the stream write their finished bars and the
-        # backfill its batch in flight first, all through the lane
+        # the engine ends its run first, while its prices still come. Then
+        # the stream writes its finished bars and the backfill its batch in
+        # flight, both through the lane
         self.engine_host.stop_hosted()
         self.stream_host.stop_hosted()
+        self.live_prices.stop()
         self.backfill.stop_hosted()
         # Jobs that never started stay queued and start after the next
         # start; nothing is cancelled by a stop (section 12).

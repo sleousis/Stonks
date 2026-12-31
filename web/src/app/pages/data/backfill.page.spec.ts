@@ -36,6 +36,9 @@ export const RUNNING: BackfillStatusView = {
       calls: 1200,
       rows: 2_000_000,
       calls_left: 97,
+      fetched_at: '2026-12-04T10:00:00Z',
+      refresh_left: 41,
+      refresh_days: 7,
     },
     {
       phase: 'fundamentals',
@@ -180,6 +183,9 @@ describe('BackfillPage', () => {
     phases.querySelector<HTMLButtonElement>('.row-toggle')!.click();
     fixture.detectChanges();
     expect(phases.textContent).toContain('1,200');
+    // how old its data is, and how much of it waits for a new fetch
+    expect(phases.textContent).toMatch(/To fetch again\s*41/);
+    expect(phases.textContent).toMatch(/Last fetched\s*2026-12-04/);
   });
 
   it('pauses the backfill for an admin and shows the new state', async () => {
@@ -298,7 +304,7 @@ describe('BackfillPage', () => {
     expect(el.textContent).toContain('Could not load the backfill');
   });
 
-  it('sits under Data with the Prices, Backfill and Data quality tabs', async () => {
+  it('sits under Data with the tabs of Data', async () => {
     await render();
     const tabs = [...el.querySelectorAll('app-data-tabs a')].map((a) => [
       a.textContent?.trim(),
@@ -308,6 +314,7 @@ describe('BackfillPage', () => {
       ['Prices', '/data'],
       ['Backfill', '/data/backfill'],
       ['Data quality', '/ops/data-quality'],
+      ['Filing review', '/data/filing-review'],
     ]);
   });
   it('shows the live progress of the running phase when the server sends it', async () => {

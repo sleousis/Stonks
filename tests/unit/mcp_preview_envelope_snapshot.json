@@ -783,12 +783,12 @@
   ],
   "live_trading": "unknown",
   "warnings": [
-   "refusing a real trading run: the API did not report a simulated or paper broker, so MCP cannot rule out live trading. Use dry_run=true, or the CLI/UI."
+   "refusing a real trading run: the API did not report a simulated or paper broker and no real-money portfolio, so MCP cannot rule out live trading. Use dry_run=true, or the CLI/UI."
   ],
   "next_step": "Nothing was changed. Call again with confirm=true to apply."
  },
  "run_tick_real:confirm": {
-  "error": "Error executing tool run_tick: refusing a real trading run: the API did not report a simulated or paper broker, so MCP cannot rule out live trading. Use dry_run=true, or the CLI/UI."
+  "error": "Error executing tool run_tick: refusing a real trading run: the API did not report a simulated or paper broker and no real-money portfolio, so MCP cannot rule out live trading. Use dry_run=true, or the CLI/UI."
  },
  "engage_kill_switch:preview": {
   "preview": true,

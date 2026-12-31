@@ -18,6 +18,7 @@ import { OrderDraftsService } from '../../api/order-drafts.service';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService, type TicketLine } from '../../core/confirm/confirm.service';
+import { LargeOrderService } from '../../core/confirm/large-order.service';
 import {
   formatAgo,
   formatDateTime,
@@ -30,6 +31,7 @@ import { haltBlockedText } from '../../core/halts/halt-view';
 import { ApiError, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { brokerClause } from '../../shared/broker-words';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { SideTag } from '../../shared/ui/side-tag';
 import { StatusChangeDialog } from '../../shared/ui/status-change-dialog';
@@ -407,6 +409,7 @@ export class SuggestedOrders {
   private readonly session = inject(SessionService);
   private readonly stepUp = inject(StepUpService);
   private readonly confirm = inject(ConfirmService);
+  private readonly largeOrders = inject(LargeOrderService);
   private readonly toasts = inject(ToastService);
   private readonly dialog = viewChild.required(StatusChangeDialog);
 
@@ -469,7 +472,7 @@ export class SuggestedOrders {
       },
       { label: t('Last close'), value: formatPrice(d.reference_price, currency) },
       { label: t('About'), value: formatMoney(d.notional, { currency }) },
-      costsLine(d.estimated_costs?.total ?? null, currency),
+      costsLine(d.estimated_costs?.total ?? null, currency, d.estimated_costs?.taxes),
     ];
   }
 
@@ -517,12 +520,18 @@ export class SuggestedOrders {
     this.busy.set(d.id);
     this.setProblem(d.id, null);
     try {
-      const { order } = await this.api.approve(d.id);
+      const approved = await this.largeOrders.send((confirmAmount) =>
+        this.api.approve(d.id, confirmAmount),
+      );
+      if (!approved) return; // stopped at the large order: the suggestion keeps waiting
+      const { order } = approved;
       if (order.status === 'rejected') {
         // Approved, but the order did not trade (cash, a broker rejection).
         this.setProblem(
           d.id,
-          t('Not placed: {reason}.', { reason: order.reason ?? t('the order was rejected') }),
+          t('Not placed: {reason}.', {
+            reason: brokerClause(order.reason) ?? t('the order was rejected'),
+          }),
         );
         return;
       }

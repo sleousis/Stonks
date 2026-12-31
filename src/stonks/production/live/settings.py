@@ -87,6 +87,10 @@ class StageGateSettings(BaseModel):
     min_broker_paper_sessions: int = Field(default=20, ge=0)
     #: ... and the last this many sessions all clean (4 weeks).
     broker_paper_clean_sessions: int = Field(default=20, ge=0)
+    #: At an exchange with no test account the practice stage counts the
+    #: same sessions, and each order type must have passed the exchange's
+    #: check-only mode this many days ago at most (REQ-LEAD-COIN-18).
+    order_check_max_age_days: int = Field(default=7, ge=1)
     #: Gate 3 (live_small to live_scale): sessions recorded in live_small (8 weeks).
     min_live_small_sessions: int = Field(default=40, ge=0)
     #: ... the last this many sessions all clean (6 weeks).
@@ -212,6 +216,22 @@ class TcaAlertSettings(BaseModel):
     band_bps: float = Field(default=5.0, ge=0.0)
 
 
+class ReturnGapAlertSettings(BaseModel):
+    """``[production.live.return_gap_alert]``: tell a portfolio's owner when
+    the part of the gap between its real result and its replayed test that
+    no cause explains passes a share of its value over a run of sessions
+    (REQ-LEAD-GAP-11). An alarm only: trading goes on."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    #: The run of sessions added up.
+    sessions: int = Field(default=20, ge=5)
+    #: The unexplained part, in percent of the value at the start of the run,
+    #: that is still fine. 0.5% is a first guess.
+    limit_pct: float = Field(default=0.5, gt=0.0)
+
+
 class StopAlertSettings(BaseModel):
     """``[production.live.stop_alert]``: tell the owner when a filled
     real-money entry still has no stop the broker confirmed
@@ -267,4 +287,5 @@ class LiveSettings(BaseModel):
     resume: ResumeCheckSettings = Field(default_factory=ResumeCheckSettings)
     replay: ReplaySettings = Field(default_factory=ReplaySettings)
     tca_alert: TcaAlertSettings = Field(default_factory=TcaAlertSettings)
+    return_gap_alert: ReturnGapAlertSettings = Field(default_factory=ReturnGapAlertSettings)
     stop_alert: StopAlertSettings = Field(default_factory=StopAlertSettings)

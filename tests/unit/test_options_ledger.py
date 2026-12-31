@@ -236,6 +236,74 @@ def test_close_combo_empties_the_group():
     assert b.ledger.options == {} and "cid" not in b.ledger.groups
 
 
+def held_spread(b: OptionsSimulatedBroker) -> ComboOrder:
+    """A long 100/110 call spread in the book and the order that closes it."""
+    quotes = {c(100).contract_id: q(c(100), 4.0, 4.4), c(110).contract_id: q(c(110), 1.0, 1.2)}
+    b.place(spread(), quotes, {}, D)
+    return ComboOrder(
+        "close",
+        (ComboLeg("sell", 2, c(100)), ComboLeg("buy", 2, c(110))),
+        group_id="cid",
+        effect="close",
+    )
+
+
+@pytest.mark.parametrize("fraction", [0.0, 1.0])
+def test_a_close_buys_back_a_leg_with_no_bid_at_the_ask(fraction):
+    b = broker(spread_fraction=fraction)
+    close = held_spread(b)
+    quotes = {c(100).contract_id: q(c(100), 4.0, 4.0), c(110).contract_id: q(c(110), None, 0.05)}
+    fill = b.place(close, quotes, {"X.US": 95.0}, D)
+    assert isinstance(fill, ComboFill)
+    assert [leg.price for leg in fill.legs] == [pytest.approx(4.0), pytest.approx(0.05)]
+    assert b.ledger.options == {} and "cid" not in b.ledger.groups
+
+
+def test_a_wider_fill_pays_more_than_the_ask_on_a_leg_with_no_bid():
+    b = broker(spread_fraction=2.0)
+    close = held_spread(b)
+    quotes = {c(100).contract_id: q(c(100), 4.0, 4.0), c(110).contract_id: q(c(110), None, 0.10)}
+    fill = b.place(close, quotes, {"X.US": 95.0}, D)
+    assert isinstance(fill, ComboFill) and fill.legs[1].price == pytest.approx(0.15)
+
+
+def test_a_close_gives_up_a_worthless_long_leg_to_buy_back_the_short_one():
+    b = broker()
+    close = held_spread(b)
+    quotes = {c(100).contract_id: q(c(100), None, 0.05), c(110).contract_id: q(c(110), 0.02, 0.05)}
+    fill = b.place(close, quotes, {"X.US": 80.0}, D)
+    assert isinstance(fill, ComboFill)
+    assert [leg.price for leg in fill.legs] == [0.0, pytest.approx(0.05)]
+    assert b.ledger.options == {}
+
+
+def test_a_long_leg_with_value_is_never_given_away():
+    quotes = {c(100).contract_id: q(c(100), None, 6.0), c(110).contract_id: q(c(110), 0.5, 0.6)}
+    for spots in ({"X.US": 105.0}, {}):  # in the money, or no price to tell
+        b = broker()
+        close = held_spread(b)
+        r = b.place(close, quotes, spots, D)
+        assert isinstance(r, Rejection) and "no two-sided quote" in r.reason
+        assert len(b.ledger.options) == 2
+
+
+def test_a_long_leg_alone_waits_for_a_bid():
+    b = broker()
+    b.ledger.fill_option(c(100), 1, 2.0, 0.0, D)
+    sell = ComboOrder("s", (ComboLeg("sell", 1, c(100)),), effect="close")
+    r = b.place(sell, {c(100).contract_id: q(c(100), None, 0.05)}, {"X.US": 80.0}, D)
+    assert isinstance(r, Rejection) and b.ledger.options == {c(100).contract_id: 1}
+
+
+@pytest.mark.parametrize("quote", [(None, None), (0.3, 0.1), (None, 0.0)])
+def test_a_close_still_needs_a_usable_quote(quote):
+    b = broker()
+    close = held_spread(b)
+    quotes = {c(100).contract_id: q(c(100), 4.0, 4.4), c(110).contract_id: q(c(110), *quote)}
+    r = b.place(close, quotes, {"X.US": 95.0}, D)
+    assert isinstance(r, Rejection) and "no two-sided quote" in r.reason
+
+
 # ---- orders -----------------------------------------------------------------------
 
 

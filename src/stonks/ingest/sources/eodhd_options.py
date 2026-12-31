@@ -161,7 +161,10 @@ def fetch_option_quotes(
     until: date | None = None,
 ) -> Iterator[OptionQuoteRow]:
     """Every page of the EOD endpoint for ``underlying`` in ``[since,
-    until]``. ``get(url, params)`` is the source's retrying JSON getter."""
+    until]``. ``get(url, params)`` is the source's retrying JSON getter.
+    Raises :class:`DataSourceError` when the vendor holds more pages than
+    ``MAX_PAGES``: the rows past it were never read, so the load is not
+    complete. Ask for fewer days at a time."""
     params: dict[str, str] = {"filter[underlying_symbol]": vendor_symbol(underlying)}
     if since is not None:
         params["filter[tradetime_from]"] = since.isoformat()
@@ -176,4 +179,7 @@ def fetch_option_quotes(
         if not has_more:
             return
         offset += count
-    _log.warning("eodhd.options.page_limit_reached", underlying=underlying, pages=MAX_PAGES)
+    raise DataSourceError(
+        f"EODHD holds more than {MAX_PAGES} pages of option quotes for {underlying!r}"
+        f" from {since or 'the start'} to {until or 'today'}, the rest was not read"
+    )

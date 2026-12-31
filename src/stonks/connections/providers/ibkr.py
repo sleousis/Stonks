@@ -42,12 +42,14 @@ from stonks.connections.base import (
     Credentials,
     ExternalAccount,
     ExternalPosition,
+    OwnPlan,
     ProviderAuthError,
     ProviderContext,
     ProviderError,
     ProviderNotConfigured,
     ProviderUnavailable,
     RateLimit,
+    UnknownGateway,
     mask_number,
 )
 from stonks.connections.gateway_claims import usable_gateways
@@ -136,6 +138,8 @@ class IbkrConnection(BrokerConnection):
         }
     )
     stop_support = IbkrBroker.stop_support
+    own_plan = OwnPlan(min_amount=10.0, currency="EUR", clients_of="Interactive Brokers Ireland")
+    whole_shares_only = IbkrBroker.whole_shares_only
     #: The gateway paces itself (``session.py``). These buckets keep a burst
     #: of syncs from crowding the tick.
     rate_limit: ClassVar[RateLimit] = RateLimit(per_minute=600, per_connection_per_minute=120)
@@ -172,7 +176,7 @@ class IbkrConnection(BrokerConnection):
         gateway that is not theirs reads like one that does not exist."""
         name = credentials["gateway"].strip()
         if name not in usable_gateways(config.ibkr, user_id):
-            raise ProviderError(f"you have no IB Gateway named {name!r}", status=404)
+            raise UnknownGateway(f"you have no IB Gateway named {name!r}")
 
     @classmethod
     def open(cls, credentials: Credentials, context: ProviderContext) -> Self:
@@ -181,7 +185,7 @@ class IbkrConnection(BrokerConnection):
         try:
             _, gw = pick_gateway(config, gateway=name)
         except BrokerError as exc:
-            raise ProviderError(str(exc), status=404) from None
+            raise UnknownGateway(str(exc)) from None
         flex = context.extra.get("flex")
         if flex is None:
             flex = FlexClient.from_env(config.flex)
@@ -314,7 +318,9 @@ class IbkrConnection(BrokerConnection):
         """An ``IbkrBroker`` trading ``account_id`` only, on the tick's
         client id, or the API's when the caller passes ``extra["session"]
         = "api"`` (roadmap 19.17). The contract cache and ``orderRef``
-        lookup use the state DB the caller passes as ``extra["state"]``."""
+        lookup use the state DB the caller passes as ``extra["state"]``,
+        and a conversion IBKR has no quote for the lake at
+        ``extra["lake_path"]``."""
         self.require(Capability.TRADE)
         if self.gw.account_id is not None and account_id != self.gw.account_id:
             raise ProviderError(
@@ -332,6 +338,7 @@ class IbkrConnection(BrokerConnection):
                 option_event_source(self._flex) if self._flex is not None else None
             ),
             statement_reader=statement_source(self._flex) if self._flex is not None else None,
+            lake_path=extra.get("lake_path"),
         )
         broker.expected_account = account_id
         return broker

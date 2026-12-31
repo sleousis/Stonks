@@ -25,6 +25,11 @@ from stonks.store.state import SqliteState
 RunStatus = Literal["running", "succeeded", "skipped", "failed"]
 DONE_STATUSES: frozenset[str] = frozenset({"succeeded", "skipped"})
 
+#: ``detail`` key of a run that gave way to a restart and starts again after
+#: it (REQ-OPS-CD-68), and the same as an SQL condition.
+RERUN_KEY = "rerun"
+_RERUN_SQL = f"status = 'skipped' AND instr(detail_json, '\"{RERUN_KEY}\": true') > 0"
+
 #: Run keys of runs started by hand (``run-now``) rather than by a trigger.
 MANUAL_PREFIX = "manual:"
 MANUAL_RUN_STALE_AFTER = timedelta(days=1)
@@ -81,6 +86,39 @@ def _record(row: Any) -> RunRecord:
         detail=json.loads(row["detail_json"]) if row["detail_json"] else None,
         error=row["error"],
     )
+
+
+#: A run that passed on a retry (REQ-OPS-HLT-13), as an SQL condition. Only
+#: jobs that try again write ``attempts``, and migration 161 indexes those.
+RECOVERED_SQL = (
+    "status = 'succeeded' AND instr(detail_json, '\"attempts\"') > 0"
+    " AND CAST(json_extract(detail_json, '$.attempts') AS INTEGER) > 1"
+)
+
+#: One row per job: the run that started last and the last success. The names
+#: come one by one from the job index, so the size of the history does not
+#: matter. A run caught up late starts after runs planned later than it, so
+#: the last start is looked for among the newest few by their planned time.
+_SUMMARIES_SQL = """
+WITH RECURSIVE names(job_name) AS (
+    SELECT MIN(job_name) FROM scheduled_runs
+    UNION ALL
+    SELECT (SELECT MIN(r.job_name) FROM scheduled_runs r WHERE r.job_name > names.job_name)
+    FROM names WHERE names.job_name IS NOT NULL
+)
+SELECT n.job_name,
+       last.started_at AS last_started,
+       last.status AS last_status,
+       (SELECT MAX(r.finished_at) FROM scheduled_runs r
+         WHERE r.job_name = n.job_name AND r.status = 'succeeded') AS last_success
+FROM names n
+JOIN scheduled_runs last ON last.id = (
+    SELECT newest.id FROM (
+        SELECT r.id, r.started_at FROM scheduled_runs r WHERE r.job_name = n.job_name
+        ORDER BY r.scheduled_for DESC LIMIT 20
+    ) newest ORDER BY newest.started_at DESC LIMIT 1
+)
+"""
 
 
 class RunStore:
@@ -150,6 +188,28 @@ class RunStore:
                 ],
             )
 
+    def paused_runs(self, *, since: datetime) -> list[RunRecord]:
+        """The runs that gave way to a restart after ``since`` and have not
+        started again, oldest fire first."""
+        with self._state() as s:
+            rows = s.sql(
+                f"SELECT * FROM scheduled_runs WHERE {_RERUN_SQL} AND finished_at >= ?"
+                " ORDER BY scheduled_for, started_at",
+                [_iso(since)],
+            )
+        return [_record(r) for r in rows]
+
+    def reopen(self, run_id: str, *, instance_id: str, now: datetime) -> bool:
+        """Start a paused run again under its own row. True for the one
+        caller that got it, so it never runs twice."""
+        with self._state() as s:
+            cur = s.execute(
+                "UPDATE scheduled_runs SET status = 'running', instance_id = ?, started_at = ?,"
+                f" finished_at = NULL, detail_json = NULL WHERE id = ? AND {_RERUN_SQL}",
+                [instance_id, _iso(now), run_id],
+            )
+            return cur.rowcount == 1
+
     def recover_interrupted(self, *, now: datetime) -> int:
         """Mark ``running`` rows ``failed``. Only safe while holding the
         single-instance lock: then no other scheduler is running. Manual
@@ -217,31 +277,27 @@ class RunStore:
     def job_summaries(self) -> dict[str, dict[str, Any]]:
         """Per job: the latest run's status and time, the last success
         time (``succeeded`` only), the count of running rows and of runs
-        that passed on a retry (``recovered``, REQ-OPS-HLT-13)."""
+        that passed on a retry (``recovered``, REQ-OPS-HLT-13). Each is
+        looked up in its index, never by a read of the whole history."""
         with self._state() as s:
-            rows = s.sql(
-                "SELECT job_name, "
-                " MAX(CASE WHEN status = 'succeeded' THEN finished_at END) AS last_success, "
-                " MAX(started_at) AS last_started, "
-                " SUM(CASE WHEN status = 'running' THEN 1 ELSE 0 END) AS running, "
-                " SUM(CASE WHEN status = 'succeeded'"
-                "  AND CAST(json_extract(detail_json, '$.attempts') AS INTEGER) > 1"
-                "  THEN 1 ELSE 0 END) AS recovered "
-                "FROM scheduled_runs GROUP BY job_name"
+            rows = s.sql(_SUMMARIES_SQL)
+            running = s.sql(
+                "SELECT job_name, COUNT(*) AS n FROM scheduled_runs"
+                " WHERE status = 'running' GROUP BY job_name"
             )
-            latest = s.sql(
-                "SELECT r.job_name, r.status FROM scheduled_runs r "
-                "JOIN (SELECT job_name, MAX(started_at) AS m FROM scheduled_runs "
-                "GROUP BY job_name) l ON l.job_name = r.job_name AND l.m = r.started_at"
+            recovered = s.sql(
+                f"SELECT job_name, COUNT(*) AS n FROM scheduled_runs WHERE {RECOVERED_SQL}"
+                " GROUP BY job_name"
             )
-        status = {r["job_name"]: r["status"] for r in latest}
+        at_work = {r["job_name"]: int(r["n"]) for r in running}
+        retried = {r["job_name"]: int(r["n"]) for r in recovered}
         return {
             r["job_name"]: {
                 "last_success": _parse(r["last_success"]),
                 "last_started": _parse(r["last_started"]),
-                "last_status": status.get(r["job_name"]),
-                "running": int(r["running"] or 0),
-                "recovered": int(r["recovered"] or 0),
+                "last_status": r["last_status"],
+                "running": at_work.get(r["job_name"], 0),
+                "recovered": retried.get(r["job_name"], 0),
             }
             for r in rows
         }

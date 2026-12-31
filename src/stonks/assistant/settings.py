@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from stonks.assistant.briefings import BriefingSettings
 from stonks.assistant.grounding import GroundingSettings
+from stonks.assistant.tasks import TaskSettings
 
 API_KEY_ENV = "STONKS_ASSISTANT_API_KEY"
 
@@ -135,6 +136,7 @@ CUTOFF_SAFE_TESTS: frozenset[str] = frozenset(
         "perturbation",
         "runs_test",
         "forecast_skill",
+        "lookahead",
     }
 )
 
@@ -231,7 +233,7 @@ class AssistantResearch(BaseModel):
     max_budget_per_proposal: int = Field(default=50, ge=1, le=1_000)
     #: The survival suite of every research lab run (see CUTOFF_SAFE_TESTS).
     survival_tests: list[str] = Field(
-        default_factory=lambda: ["oos", "deflated_sharpe", "pbo"], min_length=1
+        default_factory=lambda: ["oos", "lookahead", "deflated_sharpe", "pbo"], min_length=1
     )
     #: Shortest hypothesis and premortem a proposal may state (P1).
     min_hypothesis_chars: int = Field(default=40, ge=1, le=2_000)
@@ -401,6 +403,8 @@ class AssistantConfig(BaseModel):
     grounding: GroundingSettings = Field(default_factory=GroundingSettings)
     #: Scheduled research-only briefings (roadmap 23.8), off by default.
     briefings: BriefingSettings = Field(default_factory=BriefingSettings)
+    #: Questions people save and repeat on a schedule (CHAT-TASK).
+    tasks: TaskSettings = Field(default_factory=TaskSettings)
     #: The one model slot: loads, unloads and the queue of turns.
     slot: ModelSlotSettings = Field(default_factory=ModelSlotSettings)
     #: An admin locked every chat to the default model (CHAT-MODEL-38).

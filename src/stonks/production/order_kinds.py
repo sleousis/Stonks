@@ -17,12 +17,14 @@ default_time_in_force``, the default the stage gates assume too).
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Literal, get_args
 
 from stonks.accounts import DEFAULT_PORTFOLIO_ID
+from stonks.core.options import is_option_id
 
 if TYPE_CHECKING:
+    from stonks.execution.brokers.ibkr.settings import IbkrOrderSettings
     from stonks.store.state import SqliteState
 
 OrderKind = Literal["limit_on_open", "collared_limit", "limit", "stop", "algo", "market"]
@@ -47,24 +49,37 @@ class OrderRoute:
     #: A market order with a reference price goes out as a limit.
     collars_market: bool = False
 
+    def time_in_force(self, ticker: str, order_type: str, algo: str | None) -> str:
+        """What the broker sends for an order that names no time in force: a
+        stop, an option and an algo order are day orders everywhere."""
+        if order_type in ("stop", "stop_limit") or algo is not None or is_option_id(ticker):
+            return "day"
+        return self.default_tif
+
 
 PLAIN_ROUTE = OrderRoute()
 _ROUTES = {"ibkr": OrderRoute(default_tif="opg", collars_market=True)}
 
 
-def order_routes(state: SqliteState, default_broker: str = "simulated") -> dict[str, OrderRoute]:
+def order_routes(
+    state: SqliteState, default_broker: str = "simulated", *, ibkr: IbkrOrderSettings | None = None
+) -> dict[str, OrderRoute]:
     """The route per portfolio at a broker that fills in a choice.
-    ``default_broker`` is ``[brokers] kind``, the default portfolio's."""
+    ``default_broker`` is ``[brokers] kind``, the default portfolio's.
+    ``ibkr`` is ``[brokers.ibkr.orders]`` (as shipped when left out)."""
+    known = dict(_ROUTES)
+    if ibkr is not None:
+        known["ibkr"] = replace(known["ibkr"], default_tif=ibkr.default_time_in_force)
     routes = {
-        str(r["id"]): _ROUTES[r["provider"]]
+        str(r["id"]): known[r["provider"]]
         for r in state.sql(
             "SELECT p.id, c.provider FROM portfolios p"
             " JOIN broker_connections c ON c.id = p.broker_connection_id"
         )
-        if r["provider"] in _ROUTES
+        if r["provider"] in known
     }
-    if default_broker in _ROUTES:
-        routes[DEFAULT_PORTFOLIO_ID] = _ROUTES[default_broker]
+    if default_broker in known:
+        routes[DEFAULT_PORTFOLIO_ID] = known[default_broker]
     return routes
 
 

@@ -58,6 +58,14 @@ class Lineage:
     seen_until: date | None
     lockbox_opened_at: str | None
     created_at: str
+    #: Results and settings already seen on the strategy this one was copied
+    #: from, as they were then (REQ-LEAD-LIB-6).
+    copied_looks: int = 0
+    copied_tries: int = 0
+    #: Results another person had seen before the file this one came from.
+    earlier_checks: int = 0
+    #: It came from a file that did not prove how often it was checked.
+    earlier_unknown: bool = False
 
 
 @dataclass(frozen=True)
@@ -124,9 +132,20 @@ class LineageStore:
                     seen_until=_day(row["seen_until"]),
                     lockbox_opened_at=row["lockbox_opened_at"],
                     created_at=str(row["created_at"]),
+                    copied_looks=int(row["copied_looks"]),
+                    copied_tries=int(row["copied_tries"]),
+                    earlier_checks=int(row["earlier_checks"]),
+                    earlier_unknown=bool(row["earlier_unknown"]),
                 )
             lineage_id = str(row["merged_into"])
         raise KeyError(lineage_id)  # pragma: no cover - joins never make a ring
+
+    def came_from_file(self, lineage_id: str, *, checks: int, unknown: bool) -> None:
+        """What a strategy file says of its past (REQ-FLOW-HONEST-15)."""
+        self.state.execute(
+            "UPDATE flow_lineages SET earlier_checks = ?, earlier_unknown = ? WHERE id = ?",
+            [max(0, checks), int(unknown), lineage_id],
+        )
 
     def fix_practice_end(self, lineage_id: str, day: date) -> None:
         """Set the practice end of a lineage that has none yet."""
@@ -176,11 +195,23 @@ class LineageStore:
             [day.isoformat(), lineage_id, day.isoformat()],
         )
 
-    def opened_lockbox(self, lineage_id: str) -> None:
+    def opened_lockbox(self, lineage_id: str, *, at: str | None = None) -> None:
+        """Somebody saw a result of the months kept back. The first time
+        stays: everything made later was made knowing it."""
         self.state.execute(
             "UPDATE flow_lineages SET lockbox_opened_at = ?"
             " WHERE id = ? AND lockbox_opened_at IS NULL",
-            [self._stamp(), lineage_id],
+            # to the microsecond, like a version's own time: they are compared
+            [at or self._now().isoformat(timespec="microseconds"), lineage_id],
+        )
+
+    def keep_copied(self, lineage_id: str, *, looks: int, tries: int) -> None:
+        """Remember what was seen of the strategy ``lineage_id`` was copied
+        from. Copying again raises the count and never adds it twice."""
+        self.state.execute(
+            "UPDATE flow_lineages SET copied_looks = MAX(copied_looks, ?),"
+            " copied_tries = MAX(copied_tries, ?) WHERE id = ?",
+            [looks, tries, lineage_id],
         )
 
     # ---- what a lineage means ------------------------------------------------
@@ -243,7 +274,17 @@ class LineageStore:
             if newer.seen_until is not None:
                 self.saw_until(older.id, newer.seen_until)
             if newer.lockbox_opened_at is not None:
-                self.opened_lockbox(older.id)
+                self.opened_lockbox(older.id, at=newer.lockbox_opened_at)
+            self.state.execute(
+                "UPDATE flow_lockbox SET lineage_id = ? WHERE lineage_id = ?",
+                [older.id, newer.id],
+            )
+            self.came_from_file(
+                older.id,
+                checks=max(older.earlier_checks, newer.earlier_checks),
+                unknown=older.earlier_unknown or newer.earlier_unknown,
+            )
+            self.keep_copied(older.id, looks=newer.copied_looks, tries=newer.copied_tries)
             self.state.execute(
                 "UPDATE flow_lineages SET merged_into = ? WHERE id = ?", [older.id, newer.id]
             )
@@ -391,7 +432,8 @@ class LineageStore:
 
     def evidence(self, lineage_id: str, *, without: int | None = None) -> LineageEvidence:
         """What the luck bar of the next result needs: every distinct look
-        and trial so far but look ``without`` (the one being judged)."""
+        and trial so far but look ``without`` (the one being judged). A copy
+        of somebody's strategy starts with the trials its author saw."""
         where = f"k.lineage_id = ? AND k.id IS NOT ? AND {_COUNTS}"
         n = self.state.sql(
             f"SELECT COALESCE(SUM(k.n_trials), 0) FROM flow_looks k WHERE {where}",
@@ -402,8 +444,13 @@ class LineageStore:
             " AND k.returns IS NOT NULL ORDER BY k.id DESC LIMIT ?",
             [lineage_id, without, _MAX_SERIES],
         )
+        earlier = self.state.sql(
+            "SELECT earlier_checks FROM flow_lineages WHERE id = ?", [lineage_id]
+        )
         return LineageEvidence(
-            n_before=int(n),
+            n_before=int(n)
+            + (int(earlier[0][0]) if earlier else 0)
+            + self.get(lineage_id).copied_tries,
             series=tuple(
                 LookSeries(_unpack(r["returns"]), float(r["returns_per_year"] or 252.0))
                 for r in rows

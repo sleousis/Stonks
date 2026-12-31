@@ -1,0 +1,150 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  justify-items: start;
+}
+
+app-error-state,
+app-loading-state,
+.notes,
+.read {
+  width: 100%;
+}
+
+.lead {
+  max-width: 65ch;
+}
+
+// The file as one line: its name as typed, then which rules it holds.
+.file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+}
+
+.name {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.which {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: var(--space-2);
+}
+
+.notes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5) var(--space-7);
+
+  @include bp.from-tablet {
+    grid-template-columns: repeat(2, minmax(0, 60ch));
+  }
+}
+
+// The heading takes the keyboard when the button goes away.
+h2:focus {
+  outline: none;
+}
+
+h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+ul {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  max-width: 65ch;
+  list-style: none;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+ul li {
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--rule);
+}
+
+.steps {
+  max-width: 65ch;
+
+  ol {
+    display: grid;
+    gap: var(--space-1);
+    margin: var(--space-2) 0 0;
+    padding-left: var(--space-5);
+    font-size: var(--text-sm);
+  }
+}
+
+.hint {
+  margin-top: var(--space-3);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.read summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-min);
+  list-style: none;
+  cursor: pointer;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  .count {
+    color: var(--muted);
+    font-size: var(--text-xs);
+  }
+}
+
+.code {
+  margin: 0;
+  max-height: min(32rem, 70vh);
+  padding: var(--space-4);
+  overflow: auto;
+  overscroll-behavior: auto;
+  border-radius: var(--r-ctl);
+  background: var(--sunk);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  white-space: pre;
+
+  code {
+    font: inherit;
+  }
+
+  // What Stonks says to a person steps back behind the code.
+  .note {
+    color: var(--muted);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}

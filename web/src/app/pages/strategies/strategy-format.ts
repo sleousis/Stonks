@@ -1,21 +1,39 @@
 import type {
   NotifiedView,
   StatusChangeView,
+  StrategyMetadataView,
   StrategyProvenance,
   StrategyStatus,
 } from '../../api/models';
 import { formatInstantUtc, formatMoney } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { STATUS_WORDS } from '../../shared/governance-labels';
+import { rankingParam } from '../../shared/ranking-param';
 import { periodWords } from '../../shared/strategy-figures';
 import type { VerdictLevel } from '../../shared/strategy-verdict';
 import { assetClassWords } from '../lab/lab-requests';
 
 export { shortClassName, strategyDisplayName, strategyKindName } from '../../shared/strategy-names';
 
-/** Parameter values as compact text: numbers and strings as-is, the rest as JSON. */
+/** The family of an idea, in words. */
+export const ALPHA_FAMILY_LABELS: Record<StrategyMetadataView['alpha_family'], string> = {
+  trend: msg('Trend'),
+  reversion: msg('Mean reversion'),
+  carry: msg('Carry'),
+  value: msg('Value'),
+  quality: msg('Quality'),
+  growth: msg('Growth'),
+  sentiment: msg('Sentiment'),
+  data_driven: msg('Data-driven'),
+  benchmark: msg('Benchmark'),
+  other: msg('Other'),
+};
+
+/** Parameter values as compact text: a held ranking by its name, numbers and strings as-is, the rest as JSON. */
 export function formatParam(value: unknown): string {
   if (value === null || value === undefined) return '–';
+  const ranking = rankingParam(value);
+  if (ranking) return ranking;
   if (typeof value === 'string') return value;
   if (typeof value === 'number' || typeof value === 'boolean') return String(value);
   return JSON.stringify(value);

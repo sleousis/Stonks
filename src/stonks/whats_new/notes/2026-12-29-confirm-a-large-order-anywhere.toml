@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/orders"
+
+[title]
+en = "Large orders can be confirmed everywhere"
+el = "Οι μεγάλες εντολές επιβεβαιώνονται παντού"
+
+[body]
+en = "When an order is much larger than usual, Stonks asks you to type its amount. Now you can do that when you approve a suggested order or change a working one too. If you stop there, the suggestion keeps waiting and your working order stays as it was."
+el = "Όταν μια εντολή είναι πολύ μεγαλύτερη από το συνηθισμένο, το Stonks σάς ζητά να πληκτρολογήσετε το ποσό της. Τώρα μπορείτε να το κάνετε και όταν εγκρίνετε μια προτεινόμενη εντολή ή αλλάζετε μια ανοιχτή. Αν σταματήσετε εκεί, η πρόταση συνεχίζει να σας περιμένει και η ανοιχτή εντολή μένει όπως ήταν."

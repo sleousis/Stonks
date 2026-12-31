@@ -174,8 +174,9 @@ class FlowComparison(BaseModel):
     equity: list[EquityPoint]
     currency: str | None = Field(
         default=None,
-        description="The unit of the curves: the currency the tested stocks are priced in, such "
-        "as USD, or GBX for London prices in pence. Null when they differ or one is not known.",
+        description="The currency of the curves: the one the test kept its money in, such as USD, "
+        "or GBP for London shares. Results kept from before 2026-12-29 may say GBX (pence). Null "
+        "when a stock's currency is not known.",
     )
 
 
@@ -234,8 +235,9 @@ class FlowResultView(BaseModel):
     luck: FlowLuck | None = Field(description="Null when there is nothing to judge.")
     currency: str | None = Field(
         default=None,
-        description="The unit of the curves: the currency the tested stocks are priced in, such "
-        "as USD, or GBX for London prices in pence. Null when they differ or one is not known.",
+        description="The currency of the curves: the one the test kept its money in, such as USD, "
+        "or GBP for London shares. Results kept from before 2026-12-29 may say GBX (pence). Null "
+        "when a stock's currency is not known.",
     )
 
 
@@ -263,7 +265,13 @@ def holding_curves(
 
     def curve(spec: str) -> BenchmarkCurve | None:
         return benchmark_curve(
-            lake, spec, dates, universe=universe, interval=interval, initial_value=start
+            lake,
+            spec,
+            dates,
+            universe=universe,
+            interval=interval,
+            initial_value=start,
+            currency=report.currency,
         )
 
     bench = getattr(report, "benchmark", None)
@@ -303,7 +311,7 @@ def flow_result(
 ) -> FlowResultView:
     """The summary of ``report``. ``survived`` is the verdict of a lab run's
     robustness tests, ``None`` for a backtest. ``currency`` is the unit of
-    every curve (:func:`stonks.app.lab_outcome.price_currency`): holding
+    every curve (``BacktestReport.currency``): holding
     starts at the strategy's own first value."""
     stats = report.trade_stats
     dates = list(report.equity_dates)
@@ -376,6 +384,13 @@ def unjudged(result: Any) -> Any:
             "fitness": None,
             "trade_stats": stats.model_copy(update={"win_rate": None}) if stats else None,
             "benchmark": unjudged_benchmark(result.benchmark),
+            "fill_sources": (
+                sources.model_copy(
+                    update={"bar_only": sources.bar_only.model_copy(update={"sharpe": None})}
+                )
+                if (sources := result.fill_sources) is not None
+                else None
+            ),
         }
     )
 

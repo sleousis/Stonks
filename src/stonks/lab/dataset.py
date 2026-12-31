@@ -207,6 +207,9 @@ class LabDataset:
     #: How a delisted holding settles, by its reason (``[backtest.delisting]``,
     #: REQ-DATA-ADJ-4). ``None``: the engine's defaults.
     delisting: DelistingSettings | None = None
+    #: The one currency every backtest keeps its book in (REQ-LAB-DATA-15).
+    #: ``None``: the one most of the universe trades in.
+    account_currency: str | None = None
     #: Trading sessions of the universe (see the module doc). Empty: the
     #: windows split by calendar days.
     sessions: tuple[date, ...] = ()

@@ -194,6 +194,14 @@ On 2026-12-06 the owner answered every open question from the requirement files 
 | S10 | Real money is the full responsibility of each trader alone, who has been warned and accepted the risk notice. Admins have no part in it. Replaces S2 and ACCT13. | 2026-12-13 | REQ-ACCT-REG-20, REQ-OPS-ABS-5 |
 | FLOW18 | A trader opens the lockbox of their own strategy once, without an admin, and always sees how often they have opened those months. Replaces LAB2 for a person's own strategies. | 2026-12-14 | REQ-FLOW-HONEST-8, REQ-LAB-DATA-12 |
 
+## Repeated tasks for the assistant
+
+The owner asked for repeated tasks on 2026-12-24. The limits are the recommendation of [the study](../design/vibe-trading-study.md), lane 4A.
+
+| ID | Decision | Reason | Date | Changes |
+|---|---|---|---|---|
+| TASK1 | A person can save questions that the assistant repeats on a schedule, and such a task may send a notice when it ends. A person has about ten tasks, one switch pauses all of them, and nothing is sent when nothing changed. Tasks never place, draft or approve an order. | Setting up the task is the person's own act, so its notice is not a call to come back. All tasks share one graphics card. | 2026-12-24 | CHAT-SAFE-29, CHAT-TASK-1 to CHAT-TASK-6 |
+
 ## Visual strategy building: decided by Claude
 
 On 2026-12-14 the owner asked for visual strategy building in the Studio and asked Claude to decide. These are Claude's choices, not the owner's answers, and the owner can change any of them. The owner approved the plan on 2026-12-14. The reasons in full are in [visual-studio.md](../design/visual-studio.md).
@@ -203,7 +211,7 @@ On 2026-12-14 the owner asked for visual strategy building in the Studio and ask
 | FLOW1 | One versioned document of typed blocks is the strategy. The map, steps, API, MCP and assistant all edit it, through one list of typed edits. | One source of truth, and the phone and the assistant get everything the desktop has. | 2026-12-14 | REQ-FLOW-DOC-1 to -7, REQ-FLOW-API-3 |
 | FLOW2 | The editor is a guided map with five lanes plus an equal step list. Screens from 1100 px open on the map, smaller ones on the steps, and a test with people may change the first view. | The owner asked for visual building, while the best study found that people did better with steps. | 2026-12-14 | REQ-FLOW-MAP-1, -2, REQ-FLOW-STEP-1, REQ-FLOW-GOAL-2 |
 | FLOW3 | Conditions are nested rows inside one block, never wired, and look the same in both views. | Mixing two notations in one task slowed people down. | 2026-12-14 | REQ-FLOW-MAP-4 |
-| FLOW4 | Connections have seven types, and a wrong one cannot be made and says why. | A domain language prevents mistakes that a general tool allows. | 2026-12-14 | REQ-FLOW-WIRE-1, -2, -3 |
+| FLOW4 | Connections have nine types, and a wrong one cannot be made and says why. | A domain language prevents mistakes that a general tool allows. | 2026-12-14 | REQ-FLOW-WIRE-1, -2, -3 |
 | FLOW5 | A strategy ends in holdings, never orders. Limits, risk rules, halts, the paper period and go-live checks stay outside it. | Safety must not be something a person can delete from a drawing. | 2026-12-14 | REQ-FLOW-TEST-4, REQ-FLOW-BLOCK-8, -9 |
 | FLOW6 | Blocks come from a registry, carry versions from stage 3, and prove by test that they cannot read the future. | One module adds one block everywhere, and running strategies never change by surprise. | 2026-12-14 | REQ-FLOW-BLOCK-1, REQ-FLOW-TIME-2, REQ-FLOW-VER-4 |
 | FLOW7 | Values on blocks show signals and counts only, free of charge, and are never called live. Performance needs a tap and counts as a look. | Play stays instant and each look at a result is deliberate (P2). | 2026-12-14 | REQ-FLOW-LIVE-3, REQ-FLOW-HONEST-1, -2, REQ-FLOW-LANG-3 |
@@ -212,7 +220,7 @@ On 2026-12-14 the owner asked for visual strategy building in the Studio and ask
 | FLOW10 | The lockbox opens once per strategy, for one frozen version, answers in words, and says how often the person has opened the same months. The trader opens it without an admin (FLOW18). | A reused final check wears out, also when twenty strategies share it. | 2026-12-14 | REQ-FLOW-HONEST-8, -9 |
 | FLOW11 | A quick test uses up to 20 names and 5 years with the real engine and costs on. | Saving on years makes luck look best, so it saves on names. | 2026-12-14 | REQ-FLOW-TEST-1, REQ-FLOW-SPEED-3 |
 | FLOW12 | Previews run on the server in one worker process of their own, never in the browser and never as a thread of the app. | One answer, point in time data, honest counting, and work that can be capped and stopped. | 2026-12-14 | REQ-FLOW-LIVE-4, -6, -7, -13 |
-| FLOW13 | The first map is our own drawing with an Add button and a limit line to drag. Drag and connect opens stage 3, with Foblex Flow behind one adapter if it wins a two day trial. | The Add button builds every strategy, so the values come first. One person maintains the library. | 2026-12-14 | REQ-FLOW-LIVE-12, REQ-FLOW-MAP-3, REQ-FLOW-SPEED-4, -5 |
+| FLOW13 | The first map is our own drawing with an Add button and a limit line to drag. Drag and connect opens stage 3, with Foblex Flow behind one adapter if it wins a two day trial. Trial done on 2026-12-28: it passed on size, speed, touch and the keyboard, but cannot keep the lanes as an ordered list for a screen reader, so drag and connect is on our own map. | The Add button builds every strategy, so the values come first. One person maintains the library. | 2026-12-14 | REQ-FLOW-LIVE-12, REQ-FLOW-MAP-3, REQ-FLOW-SPEED-4, -5 |
 | FLOW14 | Layout is automatic and saved apart from the meaning. | Moving a box must never change a result or a count. | 2026-12-14 | REQ-FLOW-DOC-4 |
 | FLOW15 | No live co-editing. Saves carry a revision and a conflict is refused with a choice. Sharing is a file first. | A merge can create a strategy that nobody chose. | 2026-12-14 | REQ-FLOW-VER-1, -2, REQ-FLOW-SHARE-1, -2 |
 | FLOW16 | The assistant proposes small checked edits that the trader accepts, never opens the lockbox, never puts a strategy on trial and never promises profit. | A valid strategy is not the same as the one that was meant. | 2026-12-14 | REQ-FLOW-AI-1 to -7 |

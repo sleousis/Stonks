@@ -54,7 +54,7 @@ def test_the_test_is_registered_and_added_to_every_ranker_run():
     runner = LabRunner.__new__(LabRunner)
     runner._suite = SurvivalSuite([OutOfSampleTest()])
     ids = [t.id for t in runner._suite_for(_ranker()).tests]
-    assert ids == ["oos", "model_vs_equal_weight"]
+    assert ids == ["oos", "model_vs_equal_weight", "capacity"]
     plain = [t.id for t in runner._suite_for(object()).tests]
     assert plain == ["oos"]
 

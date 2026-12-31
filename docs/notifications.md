@@ -99,22 +99,26 @@ producer gets a row in `src/stonks/notify/producers.py`, or
 | `accounts/retirement.py` | a retired strategy needs your choice | order | warning | default | users | `retirement_choice:{id}:{ask or reminder}` |
 | `app/access_requests.py` | someone asks for trader access, or the answer is no | system | info | default | admins, users | `access_request:{id}:{sent at}`, `access_request:{id}:declined` |
 | `app/assistant.py` | the assistant's model is down | system | warning | default | admins | `assistant-model:{key}:{day}` |
+| `app/assistant_tasks.py` | a task you set up has an answer, could not finish or did not run | briefing | info | default | users | `assistant-task:{run}` or `assistant-task-missed:{day}` |
 | `app/briefings.py` | the morning briefing, or that it could not be written | briefing | info | default, low | users | `briefing:{kind}:{day}`, `briefing_failed:{kind}:{day}` |
 | `app/briefings.py` | the briefing model is down | system | warning | default | admins | `briefing_model_down:{day}` |
 | `app/deploys.py` | automatic updates of the app | deploy | info, warning, error | default, high | admins | `deploy:{deploy id}:{kind}` |
 | `app/housekeeping.py` | an API token expires soon | system | info | default | users | `token_expiry:{token id}` |
-| `app/lab_jobs.py` | your backtest or lab run finished or stopped | system | info, warning | default | users | `lab_finished:{job}` |
+| `app/lab_jobs.py` | your lab run, backtest, data update or other long job finished or stopped | system | info, warning | default | users | `lab_finished:{job}` |
 | `app/lab_stalls.py` | a lab job stalled | system | warning | default | users, admins | `lab_stall:{job id}` |
 | `app/notifications.py` | the test notification | system | info | high | users | `test_notification:{minute}` |
 | `app/pnl_agreement.py` | two P&L figures disagree | system | warning | default | admins | `pnl_agreement:{portfolio}:{day}` |
 | `app/services.py` | jobs stopped on low app memory | system | error | high | admins | none |
 | `app/strategies.py` | someone reported a strategy | system | warning | default | admins | `strategy_report:{strategy}:{user}:{day}` |
+| `app/stream_host.py` | prices are end of day, no real-time prices with this data key | system | info | default | users | `live-prices:{reason}` |
 | `app/system_settings.py` | a circuit breaker was loosened | risk | error | high | admins | none |
 | `assistant/ready_notice.py` | your assistant answer or drafted order is ready | briefing | info | default | users | `assistant-ready:{turn}` |
 | `auth/notices.py` | account security notices | system | warning | high | users | none |
 | `calendars/alerts.py` | earnings, dividends and economic releases | event_alert | info | low | users | `event:{kind}:{ticker}:{date}[:{event id}]` |
+| `connections/exchange_checks.py` | an exchange key can withdraw or was not checked, or the EU register stops new buys | risk | warning, error | normal, high | users | `exchange_key:{connection id}:{day}`, `exchange_register:{exchange}:{day}` |
 | `engine/crash_guard.py` | the intraday engine crashed too often | risk | error | default | admins | `engine-crash-limit:{minute}` |
 | `engine/order_words.py` | an intraday order was rejected | order | warning | high | owner | `engine-rejected:{portfolio}:{day}:{ticker}:{side}` |
+| `engine/parity.py` | the replay of an intraday day decided something else | risk | warning | default | owner | `intraday-parity:{portfolio}:{day}` |
 | `futures/paper.py` | a paper futures roll did not finish | risk | error | high | owner | `futures:roll:{portfolio}:{symbol}:{day}` |
 | `ingest/data_plan.py` | a data plan ends soon | system | warning, error | default | admins | `data_plan_end:{source}:{ends}:{mark}` |
 | `lifecycle/stale.py` | a new model fit still waits for a decision | system | warning | default | admins | `stale_candidate:{strategy}:v{version}` |
@@ -125,7 +129,7 @@ producer gets a row in `src/stonks/notify/producers.py`, or
 | `ops/restored_tokens.py` | your API tokens after a restore | system | info | default | users | `restore:{backup id}:{time}` |
 | `options/live/notices.py` | option orders and option events | order, risk | warning | normal, high | owner | `option_ticket:{portfolio}:{key}:{status}`, `option_event:{order}` |
 | `options/live/run.py` | an options check on a live book | risk | warning, error | high | owner | `options:{key}:{portfolio}:{as of}` |
-| `plans/runner.py` | a plan's date is due, was worked or was missed | order | info, warning | low, normal | users, owner | `plan:{id}:{due date}`, `plan:{id}:missed:{due date}` |
+| `plans/messages.py` | a plan date is due, was worked or was missed, or a share stopped trading | order | info, warning | low, normal | users | `plan:{id}:{due date}`, `plan:{id}:missed:{due date}` |
 | `platform_alerts/service.py` | platform alerts and when they clear | system | info, warning | default | admins | `platform:{alert}`, `platform:backup_late:{time}` |
 | `price_alerts/evaluate.py` | a price alert fired, or has no recent price | price_alert | info | default | users | `price:{rule}:{ticker}:{observed at}`, `price-stale:{user}:{week}` |
 | `production/absence.py` | you have been away while real money trades | risk | warning | high | users | `trader_away:{user}:{last seen}:{week}` |
@@ -141,7 +145,9 @@ producer gets a row in `src/stonks/notify/producers.py`, or
 | `production/live/checks.py` | broker and ledger disagree | risk | error, warning | high, normal | owner | `reconcile_outage:{portfolio}:{day}`, `reconcile_warn:{portfolio}:{kind}:{day}` |
 | `production/live/downtime.py` | new buys wait after Stonks was off | risk | warning | high | owner | `downtime:{hold}` |
 | `production/live/gates.py` | the weekly live stage report | risk | warning | normal | owner | `live_week:{portfolio}:{week}` |
+| `production/live/holdings_watch.py` | a holding no longer trades, or trades again | risk | info, warning | normal, high | owner | `not_trading:{portfolio}:{ticker}:{reason}:{last price day}`, `trades_again:{portfolio}:{ticker}:{day}` |
 | `production/live/margin.py` | margin is low | risk | warning, error | normal, high | owner | `margin:{portfolio}:{level}:{day}` |
+| `production/live/return_gap_alert.py` | the real result differs from its replayed test | risk | warning | normal | owner | `return_gap:{portfolio}:{first day}` |
 | `production/live/unprotected.py` | a position at a broker has no confirmed stop | risk | warning | high | owner | `stop_missing:{hash of portfolio, entry and stop}` |
 | `production/new_strategy_watch.py` | a new strategy's first fill | fill | info | normal | users, admins | `fill:{client order id}` |
 | `production/new_strategy_watch.py` | a new strategy broke a watch rule | risk | warning | normal | users, admins | `watch_rule:{day}:{strategy hash}:{digest}` |

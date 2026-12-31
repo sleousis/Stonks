@@ -1,0 +1,10 @@
+kind = "better"
+link = "/assistant"
+
+[title]
+en = "The assistant checks which company you mean"
+el = "Ο βοηθός ελέγχει ποια εταιρεία εννοείτε"
+
+[body]
+en = "The assistant no longer guesses a company's market code. If you did not write it and Stonks has not shown it in the chat, the assistant searches for it or asks you. It can also work out more figures from the numbers in Stonks, such as how far a price fell from its top, or a return per year."
+el = "Ο βοηθός δεν μαντεύει πια το σύμβολο μιας εταιρείας. Αν δεν το γράψατε και δεν το έχει δείξει το Stonks στη συνομιλία, το αναζητά ή σας ρωτά. Μπορεί επίσης να υπολογίσει περισσότερα μεγέθη, όπως πόσο έπεσε μια τιμή από το υψηλότερο σημείο της ή την απόδοση ανά έτος, από τους αριθμούς του Stonks."

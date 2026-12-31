@@ -63,21 +63,29 @@ from stonks.store.pit import PitSession, PointInTimeLake
 from stonks.strategies.base import strategy_data_tickers
 
 __all__ = [
+    "MAX_STALENESS_DAYS",
     "BarCache",
+    "DayMemo",
     "LakeBarCaches",
     "as_datetime",
+    "asks_past_days",
     "close_all",
     "closes_only",
     "current_decision_interval",
+    "days_asked",
     "decision_interval",
     "equal_weight_new_picks",
     "get_last_n_bars",
+    "is_fresh",
+    "is_recent",
     "iso",
     "long_only_decide",
     "memo_scope",
+    "oldest_fresh_stamp",
     "sell_all_longs",
     "session_bar_cache",
     "split_effects",
+    "staleness_limit",
     "visible_cutoff",
 ]
 
@@ -95,6 +103,9 @@ _DECISION_INTERVAL: ContextVar[Interval | None] = ContextVar(
     "stonks_decision_interval", default=None
 )
 _ONE_DAY = timedelta(days=1)
+#: What a replay announces when only today's bar is new: that bar and the
+#: decision itself, which may be stamped apart.
+REPLAY_NOW = 2
 
 
 @contextmanager
@@ -112,6 +123,52 @@ def decision_interval(interval: Interval | None) -> Iterator[None]:
 def current_decision_interval() -> Interval | None:
     """The bar length :func:`decision_interval` declared, or ``None``."""
     return _DECISION_INTERVAL.get()
+
+
+#: Past decisions the block running now asks about (:func:`days_asked`).
+_DAYS_ASKED: ContextVar[int] = ContextVar("stonks_days_asked", default=0)
+
+
+@contextmanager
+def days_asked(count: int) -> Iterator[None]:
+    """Say that the block asks a strategy about ``count`` decisions, once per
+    name, so every :class:`DayMemo` keeps that many and each day is worked
+    out once for all names. Blocks inside each other add up."""
+    token = _DAYS_ASKED.set(_DAYS_ASKED.get() + count)
+    try:
+        yield
+    finally:
+        _DAYS_ASKED.reset(token)
+
+
+def asks_past_days() -> bool:
+    """Whether the block running now asks about more than one new day."""
+    return _DAYS_ASKED.get() > REPLAY_NOW
+
+
+class DayMemo:
+    """Values worked out once per decision: a cross section every name reads.
+
+    Keeps the ``keep`` newest days (backtests move forward), or as many as
+    :func:`days_asked` announced. The next value worked out for a single day
+    drops the rest."""
+
+    def __init__(self, keep: int = 1) -> None:
+        self._keep = keep
+        self._days: dict[Any, Any] = {}
+
+    def __len__(self) -> int:
+        return len(self._days)
+
+    def get(self, day: Any, compute: Callable[[], Any]) -> Any:
+        if day in self._days:
+            return self._days[day]
+        value = compute()
+        room = max(self._keep, _DAYS_ASKED.get()) - 1
+        for old in sorted(self._days)[: max(0, len(self._days) - room)]:
+            del self._days[old]
+        self._days[day] = value
+        return value
 
 
 def visible_cutoff(as_of: Any, interval: Interval) -> datetime:
@@ -306,6 +363,13 @@ class BarCache:
         #: The unclamped cache this one was clamped from, or ``None``.
         self._root: BarCache | None = None
 
+    def __deepcopy__(self, memo: dict[int, Any]) -> BarCache:
+        """A cache of its own over the same series. A series is never written
+        to and every read returns a copy, so a copied strategy (one per book
+        in a tick) shares the bars already read instead of holding a second
+        set of them."""
+        return copy.copy(self)
+
     def clamped(self, view: Any) -> BarCache:
         """This cache seen through a point-in-time view: the same series
         (read once), but no read ever goes past ``view.bar_cutoff``.
@@ -363,6 +427,10 @@ class BarCache:
         to the view's cutoff when clamped."""
         series = self._get(ticker, interval)
         return self._limit(series, len(series.timestamps))
+
+    def stamps_at(self, ticker: str, interval: Interval, rows: np.ndarray) -> np.ndarray:
+        """The bar stamps (``datetime64[us]``) of ``rows`` of the series."""
+        return self._get(ticker, interval).timestamps[np.asarray(rows, dtype=np.intp)]
 
     def factors_at(
         self, ticker: str, interval: Interval, rows: np.ndarray
@@ -548,6 +616,39 @@ class BarCache:
         return series.rows(lo, hi, basis)
 
 
+# ---- names that stopped trading ----------------------------------------------
+
+#: A last bar older than this (calendar days) means the name stopped trading
+#: (delisted, taken over, halted): its frozen prices must not score or rank.
+#: Long holiday closures stay inside it.
+MAX_STALENESS_DAYS = 10
+
+
+def staleness_limit(max_days: int = MAX_STALENESS_DAYS) -> timedelta:
+    """The most time between a last bar's stamp and a decision. One day is
+    added to ``max_days`` because the last complete bar of a decision made
+    during the day is the day before's."""
+    return timedelta(days=max_days + 1)
+
+
+def oldest_fresh_stamp(as_of: Any, max_days: int = MAX_STALENESS_DAYS) -> datetime:
+    """The oldest last bar that still counts as trading at a decision on
+    ``as_of``."""
+    return as_datetime(as_of) - staleness_limit(max_days)
+
+
+def is_recent(last: Any, as_of: Any, max_days: int = MAX_STALENESS_DAYS) -> bool:
+    """Whether a last bar stamped ``last`` is recent enough at ``as_of``."""
+    return as_datetime(last) >= oldest_fresh_stamp(as_of, max_days)
+
+
+def is_fresh(cache: BarCache, ticker: str, as_of: Any) -> bool:
+    """Whether ``ticker`` still trades at a decision on ``as_of``: it has a
+    daily bar, and its latest visible one is recent."""
+    last = cache.last_close(ticker, Interval.DAY_1, as_of)
+    return last is not None and is_recent(last[0], as_of)
+
+
 class LakeBarCaches:
     """One :class:`BarCache` per lake, held weakly.
 
@@ -613,17 +714,23 @@ def session_bar_cache(session: Any) -> BarCache:
 
 
 def strategy_view(
-    session: PitSession, strategy: Any, as_of: Any, *, decision_interval: Interval
+    session: PitSession,
+    strategy: Any,
+    as_of: Any,
+    *,
+    decision_interval: Interval,
+    names: Sequence[str] | None = None,
 ) -> PointInTimeLake:
     """The view of ``session`` that ``strategy`` scores through. It lists the
     session's names plus the tickers the strategy declares
     (``data_tickers()``), as a lab run's dataset does, so a strategy that
     ranks sees the same names wherever it runs. Views of one session share
-    its bar cache, whatever they list."""
-    listed = session.listed
+    its bar cache, whatever they list. ``names``: the strategy chooses from a
+    list of its own, so its view lists that one."""
+    listed = session.listed if names is None else tuple(names)
     if listed is not None:
         listed = (*listed, *strategy_data_tickers(strategy))
-    return session.at(as_of, decision_interval=decision_interval, listed=listed)
+    return session.at(as_of, decision_interval=decision_interval, listed=listed, traded=names)
 
 
 def memo_scope(lake: Any) -> Any:

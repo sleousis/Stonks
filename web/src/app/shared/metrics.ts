@@ -88,6 +88,15 @@ const LABELS: Record<string, string> = {
   max_sharpe_std: msg('Most spread allowed'),
   min_period_sharpe: msg('Lowest period score allowed'),
   n_windows: msg('Periods checked'),
+  cuts: msg('Days checked'),
+  signals_checked: msg('Signals checked'),
+  lookahead_mismatches: msg('Signals that changed'),
+  lookahead_share: msg('Share of signals that changed'),
+  random_signals: msg('Signals that came out at random'),
+  warmup_bars: msg('Bars of history kept'),
+  warmup_checked: msg('Signals checked with less history'),
+  warmup_mismatches: msg('Changed with less history'),
+  warmup_share: msg('Share changed with less history'),
   correlation_mean: msg('Average match with noisy prices'),
   correlation_min: msg('Lowest match with noisy prices'),
   level_correlation_min: msg('Lowest value match with noisy prices'),
@@ -221,6 +230,7 @@ export const KEY_METRICS: Record<string, readonly string[]> = {
   mcpt: ['p_value'],
   permutation: ['p_value'],
   walk_forward_mcpt: ['p_value'],
+  lookahead: ['cuts', 'signals_checked', 'lookahead_mismatches', 'random_signals'],
 };
 
 export interface MetricView {

@@ -19,9 +19,15 @@ PRIVATE_ACTIONS: tuple[str, ...] = (
     "cash_flow.",
     "connection.link",
     "connection.sync",
+    # Its target is the ticker a person holds.
+    "holding.",
+    # The strategy and tickers a person trades during the day.
+    "intraday.set",
     "journal.",
     "live.allocation_set",
     "order.",
+    # A regular investing plan: its amount, its mix and what was bought.
+    "plan.",
     "planner.",
     # The path ids of a plain write: an order's id can name its ticker.
     "request.write",
@@ -47,5 +53,6 @@ def is_hidden(action: str, *, actor: str, owner_id: str | None, reader_id: str) 
 
 def visible_target(target_kind: str, target_id: str | None) -> str | None:
     """The object's id on a hidden row. An order's id can name its ticker
-    and side (``2026-03-20:pf_x:s1:AAPL.US:buy``), so it is left out."""
-    return None if target_kind == "order" else target_id
+    and side (``2026-03-20:pf_x:s1:AAPL.US:buy``) and a holding's id is its
+    ticker, so both are left out."""
+    return None if target_kind in ("order", "holding") else target_id

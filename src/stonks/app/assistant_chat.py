@@ -15,7 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -26,7 +26,7 @@ import anyio.to_thread
 
 from stonks.app import assistant_chat_versions as versions_of
 from stonks.app import assistant_previews
-from stonks.app.assistant_chat_admin import ChatAdminMixin, eval_status, load_baseline
+from stonks.app.assistant_chat_admin import ChatAdminMixin
 from stonks.app.assistant_chat_build import (
     conversation_view,
     interrupt_view,
@@ -40,7 +40,9 @@ from stonks.app.assistant_chat_build import (
 from stonks.app.assistant_chat_journal import ChatJournalMixin
 from stonks.app.assistant_chat_more import ChatExtrasMixin, MentionsMixin
 from stonks.app.assistant_chat_share import ChatShareMixin
+from stonks.app.assistant_chat_unattended import ChatUnattendedMixin
 from stonks.app.assistant_chat_update import ChatUpdateMixin
+from stonks.app.assistant_job_reports import JobReports, ended_jobs_note
 from stonks.app.assistant_names import company_names
 from stonks.app.assistant_refs import gone_refs, mark_gone
 from stonks.app.assistant_safety import across_users, chat_halts
@@ -95,6 +97,7 @@ from stonks.app.assistant_views import (
     WriteRefView,
 )
 from stonks.app.context import AppContext
+from stonks.app.jobs import JobStore
 from stonks.app.last_known import SLOW_READ_WAIT_SECONDS, AsyncSingleFlight
 from stonks.app.pagination import Page, PageWindow, page_of
 from stonks.assistant import catalog, disclaimer, guard, suggested
@@ -117,6 +120,7 @@ from stonks.assistant.chat_store import (
     path_to,
 )
 from stonks.assistant.context import effective_context, summary_due
+from stonks.assistant.eval_gate import eval_status, load_baseline
 from stonks.assistant.events import ChatEvent
 from stonks.assistant.model import ChatModel
 from stonks.assistant.ollama import (
@@ -138,6 +142,7 @@ from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK, today
 from stonks.logging import get_logger
+from stonks.production.live.stamp import book_stamp
 from stonks.production.order_drafts import withdraw_for_conversation
 from stonks.quotas.service import quotas_for
 
@@ -262,6 +267,7 @@ class AssistantChatService(
     MentionsMixin,
     ChatAdminMixin,
     ChatUpdateMixin,
+    ChatUnattendedMixin,
     ChatJournalMixin,
     ChatShareMixin,
 ):
@@ -313,6 +319,13 @@ class AssistantChatService(
         #: (REQ-QUAL-RES-3): callers that arrive meanwhile share its answer.
         self._probes = AsyncSingleFlight()
         self._warmed_at = 0.0
+        #: Shows the end of a job in the chat that started it (CHAT-FAIL-37).
+        self.job_reports = JobReports(
+            self.store, self.events, JobStore(context.settings.state.path)
+        )
+        #: What runs beside the chat while the app serves. ``Services.create``
+        #: adds the people's tasks.
+        self.followers: list[Callable[[], Coroutine[Any, Any, None]]] = [self.job_reports.follow]
 
     @property
     def config(self) -> AssistantConfig:
@@ -349,6 +362,8 @@ class AssistantChatService(
         none of them holds the start."""
         async with self.runtime.serve(), self.accept_continues(), anyio.create_task_group() as tg:
             tg.start_soon(self.check_server_version)
+            for follow in self.followers:
+                tg.start_soon(follow)
             if self.config.enabled:
                 self.runtime.spawn(self._startup_context_check, "context_check")
                 self.runtime.spawn(self._startup_tool_index, "tool_index")
@@ -449,7 +464,9 @@ class AssistantChatService(
             return
         from stonks.app.assistant import slot_gate
 
-        async with slot_gate(slot, cfg.default_spec.model, owner_id, emit):
+        plan = self.runtime.plan_in(conversation_id) if conversation_id else None
+        scheduled = plan is not None and bool(plan.extra.get("unattended"))
+        async with slot_gate(slot, cfg.default_spec.model, owner_id, emit, scheduled=scheduled):
             yield
 
     def _turn_model(self, conversation_id: str | None) -> str | None:
@@ -783,7 +800,12 @@ class AssistantChatService(
             # busy server it did not know about (2026-12-08, CHAT-FAIL-32)
             slot.warm(cfg.model_name, requester_id=principal.user_id)
             return
-        if await self._probe().warm(cfg.model_name, cfg.keep_alive, wait_seconds=WARM_WAIT_SECONDS):
+        if await self._probe().warm(
+            cfg.model_name,
+            cfg.keep_alive,
+            num_ctx=cfg.num_ctx,
+            wait_seconds=WARM_WAIT_SECONDS,
+        ):
             self._info_cache = None
 
     def starters(self, principal: Principal) -> list[StarterView]:
@@ -1082,7 +1104,10 @@ class AssistantChatService(
 
     def _turn_priority(self, plan: TurnPlan) -> Priority:
         """CHAT-MKT-7: a turn in a chat pinned to a LIVE portfolio goes
-        ahead of other chat turns during the pre-open rush."""
+        ahead of other chat turns during the pre-open rush. One that nobody
+        waits for goes behind them all (CHAT-TASK-3)."""
+        if plan.extra.get("unattended"):
+            return "briefing"
         from stonks.production.trading_moments import in_pre_open_rush
         from stonks.scheduling.calendar import get_calendar
 
@@ -1090,8 +1115,8 @@ class AssistantChatService(
         if conv is None or not conv.portfolio_id:
             return "interactive"
         with self._ctx.state() as state:
-            rows = state.sql("SELECT live_stage FROM portfolios WHERE id = ?", [conv.portfolio_id])
-        if not rows or suggested.stamp(rows[0]["live_stage"]) != "LIVE":
+            live = book_stamp(state, self._ctx.settings, conv.portfolio_id).live
+        if not live:
             return "interactive"
         submit = self._ctx.settings.production.live.submit
         rush = in_pre_open_rush(
@@ -1149,6 +1174,7 @@ class AssistantChatService(
             card = suggested.card(
                 state,
                 new_id,
+                settings=self._ctx.settings,
                 tool_call_id=tool_call_id,
                 max_order_notional=env.max_order_notional,
                 max_day_notional=env.max_day_notional,
@@ -1673,14 +1699,16 @@ class AssistantChatService(
         refs: list[dict[str, Any]],
         parent_id: int | None,
         kind: str,
+        **extra: Any,
     ) -> tuple[MessageRow, str]:
+        """``model`` in ``extra`` runs this one turn on another model."""
         owner = principal.user_id
         turn_id = self.store.start_turn(
             conv.id,
             owner,
             kind=kind,
             user_message_id=None,
-            model=self.config_for(conv).model_name,
+            model=self.config_for(conv, extra.get("model")).model_name,
             prompt_version=PROMPT_VERSION,
             thinking=conv.thinking,
             catalog_version=catalog_version(),
@@ -1720,7 +1748,9 @@ class AssistantChatService(
                 },
             ),
         )
-        self._launch(principal, conv.id, turn_id, kind, mid, mid)
+        if extra.get("model"):
+            self._turn_models[conv.id] = (turn_id, extra["model"])
+        self._launch(principal, conv.id, turn_id, kind, mid, mid, **extra)
         return message, turn_id
 
     def _launch(
@@ -1735,7 +1765,8 @@ class AssistantChatService(
         parent_turn_id: str | None = None,
         **extra: Any,
     ) -> None:
-        self._principals[principal.user_id] = principal
+        if not extra.get("unattended"):  # the person's own next message keeps their rights
+            self._principals[principal.user_id] = principal
         self.runtime.launch(
             TurnPlan(
                 conversation_id=conversation_id,
@@ -1946,7 +1977,7 @@ class AssistantChatService(
         )
         system_tail += pin_note
         context_tokens = effective_context(
-            cfg.num_ctx, info.loaded_context if info is not None else None
+            cfg.num_ctx, info.context_length if info is not None else None
         )
         reserve = cfg.max_tokens + (cfg.reasoning_budget if thinking else 0)
         self._turn_context[plan.turn_id] = (
@@ -2019,6 +2050,7 @@ class AssistantChatService(
                 return suggested.card(
                     state,
                     draft_id,
+                    settings=self._ctx.settings,
                     tool_call_id=tool_call_id,
                     max_order_notional=env.max_order_notional,
                     max_day_notional=env.max_day_notional,
@@ -2063,6 +2095,7 @@ class AssistantChatService(
                 notes=(*plan.extra.get("notes", ()), *self._standing_notes(plan)),
                 extra_steps=int(plan.extra.get("extra_steps", 0)),
                 carried=plan.extra.get("carried"),
+                unattended=bool(plan.extra.get("unattended")),
             ),
             store=self.store,
             model=await self._model(thinking, cfg),
@@ -2095,15 +2128,17 @@ class AssistantChatService(
     def _standing_notes(self, plan: TurnPlan) -> tuple[str, ...]:
         """Changes earlier versions made still stand: tell the model, so it
         does not make them again, and keep the count for the answer's notice
-        (CHAT-QUEUE-12)."""
+        (CHAT-QUEUE-12). Jobs of this chat that ended since are named too
+        (CHAT-FAIL-37)."""
         turns = versions_of.earlier_turns(
             self.store, plan.conversation_id, plan.user_message_id, plan.kind, plan.turn_id
         )
         changes = versions_of.standing_changes(self.store, turns)
+        ended = ended_jobs_note(self.store, plan.conversation_id, plan.user_message_id)
         if not changes:
-            return ()
+            return ended
         plan.extra["standing"] = len(changes)
-        return (versions_of.standing_note(changes),)
+        return (versions_of.standing_note(changes), *ended)
 
     async def _finished(
         self,
@@ -2209,6 +2244,8 @@ class AssistantChatService(
         self.store.update_message(mid, meta=meta)
         if ending == "answered":
             self.maybe_title(plan.conversation_id, plan.owner_id)
+        if plan.extra.get("unattended"):
+            return  # who started it tells the person, or stays silent
         try:
             opted_in = bool(self.store.prefs(plan.owner_id)["notify_on_ready"])
         except Exception as exc:  # a notice never harms the turn

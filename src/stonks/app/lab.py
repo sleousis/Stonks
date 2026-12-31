@@ -47,9 +47,9 @@ from stonks.app.flow_result import (
 from stonks.app.heatmap import HeatmapView, check_heatmap_axes
 from stonks.app.jobs import Job, JobContext, JobParked, JobRunner
 from stonks.app.lab_fairness import fairness_for
-from stonks.app.lab_jobs import LabFinishNotices
+from stonks.app.lab_jobs import JobFinishNotices
 from stonks.app.lab_lockbox import LabLockbox, LockboxOpening
-from stonks.app.lab_outcome import haircut_of, outcome_of, price_currency, save_outcome
+from stonks.app.lab_outcome import haircut_of, outcome_of, save_outcome
 from stonks.app.lab_register import (
     LAB_ACTOR,
     keep_fitted,
@@ -64,6 +64,7 @@ from stonks.app.serialize import FiniteFloat, UtcDatetime, finite, to_jsonable
 from stonks.app.strategies import StrategyRef, StrategyService, SurvivalReportView
 from stonks.app.strategy_access import record_job_author
 from stonks.app.strategy_twins import daily_test_returns
+from stonks.app.timing_view import TimingView
 from stonks.app.universe_access import UniverseAccess
 from stonks.backtest import metrics as bt_metrics
 from stonks.backtest.benchmark import (
@@ -76,22 +77,41 @@ from stonks.backtest.benchmark import (
 from stonks.backtest.costs import TYPICAL_LEAST_FEE, CostModelSettings
 from stonks.backtest.costs_paid import CostRules, costs_paid
 from stonks.backtest.engine import BacktestConfig, Backtester
+from stonks.backtest.fills import FillModel
 from stonks.backtest.no_trades import NoTradeCode, explain_no_trades, refusal
 from stonks.backtest.report import BacktestReport
 from stonks.backtest.simulated_broker import SimulatedBroker
+from stonks.backtest.tax_facts import with_tax_facts
+from stonks.backtest.tick_fills import (
+    BarOnlyResult,
+    FillSources,
+    StoredTicks,
+    TickFillModel,
+    count_sources,
+)
 from stonks.backtest.trades import with_trades
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.interval import Interval
 from stonks.core.progress import WorkerMessage, current, plan, step
 from stonks.core.protocols import Objective, Strategy, SurvivalTest, Tuner
+from stonks.core.timing import measure, timed
 from stonks.core.types import Portfolio
+from stonks.fx.account import gaps_message, load_account_money, rate_gaps
 from stonks.ingest.ensure import DataEnsurer, EnsureReport
 from stonks.ingest.wiring import build_ingest_pipeline
+from stonks.insights.lockbox import lockbox_answer
 from stonks.lab.backtesting import run_backtest
 from stonks.lab.dataset import LabDataset, listed_tickers, scoring_window
 from stonks.lab.ensure_shortfall import EnsureShortfall
 from stonks.lab.evidence import strategy_evidence
-from stonks.lab.governance import check_request_limits, check_sweep_limits, hypothesis_problem
+from stonks.lab.governance import (
+    check_request_limits,
+    check_sweep_limits,
+    hypothesis_problem,
+    ranks_universe,
+)
 from stonks.lab.heatmap import HeatmapOptions
+from stonks.lab.lockbox_answers import keep_answer, rules_key
 from stonks.lab.manifest import backtest_fingerprint
 from stonks.lab.objectives import (
     describe_objective,
@@ -99,7 +119,7 @@ from stonks.lab.objectives import (
     objective_label,
     objective_names,
 )
-from stonks.lab.parallel import ParallelSettings
+from stonks.lab.parallel import ParallelSettings, fresh_copy
 from stonks.lab.preflight import PreflightError, PreflightReport
 from stonks.lab.runner import (
     LabRunner,
@@ -123,6 +143,8 @@ from stonks.lab.tuning import registry as tuner_registry
 from stonks.lab.tuning.base import fix_params, fixed_params_of
 from stonks.lab.universe_data import prepare_dataset
 from stonks.logging import get_logger
+from stonks.production.own_lists import own_universe
+from stonks.raw_trades.store import RawTradeStore
 from stonks.registry.store import StrategyRegistry
 from stonks.stats.sharpe import ReturnMoments, return_moments
 from stonks.strategies._wrapping import runs_user_code
@@ -234,6 +256,16 @@ BenchmarkSpec = Annotated[
         "a ticker such as QQQ.US, or none; default [lab] benchmark",
     ),
 ]
+#: The one currency a test keeps its money in (:mod:`stonks.fx.account`).
+AccountCurrency = Annotated[
+    str,
+    Field(
+        pattern=r"^[A-Z]{3}$",
+        description="The one currency the test keeps its money in, as a three letter code such "
+        "as EUR. Shares in other currencies are converted at each day's rate, and the conversion "
+        "is charged. Default: the currency most of the tickers trade in",
+    ),
+]
 #: Options per survival test id, e.g. ``{"oos": {"mode": "sharpe"}}``.
 SurvivalTestOptions = dict[SurvivalTestName, dict[str, Any]]
 
@@ -289,7 +321,7 @@ _COST_MODELS: dict[str, tuple[str, Callable[[], CostModelSettings]]] = {
     "zero": ("No fees, spread or impact.", CostModelSettings),
     "realistic": (
         "Fees and spreads like a retail broker's, by asset class. An order of shares or bonds "
-        f"pays at least {TYPICAL_LEAST_FEE:g} in the price's currency, never more than 1% of "
+        f"pays at least {TYPICAL_LEAST_FEE:g} in the share's currency, never more than 1% of "
         "the order. Large orders also move the price.",
         CostModelSettings.realistic,
     ),
@@ -337,6 +369,13 @@ class _WindowRequest(BaseModel):
         return self
 
 
+def _is_intraday(code: str | None) -> bool:
+    try:
+        return code is not None and Interval.parse(code).is_intraday
+    except (ValueError, TypeError):  # the route answers a bad interval itself
+        return True
+
+
 class BacktestOptions(BaseModel):
     """Backtest settings shared by :class:`BacktestRequest` and the Studio's
     draft backtests."""
@@ -352,6 +391,21 @@ class BacktestOptions(BaseModel):
     cost_model: CostModelOption | None = None
     #: What the result is compared against (``BacktestResult.benchmark``).
     benchmark: BenchmarkSpec | None = None
+    account_currency: AccountCurrency | None = None
+    #: Where fills come from. ``bars``: the bars alone. ``trades``: the stored
+    #: trades and quotes of each bar where there are some, else the bar, with
+    #: the same test on bars alone beside it (REQ-LEAD-TICK-4). Intraday
+    #: bars only.
+    fill_from: Literal["bars", "trades"] = "bars"
+
+    @model_validator(mode="after")
+    def _ticks_need_intraday_bars(self) -> Self:
+        if self.fill_from == "trades" and not _is_intraday(getattr(self, "interval", None)):
+            raise ValueError(
+                "Fills from stored trades need bars shorter than a day. "
+                "Choose a shorter interval or fill from bars."
+            )
+        return self
 
     @model_validator(mode="after")
     def _one_cost_source(self) -> Self:
@@ -465,11 +519,58 @@ class NoTradesView(BaseModel):
     message: str
 
 
+class BarOnlyView(BaseModel):
+    """The same test with every fill taken from the bars."""
+
+    final_return: FiniteFloat
+    sharpe: FiniteFloat
+    max_drawdown: FiniteFloat
+    trade_count: int
+    costs_paid: FiniteFloat
+
+
+class FillSourcesView(BaseModel):
+    """Which fills came from stored trades, stored quotes and bars, beside
+    the same test on bars alone (REQ-LEAD-TICK-4)."""
+
+    trades: int
+    quotes: int
+    bars: int
+    #: Parts of all fills, null when nothing filled.
+    trades_share: float | None
+    quotes_share: float | None
+    bars_share: float | None
+    bar_only: BarOnlyView
+
+    @classmethod
+    def of(cls, found: FillSources | None) -> FillSourcesView | None:
+        if found is None:
+            return None
+        alone = found.bar_only
+        return cls(
+            trades=found.trades,
+            quotes=found.quotes,
+            bars=found.bars,
+            trades_share=found.share("trades"),
+            quotes_share=found.share("quotes"),
+            bars_share=found.share("bars"),
+            bar_only=BarOnlyView(
+                final_return=finite(alone.final_return),
+                sharpe=finite(alone.sharpe),
+                max_drawdown=finite(alone.max_drawdown),
+                trade_count=alone.n_trades,
+                costs_paid=finite(alone.costs_paid),
+            ),
+        )
+
+
 class BacktestResult(BaseModel):
     strategy_id: str
-    #: The currency of every amount here: the one the basket is priced in
-    #: (``GBX`` for pence), null when it mixes currencies or one is unknown.
+    #: The one currency of every amount here, in its major unit (``GBP`` for
+    #: London, where prices are in pence), null when a ticker's is unknown.
     currency: str | None = None
+    #: The other currencies the basket trades in, converted at each day's rate.
+    converted_from: list[str] = Field(default_factory=list)
     interval: str
     start: date
     end: date
@@ -528,6 +629,12 @@ class BacktestResult(BaseModel):
     #: are, per year, with the members that had a value, active and
     #: delisted apart (REQ-LEAD-HIST-2, -3). Null when it reads neither.
     evidence: EvidenceView | None = None
+    #: Seconds spent reading, scoring, building orders, filling and
+    #: reporting, with the slowest part named (REQ-LEAD-SPEED-6). Null in
+    #: results made before it was measured.
+    timing: TimingView | None = None
+    #: Null unless the request asked for ``fill_from: trades``.
+    fill_sources: FillSourcesView | None = None
 
     @computed_field(description="The day of the last bar the test read (REQ-DATA-LOSS-3).")
     @property
@@ -590,6 +697,7 @@ class LabRunOptions(NotesDeprecatedFields):
     #: Benchmark for the run's backtests (``benchmark_relative``, the
     #: result's ``benchmark``); default ``[lab] benchmark``.
     benchmark: BenchmarkSpec | None = None
+    account_currency: AccountCurrency | None = None
     #: Trading bars skipped between the train and validation windows
     #: (BL-20); a strategy's ``label_horizon_bars`` raises it. Default
     #: ``[lab] embargo_bars``.
@@ -896,6 +1004,9 @@ class LabRunView(BaseModel):
     #: A rule strategy's summary, as on a backtest's result, over the
     #: validation window.
     summary: FlowResultView | None = None
+    #: Where the run's time went, over every backtest of the run and all its
+    #: worker processes, with the slowest part named (REQ-LEAD-SPEED-6).
+    timing: TimingView | None = None
     #: The best settings' Sharpe over the validation window, and the same
     #: after a multiple-testing haircut for ``n_trials_class`` tries
     #: (REQ-LAB-SURV-15). Null when there is no Sharpe to judge.
@@ -975,6 +1086,7 @@ class LabExecution:
             heatmap=HeatmapView.of(result.heatmap) if result.heatmap is not None else None,
             data_as_of=_last_bar_day(result.manifest),
             search_note=result.search_note,
+            timing=TimingView.of(result.timing),
             checks=self.check,
             summary=self.summary,
             validation_sharpe=finite(self.validation_sharpe),
@@ -1046,6 +1158,26 @@ def job_started_by(state: Any, job_id: str) -> str | None:
 def lab_costs(settings: Any, option: CostModelOption | None) -> CostModelSettings:
     """The request's cost model, else the configured ``[backtest.costs]``."""
     return _cost_settings(option) if option is not None else settings.backtest.costs
+
+
+def taxed_lab_costs(settings: Any, request: Any, lake: Any) -> CostModelSettings:
+    """:func:`lab_costs` with the market taxes of the request's names over
+    its window (:mod:`stonks.backtest.tax_facts`)."""
+    costs = lab_costs(settings, request.cost_model)
+    if lake is None or not costs.market_taxes.enabled:
+        return costs
+    exempt = settings.backtest.costs.market_taxes.exempt
+    if isinstance(request.cost_model, str) and exempt:
+        # a named preset knows no ticker, so the shares an admin exempted count too
+        taxes = costs.market_taxes.model_copy(update={"exempt": exempt})
+        costs = costs.model_copy(update={"market_taxes": taxes})
+    return with_tax_facts(
+        costs,
+        lake,
+        _requested_universe(request, lake),
+        start=request.start,
+        end=request.end,
+    )
 
 
 def execute_lab_run(
@@ -1234,6 +1366,7 @@ def _execute_lab_run(
     judged = flow is None or report_judged(validation)
     if state is not None:
         _keep_outcome(state, result, validation, dataset, judged=judged)
+        _keep_lockbox_answer(settings, state, result, validation, request, judged=judged)
     check = watch.show(
         report=validation,
         # the backtest's fingerprint: the two are one look at one set
@@ -1284,7 +1417,7 @@ def _execute_lab_run(
             costs_off=costs_are_zero(lab_costs(settings, request.cost_model)),
             survived=result.verdict == "pass",
             on_trial=registered is not None,
-            currency=price_currency(dataset.lake, names),
+            currency=validation.currency,
         )
     return LabExecution(
         result=result,
@@ -1429,7 +1562,7 @@ def lab_dataset(
             end=request.end,
             train_ratio=request.train_ratio,
             interval=interval or _parse_interval(request.interval),
-            costs=lab_costs(settings, request.cost_model),
+            costs=taxed_lab_costs(settings, request, lake),
             benchmark=lab_benchmark(settings, request.benchmark),
             embargo_bars=settings.lab.embargo_bars if embargo is None else embargo,
             execution=settings.backtest.execution,
@@ -1437,6 +1570,7 @@ def lab_dataset(
             universe_id=request.universe_id,
             lots=getattr(settings.backtest, "lots", None),
             delisting=getattr(settings.backtest, "delisting", None),
+            account_currency=request.account_currency,
         )
     except ValueError as exc:  # e.g. [lab] embargo_bars leaves no validation window
         raise ValidationError(str(exc)) from None
@@ -1507,9 +1641,11 @@ def _keep_outcome(
     costs the stored curves, never the run. A rule strategy with too few
     trades to judge keeps no yearly or ratio figure (REQ-FLOW-HONEST-10)."""
     try:
-        currency = price_currency(dataset.lake, dataset.universe)
         outcome = outcome_of(
-            result.survival_reports, validation, currency, n_trials=result.n_trials_class
+            result.survival_reports,
+            validation,
+            validation.currency,
+            n_trials=result.n_trials_class,
         )
         if not judged:
             outcome = outcome.model_copy(
@@ -1523,6 +1659,44 @@ def _keep_outcome(
         save_outcome(state, result.run_id, outcome)
     except Exception as exc:
         _log.warning("lab.outcome.not_saved", run_id=result.run_id, error=str(exc))
+
+
+def _keep_lockbox_answer(
+    settings: Any,
+    state: Any,
+    result: LabRunResult,
+    validation: BacktestReport,
+    request: LabRunRequest,
+    *,
+    judged: bool,
+) -> None:
+    """What the kept back months said, when an admin let the run read them
+    (REQ-LEAD-LIB-2). A failed write costs the answer, never the run."""
+    try:
+        fair = FairTests(settings, state)
+        start = fair.lockbox_start()
+        if start is None or not fair.opens_lockbox(request):
+            return
+        policy = settings.golive
+        answer = lockbox_answer(
+            validation.equity_dates,
+            validation.equity_curve,
+            start,
+            min_sessions=policy.min_days,
+            drop_multiple=policy.quit_drawdown_multiple,
+        )
+        if not judged:
+            answer = replace(answer, answer="too_little", reason="too few trades to judge")
+        keep_answer(
+            state,
+            rules_key(result.strategy),
+            answer,
+            run_id=result.run_id,
+            lockbox_start=start,
+            window_end=_as_day(request.end),
+        )
+    except Exception as exc:
+        _log.warning("lab.lockbox_answer.not_saved", run_id=result.run_id, error=str(exc))
 
 
 def _registration_meta(result: LabRunResult, validation: BacktestReport | None) -> dict[str, Any]:
@@ -1588,6 +1762,38 @@ def _requested_universe(request: Any, lake: Any) -> list[str]:
     return list(lake.members_between(universe_id, request.start, request.end))
 
 
+_Ran = tuple[BacktestReport, SimulatedBroker, Backtester]
+
+
+def _with_tick_fills(
+    settings: Any,
+    strategy: Strategy,
+    bar_fills: Callable[[], FillModel],
+    run: Callable[[Strategy, FillModel], _Ran],
+) -> _Ran:
+    """``run`` with fills from the stored trades and quotes of days that are
+    over, then the same on bars alone to put beside it (REQ-LEAD-TICK-4), with
+    a copy of the strategy that remembers nothing of the first test."""
+    ticks = StoredTicks(RawTradeStore(settings.raw_trades.dir), before=SYSTEM_CLOCK.now().date())
+    model = TickFillModel(bar_fills(), ticks)
+    report, broker, backtester = run(strategy, model)
+    from_bars = all(model.source_of(f.order_client_id) == "bars" for f in broker.fills)
+    # with no tick used the two are the same test, so it runs once
+    alone = report if from_bars else run(fresh_copy(strategy), bar_fills())[0]
+    sources = count_sources(
+        model,
+        broker.fills,
+        BarOnlyResult(
+            final_return=alone.final_return,
+            sharpe=alone.sharpe,
+            max_drawdown=alone.max_drawdown,
+            n_trades=alone.trade_stats.n_trades,
+            costs_paid=alone.trade_stats.costs_paid,
+        ),
+    )
+    return replace(report, fill_sources=sources), broker, backtester
+
+
 def backtest_report(
     settings: Any, strategy: Strategy, request: Any, lake: Any
 ) -> tuple[BacktestReport, Interval]:
@@ -1595,8 +1801,11 @@ def backtest_report(
     :class:`BacktestOptions`; the report has its trade ledger attached."""
     interval = _parse_interval(request.interval)
     # 22.10: a cost-aware strategy decides with the costs this backtest charges
-    bind_costs(strategy, lab_costs(settings, request.cost_model))
+    costs = taxed_lab_costs(settings, request, lake)
+    bind_costs(strategy, costs)
     rules = _cost_rules(settings, request)
+    if rules.settings is not None:
+        rules = replace(rules, settings=costs)
     if _backtest_costs_zero(settings, request):
         _log.warning(
             "backtest.zero_costs",
@@ -1604,14 +1813,17 @@ def backtest_report(
             hint="results ignore fees, spread and impact; pass a cost model",
         )
     execution = settings.backtest.execution
-    broker = SimulatedBroker(
-        portfolio=Portfolio(cash=request.initial_cash, positions={}),
-        slippage_bps=request.slippage_bps,
-        fee_per_trade=request.fee_per_trade,
-        cost_model=rules.settings.build() if rules.settings is not None else None,
-        fill_model=execution.fill_model(),
-        settlement_days=execution.settlement_days,
-    )
+
+    def new_broker(fill_model: FillModel) -> SimulatedBroker:
+        return SimulatedBroker(
+            portfolio=Portfolio(cash=request.initial_cash, positions={}),
+            slippage_bps=request.slippage_bps,
+            fee_per_trade=request.fee_per_trade,
+            cost_model=rules.settings.build() if rules.settings is not None else None,
+            fill_model=fill_model,
+            settlement_days=execution.settlement_days,
+        )
+
     universe = _requested_universe(request, lake)
     universe_id = getattr(request, "universe_id", None)
     if not universe and universe_id:
@@ -1635,10 +1847,24 @@ def backtest_report(
         # empty universe param never ranks the whole lake (P49). The
         # 2026-12-08 incident: one API backtest loaded every series.
         listed_tickers=listed_tickers(universe, benchmark, strategy) if universe else None,
+        account_currency=getattr(request, "account_currency", None),
     )
-    backtester = Backtester(strategies=[strategy], broker=broker, lake=lake, config=config)
-    report = backtester.run()
-    report = with_trades(report, broker.fills, reference_price=broker.reference_price)
+    refuse_missing_rates(universe, request, lake, interval)
+
+    def run(tested: Strategy, fill_model: FillModel) -> _Ran:
+        broker = new_broker(fill_model)
+        backtester = Backtester(strategies=[tested], broker=broker, lake=lake, config=config)
+        done = backtester.run()
+        return (
+            with_trades(done, broker.fills, reference_price=broker.reference_price),
+            broker,
+            backtester,
+        )
+
+    if getattr(request, "fill_from", "bars") == "trades":
+        report, broker, backtester = _with_tick_fills(settings, strategy, execution.fill_model, run)
+    else:
+        report, broker, backtester = run(strategy, execution.fill_model())
     report = replace(report, costs=costs_paid(broker, rules, start=request.initial_cash))
     if not broker.fills:
         # REQ-LAB-RUN-20: a run that traded nothing says why
@@ -1660,6 +1886,7 @@ def backtest_report(
         universe=config.universe,
         interval=interval,
         initial_value=report.equity_curve[0] if report.equity_curve else 1.0,
+        currency=report.currency,
     )
     # REQ-STRAT-STUDIO-24: next to a single-ticker benchmark, the
     # equal-weight universe too, bought on the first day and held (P15).
@@ -1672,6 +1899,7 @@ def backtest_report(
             universe=config.universe,
             interval=interval,
             initial_value=report.equity_curve[0] if report.equity_curve else 1.0,
+            currency=report.currency,
         )
     return with_benchmark(report, curve, equal_weight), interval
 
@@ -1713,7 +1941,9 @@ def counted_backtest(
         sender=sender,
         keep_open=(JobParked,),
     ) as watch:
-        report, interval = backtest_report(settings, strategy, request, lake)
+        with measure() as clock, timed("reporting"):  # the engine times its own parts
+            report, interval = backtest_report(settings, strategy, request, lake)
+        report = replace(report, timing=clock.split())
         summary: FlowResultView | None = None
         if flow is not None:
             names = _requested_universe(request, lake)
@@ -1730,13 +1960,28 @@ def counted_backtest(
                 check=check,
                 holding=holding,
                 costs_off=_backtest_costs_zero(settings, request),
-                currency=price_currency(lake, names),
+                currency=report.currency,
             )
     return CountedBacktest(report, interval, request, watch.check, summary)
 
 
 def _as_day(value: date | datetime) -> date:
     return value.date() if isinstance(value, datetime) else value
+
+
+def refuse_missing_rates(universe: list[str], request: Any, lake: Any, interval: Interval) -> None:
+    """REQ-LAB-DATA-15: refuse a test on shares in several currencies when
+    the exchange rates over its window are not stored (``ValidationError``)."""
+    money = load_account_money(
+        lake,
+        universe,
+        currency=getattr(request, "account_currency", None),
+        end=_as_day(request.end),
+        interval=interval,
+    )
+    gaps = rate_gaps(money, _as_day(request.start), _as_day(request.end))
+    if gaps:
+        raise ValidationError(gaps_message(money, gaps, _as_day(request.start)))
 
 
 def refuse_untradeable(strategy: Strategy, request: Any, lake: Any) -> None:
@@ -1747,13 +1992,12 @@ def refuse_untradeable(strategy: Strategy, request: Any, lake: Any) -> None:
     reason = refusal(strategy, universe)
     if reason is not None:
         raise ValidationError(reason.message)
+    refuse_missing_rates(universe, request, lake, _parse_interval(request.interval))
 
 
-def backtest_result(
-    report: BacktestReport, interval: Interval, request: Any, *, currency: str | None = None
-) -> BacktestResult:
-    """The API view of a backtest report (equity, drawdown, trades, stats).
-    ``currency`` is the one the basket is priced in."""
+def backtest_result(report: BacktestReport, interval: Interval, request: Any) -> BacktestResult:
+    """The API view of a backtest report (equity, drawdown, trades, stats)."""
+    currency = report.currency
     stamps = [_as_datetime(ts) for ts in report.equity_dates]
     stats = report.trade_stats
     bench: BenchmarkResult | None = getattr(report, "benchmark", None)
@@ -1761,6 +2005,7 @@ def backtest_result(
     return BacktestResult(
         strategy_id=report.strategy_id,
         currency=currency,
+        converted_from=list(report.converted_from),
         interval=interval.code,
         start=request.start,
         end=request.end,
@@ -1834,6 +2079,8 @@ def backtest_result(
             if bench is not None
             else []
         ),
+        timing=TimingView.of(report.timing),
+        fill_sources=FillSourcesView.of(report.fill_sources),
         equal_weight=BenchmarkStatsView.of(ew) if ew is not None else None,
         equal_weight_equity=(
             [
@@ -1869,9 +2116,9 @@ class LabService:
         # The fairness cap (REQ-LAB-PAR-5): a person's third lab job waits.
         self._fairness = fairness_for(context)
         runner.set_start_gate(self._fairness.may_start)
-        # REQ-LAB-PROG-11: a long lab job tells its owner when it ends.
+        # REQ-LAB-PROG-11 and 14: a long job tells its owner when it ends.
         runner.add_finish_listener(
-            LabFinishNotices(
+            JobFinishNotices(
                 runner.store,
                 threshold_seconds=lambda: 60.0 * context.settings.lab.finish_notice_minutes,
                 publish=self._publish,
@@ -1901,13 +2148,22 @@ class LabService:
         quotas.check(owner_id, "lab_jobs_running")
         self._fairness.check_submit(owner_id)
 
-    def check_request_limits(self, request: Any, *, owner_id: str | None = None) -> None:
+    def check_request_limits(
+        self, request: Any, *, owner_id: str | None = None, ranking: bool = False
+    ) -> None:
         """REQ-LAB-PERF-1: refuse, in words and before any job starts, a
         request over ``[lab.limits]`` (tickers, and window per interval).
+        ``ranking``: the strategy ranks its universe, so daily bars take more
+        tickers (owner LEAD8).
         A stored universe counts its members over the window, and must be one
         ``owner_id`` may read (REQ-UNIV-SET-23)."""
         interval = _parse_interval(request.interval)
         n = len(getattr(request, "universe", None) or [])
+        self._universe_access.check_strategy(
+            owner_id,
+            getattr(request, "strategy", None),
+            registers=bool(getattr(request, "registers", False)),
+        )
         universe_id = getattr(request, "universe_id", None)
         if universe_id is not None:
             self._universe_access.check_usable(owner_id, universe_id)
@@ -1920,6 +2176,7 @@ class LabService:
                 start=request.start,
                 end=request.end,
                 n_tickers=n,
+                ranking=ranking,
             )
         except ValueError as exc:
             raise ValidationError(str(exc)) from None
@@ -2007,11 +2264,12 @@ class LabService:
         it a quick test)."""
         self.check_lab_quota(owner_id)
         _parse_interval(request.interval)
+        request = self._strategies.pinned(request, owner_id)
         strategy = self._strategies.resolve(request.strategy)  # validate before queueing
         request, asked = self.cut_to_practice(
             strategy, None, request, owner_id=owner_id, draft_id=draft_id
         )
-        self.check_request_limits(request, owner_id=owner_id)
+        self.check_request_limits(request, owner_id=owner_id, ranking=ranks_universe(strategy))
         with self._ctx.lake() as lake:
             refuse_untradeable(strategy, request, lake)
         params = request.model_dump(mode="json") | asked
@@ -2063,11 +2321,10 @@ class LabService:
                     strategy_id=strategy_id,
                 )
                 names = _requested_universe(ran.request, lake)
-                currency = price_currency(lake, names)
                 evidence = strategy_evidence(
                     lake, strategy, None, names, ran.request.start, ran.request.end
                 )
-        result = backtest_result(ran.report, ran.interval, ran.request, currency=currency)
+        result = backtest_result(ran.report, ran.interval, ran.request)
         if ran.summary is not None and not ran.summary.judged:
             result = unjudged(result)
         return result.model_copy(
@@ -2089,12 +2346,13 @@ class LabService:
     def submit_lab_run(self, request: LabRunRequest, *, owner_id: str | None = None) -> Job:
         self.check_lab_quota(owner_id)
         _parse_interval(request.interval)
+        request = self._strategies.pinned(request, owner_id)
         cls = self._strategies.strategy_class(request.strategy)
         pinned = self._lab_params(cls, request.strategy)
         check_heatmap_axes(cls, request.heatmap, set(pinned or {}))
         check_search_size(cls, request, pinned)
         request, asked = self.cut_to_practice(cls, pinned, request, owner_id=owner_id)
-        self.check_request_limits(request, owner_id=owner_id)
+        self.check_request_limits(request, owner_id=owner_id, ranking=ranks_universe(cls))
         self.check_window(request)
         opening = self.check_lockbox(request, owner_id=owner_id)
         if request.ensure_data:
@@ -2157,6 +2415,11 @@ class LabService:
         job's owner becomes its author. Asking twice changes nothing."""
         if view.registered_strategy_id is not None:
             return view
+        job = self._runner.store.get(job_id)
+        sent = {} if job is None else (job.params.get("strategy") or {}).get("params") or {}
+        named = own_universe(view.class_path, {**sent, **view.best_params})
+        self._universe_access.refuse_unconfirmed(named)
+        self._universe_access.refuse_huge(named)
         strategy_id = register_run(
             self._ctx,
             job_id=job_id,

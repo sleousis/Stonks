@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/lab"
+
+[title]
+en = "Lab progress follows the work done"
+el = "Η πρόοδος στο εργαστήριο ακολουθεί τη δουλειά που έγινε"
+
+[body]
+en = "Some robustness tests check a strategy over several periods. The progress bar jumped ahead after the first period, then waited or went back. It now moves a step for each period and never goes back."
+el = "Κάποιοι έλεγχοι αντοχής δοκιμάζουν μια στρατηγική σε πολλές περιόδους. Η γραμμή προόδου πηδούσε μπροστά μετά την πρώτη περίοδο και ύστερα περίμενε ή γύριζε πίσω. Τώρα προχωρά ένα βήμα για κάθε περίοδο και δεν γυρίζει ποτέ πίσω."

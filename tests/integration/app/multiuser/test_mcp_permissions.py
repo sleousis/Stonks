@@ -26,7 +26,7 @@ import re
 import shutil
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -55,6 +55,8 @@ from stonks.connections.settings import ConnectionsConfig
 from stonks.mcp.client import ApiClient
 from stonks.mcp.server import build_server
 from stonks.mcp.tool_routes import tool_route_calls
+from stonks.plans.store import create_plan
+from stonks.plans.terms import PlanTerms
 from stonks.security import KeyRing, SecretBox, generate_key
 from stonks.store.state import SqliteState
 from tests.fakes.signup import FakeMailer
@@ -204,6 +206,15 @@ class Person:
         )
 
 
+#: A regular investing plan's terms, without its name and target.
+_PLAN: dict[str, Any] = {
+    "amount": 100.0,
+    "currency": "USD",
+    "cadence": "monthly",
+    "first_date": "2026-01-02",
+}
+
+
 def _seed_own_rows(services: Services, path, user_id: str, role: Role, tag: str) -> dict[str, str]:
     with SqliteState(path) as state:
         pid = (
@@ -232,10 +243,25 @@ def _seed_own_rows(services: Services, path, user_id: str, role: Role, tag: str)
             " VALUES (?, ?, ?, '{}', ?, ?)",
             [f"scr_{tag.lower()}", user_id, f"{tag}SCREEN", now, now],
         )
+        plan = create_plan(
+            state,
+            owner_id=user_id,
+            portfolio_id=pid,
+            terms=PlanTerms.model_validate(
+                _PLAN | {"name": f"{tag}PLAN", "target": {"kind": "strategy", "strategy_id": "x"}}
+            ),
+            actor="t",
+            today=date(2026, 1, 1),
+        )
         state.execute(
             "INSERT INTO ranking_systems (id, owner_id, name, spec_json, created_at, updated_at)"
             " VALUES (?, ?, ?, ?, ?, ?)",
             [f"rks_{tag.lower()}", user_id, f"{tag}RANKING", _RANKING_JSON, now, now],
+        )
+        state.execute(
+            "INSERT INTO ranking_models (id, owner_id, name, recipe_json, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            [f"rkm_{tag.lower()}", user_id, f"{tag}MODEL", _RECIPE_JSON, now, now],
         )
     job = services.runner.store.create("backtest", {"marker": f"{tag}JOB"}, owner_id=user_id)
     # Finished, so the app's start-up recovery never changes it mid-case.
@@ -254,7 +280,9 @@ def _seed_own_rows(services: Services, path, user_id: str, role: Role, tag: str)
         "connection": conn.id,
         "watchlist": f"wl_{tag.lower()}",
         "screen": f"scr_{tag.lower()}",
+        "plan": plan.id,
         "ranking": f"rks_{tag.lower()}",
+        "ranking_model": f"rkm_{tag.lower()}",
     }
 
 
@@ -402,6 +430,13 @@ def _c(method: str, route: str, args: Args | None = None) -> Case:
 #: A one-factor ranking system tree (REQ-LEAD-RANK-1).
 _RANKING = {"root": {"children": [{"factor": "$close"}]}}
 _RANKING_JSON = json.dumps(_RANKING)
+_RECIPE = {
+    "factors": "ROC5",
+    "universe": ["UP.US", "DOWN.US"],
+    "first_cutoff": "2025-10-31",
+    "last_cutoff": "2025-12-31",
+}
+_RECIPE_JSON = json.dumps(_RECIPE)
 _WINDOW = {"start": "2026-03-01", "end": "2026-01-01"}  # inverted: 422 after the permission
 _RULE = {"version": 1}
 
@@ -429,6 +464,12 @@ CASES: dict[str, Case] = {
         "GET", "/api/market/indices/{index_id}/members", lambda i: {"index_id": "nope"}
     ),
     "list_listings": _c("GET", "/api/market/listings", lambda i: {"as_of": "2026-01-05"}),
+    "get_filed_accounts": _c(
+        "GET", "/api/market/instruments/{ticker}/filed-accounts", lambda i: {"ticker": "UP.US"}
+    ),
+    "get_filing_text": _c(
+        "GET", "/api/market/instruments/{ticker}/filing-text", lambda i: {"ticker": "UP.US"}
+    ),
     "get_bars": _c("GET", "/api/market/bars", lambda i: {"ticker": "UP.US"}),
     "get_coverage": _c("GET", "/api/market/coverage"),
     "get_market_breadth": _c("GET", "/api/market/breadth"),
@@ -529,6 +570,14 @@ CASES: dict[str, Case] = {
     "get_draft_checks": _c(
         "GET", "/api/studio/drafts/{draft_id}/checks", lambda i: {"draft_id": i["draft"]}
     ),
+    "compare_draft_versions": _c(
+        "GET",
+        "/api/studio/drafts/{draft_id}/compare",
+        lambda i: {"draft_id": i["draft"], "first": 1, "second": 2},
+    ),
+    "get_draft_upgrades": _c(
+        "GET", "/api/studio/drafts/{draft_id}/upgrades", lambda i: {"draft_id": i["draft"]}
+    ),
     "list_connections": _c("GET", "/api/connections"),
     "get_connection_accounts": _c(
         "GET",
@@ -596,8 +645,14 @@ CASES: dict[str, Case] = {
     "get_look_through": _c(
         "GET", "/api/insights/look-through", lambda i: {"portfolio_id": i["portfolio"]}
     ),
+    "get_moves_together": _c(
+        "POST", "/api/insights/together", lambda i: {"portfolio_id": i["portfolio"]}
+    ),
     "get_strategy_returns": _c(
         "GET", "/api/insights/strategy-returns", lambda i: {"portfolio_id": i["portfolio"]}
+    ),
+    "get_value_change": _c(
+        "GET", "/api/insights/value-change", lambda i: {"portfolio_id": i["portfolio"]}
     ),
     "get_period_report": _c(
         "GET",
@@ -683,6 +738,11 @@ CASES: dict[str, Case] = {
         "/api/factors/rankings/{ranking_id}",
         lambda i: {"ranking_id": i["ranking"], "name": "Renamed"},
     ),
+    "list_ranking_versions": _c(
+        "GET",
+        "/api/factors/rankings/{ranking_id}/versions",
+        lambda i: {"ranking_id": i["ranking"]},
+    ),
     "delete_ranking_system": _c(
         "DELETE",
         "/api/factors/rankings/{ranking_id}",
@@ -692,6 +752,33 @@ CASES: dict[str, Case] = {
         "POST",
         "/api/factors/rankings/{ranking_id}/scores",
         lambda i: {"ranking_id": i["ranking"], "as_of": "2026-03-31", "universe": ["UP.US"]},
+    ),
+    "explain_ranking_score": _c(
+        "POST",
+        "/api/factors/rankings/{ranking_id}/explain",
+        lambda i: {
+            "ranking_id": i["ranking"],
+            "ticker": "UP.US",
+            "as_of": "2026-03-31",
+            "universe": ["UP.US"],
+        },
+    ),
+    # trained ranking models (REQ-LEAD-RANK-18)
+    "list_ranking_models": _c("GET", "/api/factors/ranking-models"),
+    "create_ranking_model": _c(
+        "POST",
+        "/api/factors/ranking-models",
+        lambda i: {"name": "Mine too", "recipe": _RECIPE},
+    ),
+    "train_ranking_model": _c(
+        "POST",
+        "/api/factors/ranking-models/{model_id}/train",
+        lambda i: {"model_id": i["ranking_model"], "through": "1990-01-01"},
+    ),
+    "delete_ranking_model": _c(
+        "DELETE",
+        "/api/factors/ranking-models/{model_id}",
+        lambda i: {"model_id": i["ranking_model"], "confirm": True},
     ),
     "create_watchlist": _c("POST", "/api/watchlists", lambda i: {"name": "x", "tickers": ["=bad"]}),
     "update_watchlist": _c(
@@ -721,6 +808,11 @@ CASES: dict[str, Case] = {
         "/api/factors/tearsheets",
         lambda i: {"factor": "KMID", "universe": ["UP.US"]} | _WINDOW,
     ),
+    "run_rank_test": _c(
+        "POST",
+        "/api/factors/rank-tests",
+        lambda i: {"factor": "KMID", "universe": ["UP.US"]} | _WINDOW,
+    ),
     "run_options_backtest": _c(
         "POST",
         "/api/options/backtests",
@@ -731,6 +823,7 @@ CASES: dict[str, Case] = {
         "GET", "/api/options/chains/{underlying}", lambda i: {"underlying": "UP.US"}
     ),
     "list_option_strategies": _c("GET", "/api/options/strategies"),
+    "list_option_runs": _c("GET", "/api/options/runs"),
     "list_option_structures": _c("GET", "/api/options/structures"),
     "get_option_payoff": _c(
         "POST",
@@ -992,6 +1085,29 @@ CASES: dict[str, Case] = {
     ),
     "get_tax_year": _c("GET", "/api/tax/year", lambda i: {"portfolio_id": i["portfolio"]}),
     "get_fx_rate": _c("GET", "/api/fx/rate", lambda i: {"base": "EUR", "quote": "USD"}),
+    # regular investing plans (docs/requirements/lead.md)
+    "list_plans": _c("GET", "/api/plans"),
+    "get_plan": _c("GET", "/api/plans/{plan_id}", lambda i: {"plan_id": i["plan"]}),
+    "list_plan_dates": _c("GET", "/api/plans/{plan_id}/dates", lambda i: {"plan_id": i["plan"]}),
+    "replay_plan": _c("GET", "/api/plans/{plan_id}/replay", lambda i: {"plan_id": i["plan"]}),
+    "get_plan_rebalance": _c(
+        "GET", "/api/plans/{plan_id}/rebalance", lambda i: {"plan_id": i["plan"]}
+    ),
+    "create_plan": _c(
+        "POST",
+        "/api/plans",
+        lambda i: _PLAN | {"portfolio_id": i["portfolio"], "mix": {"UP.US": 1.0}, "confirm": True},
+    ),
+    "change_plan": _c(
+        "PUT",
+        "/api/plans/{plan_id}",
+        lambda i: {"plan_id": i["plan"], "amount": 120.0, "confirm": True},
+    ),
+    "set_plan_state": _c(
+        "POST",
+        "/api/plans/{plan_id}/actions",
+        lambda i: {"plan_id": i["plan"], "action": "pause", "confirm": True},
+    ),
     "list_cash_flows": _c(
         "GET",
         "/api/portfolios/{portfolio_id}/cash-flows",

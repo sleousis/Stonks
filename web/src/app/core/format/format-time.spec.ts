@@ -3,6 +3,7 @@ import {
   activeFormat,
   browserFormat,
   exchangeTime,
+  formatClock,
   formatPoint,
   formatTime,
   formatWeekday,
@@ -19,6 +20,13 @@ describe('formatTime and formatWeekday', () => {
     expect(formatTime('2026-09-26T20:05:00Z')).toBe('16:05');
     activeFormat.set({ locale: 'en-US', timeZone: 'Asia/Tokyo', dateStyle: 'iso' });
     expect(formatTime('2026-09-26T20:05:00Z')).toBe('05:05');
+  });
+
+  it('shows the seconds for bars shorter than a minute', () => {
+    activeFormat.set({ locale: 'en-US', timeZone: 'America/New_York', dateStyle: 'iso' });
+    expect(formatClock('2026-09-26T13:30:05Z')).toBe('09:30:05');
+    expect(formatClock(null)).toBe(MISSING);
+    expect(formatClock('soon')).toBe('soon');
   });
 
   it('names the weekday in the locale', () => {

@@ -32,6 +32,7 @@ import {
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { TicketCountService } from '../../core/tickets/ticket-count.service';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { liveReads } from '../../shared/live-reads';
 import { rowStrategyName } from '../../shared/strategy-names';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { GuardedSection } from '../../shared/ui/guarded-section';
@@ -44,6 +45,8 @@ import { SideTag } from '../../shared/ui/side-tag';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { worstLossText } from '../options/option-runs-view';
+import { optionsStrategyName } from '../options/options-view';
 import { RejectSheet } from './reject-sheet';
 import { SharedTickets } from './shared-tickets';
 import { SuggestedOrders } from './suggested-orders';
@@ -55,10 +58,15 @@ import {
   deciderWords,
   holdWords,
   inRange,
+  fromPlan,
+  planCostText,
+  ticketSourceWords,
   ruleLines,
+  destinationWords,
   ticketStatusDetail,
   ticketStatusLook,
 } from './ticket-words';
+import { priceLimitWords } from '../../shared/order-type';
 import { HaltStateService } from '../../core/halts/halt-state.service';
 import { haltHolding } from '../../core/halts/halt-view';
 import { queryState } from '../../core/router/url-state';
@@ -169,12 +177,14 @@ type Group = TicketRun;
             >
               <header class="section-head">
                 <h2 id="from-strategies">
-                  {{ 'From strategies you follow' | t }}
+                  {{ source(waiting()) }}
                   <span class="count num">{{ waiting().length }}</span>
                 </h2>
-                <span class="head-note">{{
-                  'Each ticket goes to your broker in the window before the next open.' | t
-                }}</span>
+                @if (someSent()) {
+                  <span class="head-note">{{
+                    'What you approve is sent shortly before the next open.' | t
+                  }}</span>
+                }
               </header>
               @for (group of groups(); track group.key) {
                 <section class="run" [attr.aria-labelledby]="'run-' + group.key">
@@ -192,7 +202,15 @@ type Group = TicketRun;
                             sendBy(group.expiresAt, group.tickets[0].exchange_time_zone)
                           }}</span>{{ '. Tickets not approved by then expire.' | t }}</span
                         >
+                        @if (group.tickets[0].sends_to === 'broker_paper') {
+                          <span>{{ "Goes to your broker's paper account" | t }}</span>
+                        }
                       </p>
+                      @if (group.tickets[0].sends_to === 'none') {
+                        <p class="hold callout" data-tone="warn">
+                          {{ destination(group.tickets[0]) }}
+                        </p>
+                      }
                     </div>
                     @if (group.tickets.length > 1 && canApprove()) {
                       <button
@@ -246,6 +264,11 @@ type Group = TicketRun;
                                 <span>{{
                                   'Suggested by {source}' | t: { source: strategyName(t) }
                                 }}</span>
+                              } @else if (t.option_strategy) {
+                                <span>{{
+                                  'Suggested by {source}'
+                                    | t: { source: optionsStrategyName(t.option_strategy) }
+                                }}</span>
                               }
                               <span
                                 >{{ 'Decided at' | t }}
@@ -264,6 +287,15 @@ type Group = TicketRun;
                                 >
                               }
                             </p>
+                            @if (worstLoss(t); as text) {
+                              <p class="worst" data-testid="worst-loss">
+                                {{ 'The whole position can lose up to' | t }}
+                                <span class="num-text">{{ text }}</span>
+                              </p>
+                            }
+                            @if (planCost(t); as cost) {
+                              <p class="plan-cost" [class.warn]="t.plan_cost?.warn">{{ cost }}</p>
+                            }
                             @if (hold(t); as why) {
                               @if (t.hold === 'runaway') {
                                 <p class="hold alarm callout" data-tone="warn">{{ why }}</p>
@@ -293,11 +325,14 @@ type Group = TicketRun;
                           </div>
                           <p class="price">
                             <span class="cell-label">{{ 'Price' | t }}</span>
-                            @if (t.limit_price) {
+                            @if (t.asked_limit_price; as limit) {
                               {{ 'Limit' | t }}
-                              <span class="num">{{ price(t.limit_price, t) }}</span>
+                              <span class="num">{{ price(limit, t) }}</span>
                             } @else {
                               {{ 'At the open' | t }}
+                              @if (worst(t); as w) {
+                                <span class="worst">{{ w }}</span>
+                              }
                             }
                           </p>
                           <p class="about num" [class.brass]="group.live">
@@ -357,7 +392,7 @@ type Group = TicketRun;
       } @else {
         <section *appSection class="page-section source-group" aria-labelledby="history-strategies">
           <header class="section-head">
-            <h2 id="history-strategies">{{ 'From strategies you follow' | t }}</h2>
+            <h2 id="history-strategies">{{ source(history()) }}</h2>
           </header>
           @if (only()) {
             <p class="linked-note">
@@ -587,11 +622,28 @@ type Group = TicketRun;
     .cell-label {
       display: none;
     }
+    /* What the whole option order can lose, known before entry. */
+    .worst {
+      margin: 0;
+      font-size: var(--text-sm);
+      font-weight: var(--weight-medium);
+    }
+    .plan-cost {
+      max-width: 68ch;
+      color: var(--ink-2);
+      font-size: var(--text-sm);
+    }
+    .plan-cost.warn {
+      color: var(--warn);
+    }
     .hold {
       max-width: 68ch;
       color: var(--ink-2);
       font-size: var(--text-sm);
       overflow-wrap: anywhere;
+    }
+    .run-title .callout {
+      margin-top: var(--space-2);
     }
     .rules summary {
       display: inline-flex;
@@ -653,6 +705,9 @@ type Group = TicketRun;
       }
       .order {
         grid-row: 1 / span 2;
+      }
+      .price .worst {
+        display: block;
       }
       .price {
         grid-column: 2;
@@ -840,6 +895,10 @@ export class TicketsPage {
   protected readonly groups = computed<Group[]>(() =>
     ticketRuns(this.waiting(), this.portfolios.options()),
   );
+  /** At least one waiting run has a broker to go to. */
+  protected readonly someSent = computed(() =>
+    this.groups().some((g) => g.tickets[0].sends_to !== 'none'),
+  );
 
   protected readonly columns: readonly TableColumn<TicketView>[] = [
     { key: 'ticker', label: msg('Order'), mobile: 'title', priority: 1, hoist: 'never' },
@@ -890,11 +949,16 @@ export class TicketsPage {
   ];
   protected readonly key = (t: TicketView) => t.id;
   protected readonly look = ticketStatusLook;
+  protected readonly destination = (t: TicketView) => destinationWords(t);
+  /** The worst price the order may trade at, set by the price band and not by a person. */
+  protected readonly worst = priceLimitWords;
   /** An approved ticket an active halt holds back (REQ-EXEC-TKT-15). */
+  protected readonly planCost = planCostText;
   protected readonly held = (t: TicketView) =>
     t.status === 'approved' && !!haltHolding(this.halts.active(), t, this.meId());
   private readonly meId = () => this.session.me()?.user_id ?? null;
-  protected readonly hold = (t: TicketView) => holdWords(t.hold);
+  protected readonly hold = (t: TicketView) => holdWords(t.hold, fromPlan(t));
+  protected readonly source = ticketSourceWords;
   protected readonly rules = ruleLines;
   protected readonly strategyName = (t: TicketView) => rowStrategyName(t);
   /** Money in the currency the ticket's instrument trades in. */
@@ -905,6 +969,20 @@ export class TicketsPage {
   protected readonly qty = formatQuantity;
   protected readonly date = formatDate;
   protected readonly sendBy = marketDateTime;
+
+  protected readonly optionsStrategyName = optionsStrategyName;
+  /** The most an options strategy's order can lose, in euro (REQ-LEAD-OPT-3). */
+  protected worstLoss(t: TicketView): string | null {
+    const w = t.worst_loss;
+    return w ? worstLossText({ max_loss_eur: w.eur, covered_by: w.covered_by }) : null;
+  }
+
+  constructor() {
+    // An order decided on another device or at the command line leaves this list within
+    // seconds, like the badge beside it (REQ-QUAL-LIFT-5).
+    liveReads('tickets', () => [this.list]);
+    liveReads('drafts', () => [this.drafts]);
+  }
 
   /** The broker's commission estimate from its what-if preview, when it gave one. */
   protected commission(t: TicketView): number | null {

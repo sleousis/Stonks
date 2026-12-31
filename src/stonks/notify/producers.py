@@ -144,7 +144,7 @@ PRODUCERS: tuple[Producer, ...] = (
     ),
     _p(
         "app/lab_jobs.py",
-        "your backtest or lab run finished or stopped",
+        "your lab run, backtest, data update or other long job finished or stopped",
         "system",
         ("info", "warning"),
         "default",
@@ -197,6 +197,15 @@ PRODUCERS: tuple[Producer, ...] = (
         "`strategy_report:{strategy}:{user}:{day}`",
     ),
     _p(
+        "app/stream_host.py",
+        "prices are end of day, no real-time prices with this data key",
+        "system",
+        "info",
+        "default",
+        "users",
+        "`live-prices:{reason}`",
+    ),
+    _p(
         "app/system_settings.py",
         "a circuit breaker was loosened",
         "risk",
@@ -204,6 +213,15 @@ PRODUCERS: tuple[Producer, ...] = (
         "high",
         "admins",
         "none",
+    ),
+    _p(
+        "app/assistant_tasks.py",
+        "a task you set up has an answer, could not finish or did not run",
+        "briefing",
+        "info",
+        "default",
+        "users",
+        "`assistant-task:{run}` or `assistant-task-missed:{day}`",
     ),
     _p(
         "assistant/ready_notice.py",
@@ -233,6 +251,15 @@ PRODUCERS: tuple[Producer, ...] = (
         "`event:{kind}:{ticker}:{date}[:{event id}]`",
     ),
     _p(
+        "connections/exchange_checks.py",
+        "an exchange key can withdraw or was not checked, or the EU register stops new buys",
+        "risk",
+        ("warning", "error"),
+        ("normal", "high"),
+        "users",
+        "`exchange_key:{connection id}:{day}`, `exchange_register:{exchange}:{day}`",
+    ),
+    _p(
         "engine/crash_guard.py",
         "the intraday engine crashed too often",
         "risk",
@@ -249,6 +276,15 @@ PRODUCERS: tuple[Producer, ...] = (
         "high",
         "owner",
         "`engine-rejected:{portfolio}:{day}:{ticker}:{side}`",
+    ),
+    _p(
+        "engine/parity.py",
+        "the replay of an intraday day decided something else",
+        "risk",
+        "warning",
+        "default",
+        "owner",
+        "`intraday-parity:{portfolio}:{day}`",
     ),
     _p(
         "futures/paper.py",
@@ -341,12 +377,12 @@ PRODUCERS: tuple[Producer, ...] = (
         "`options:{key}:{portfolio}:{as of}`",
     ),
     _p(
-        "plans/runner.py",
-        "a plan's date is due, was worked or was missed",
+        "plans/messages.py",
+        "a plan date is due, was worked or was missed, or a share stopped trading",
         "order",
         ("info", "warning"),
         ("low", "normal"),
-        ("users", "owner"),
+        "users",
         "`plan:{id}:{due date}`, `plan:{id}:missed:{due date}`",
     ),
     _p(
@@ -485,6 +521,16 @@ PRODUCERS: tuple[Producer, ...] = (
         "`live_week:{portfolio}:{week}`",
     ),
     _p(
+        "production/live/holdings_watch.py",
+        "a holding no longer trades, or trades again",
+        "risk",
+        ("info", "warning"),
+        ("normal", "high"),
+        "owner",
+        "`not_trading:{portfolio}:{ticker}:{reason}:{last price day}`,"
+        " `trades_again:{portfolio}:{ticker}:{day}`",
+    ),
+    _p(
         "production/live/margin.py",
         "margin is low",
         "risk",
@@ -492,6 +538,15 @@ PRODUCERS: tuple[Producer, ...] = (
         ("normal", "high"),
         "owner",
         "`margin:{portfolio}:{level}:{day}`",
+    ),
+    _p(
+        "production/live/return_gap_alert.py",
+        "the real result differs from its replayed test",
+        "risk",
+        "warning",
+        "normal",
+        "owner",
+        "`return_gap:{portfolio}:{first day}`",
     ),
     _p(
         "production/live/unprotected.py",

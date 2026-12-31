@@ -31,6 +31,8 @@ from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any, Literal
 
+from stonks.accounts.paper import TradedFollow, traded_follows
+from stonks.plans.books import MixPlan, mix_plan_running
 from stonks.production.live.gates import (
     GateCheck,
     GateFacts,
@@ -42,16 +44,18 @@ from stonks.production.live.gates import (
 from stonks.production.live.owner_steps import OwnerStep
 from stonks.production.live.path_dates import PathTimeline, path_dates
 from stonks.production.live.settings import StageGateSettings
-from stonks.production.live.stages import STAGES, LiveStage, stage_index
+from stonks.production.live.stages import PRACTICE, LiveStage, stage_index, stage_path
 from stonks.store.state import SqliteState
 
 PathState = Literal["done", "todo", "waiting", "later"]
 #: Where the action lives in the console.
 PathPlace = Literal[
-    "follows", "strategies", "connections", "profile", "stage", "allocation", "admin"
+    "follows", "plans", "strategies", "connections", "profile", "stage", "allocation", "admin"
 ]
 
-#: The items, in the order a person clears them.
+#: The items, in the order a person clears them. At an exchange with no
+#: test account the two ``broker_paper`` items are the practice stage's:
+#: the step is the same, the words are not (REQ-LEAD-COIN-18).
 PATH_KEYS: tuple[str, ...] = (
     "paper_days",
     "recent_replay",
@@ -73,6 +77,7 @@ LIVE: LiveStage = "live_small"
 _STAGE_TITLE: dict[str, str] = {
     "gateway_readonly": "Read-only gateway stage",
     "broker_paper": "Broker paper stage",
+    "exchange_practice": "Practice stage",
     "live_small": "Real money stage (small)",
 }
 
@@ -139,25 +144,24 @@ def real_money_path(
     here = stage_index(current)
     past_first_gate = here >= stage_index("gateway_readonly")
     past_paper = here > stage_index("broker_paper")
-    subs = state.sql(
-        "SELECT s.strategy_id, s.paper_days_completed, st.status FROM subscriptions s"
-        " LEFT JOIN strategies st ON st.id = s.strategy_id"
-        " WHERE s.portfolio_id = ? AND s.enabled = 1 AND s.mode IN ('paper', 'approve', 'auto')",
-        [portfolio_id],
-    )
+    paper: LiveStage = "broker_paper" if facts.route.test_account else PRACTICE
+    subs = traded_follows(state, portfolio_id, today=today)
+    plan = mix_plan_running(state, portfolio_id)
     items = [
-        _paper_days(subs, settings.min_paper_days, past_first_gate),
+        _paper_days(subs, settings.min_paper_days, past_first_gate)
+        if plan is None
+        else _plan_paper_days(plan, settings.min_paper_days, past_first_gate),
         _replay(report),
-        _go_live(subs, timeline),
+        _go_live(subs, timeline) if plan is None else _MIX_NEEDS_NO_TEST,
         _broker(facts.broker_linked),
         _account(account_blockers),
         _stage_item("gateway_readonly", here, report),
-        _stage_item("broker_paper", here, report),
-        _paper_sessions(state, portfolio_id, settings, here),
+        _stage_item(paper, here, report),
+        _paper_sessions(state, portfolio_id, settings, here, paper),
         _drill(drill_check(state, portfolio_id, today, settings.drill_max_age_days), past_paper),
-        _rehearsals(rehearsal_checks(state, portfolio_id, today, settings), past_paper),
+        _rehearsals(rehearsal_checks(state, portfolio_id, today, settings), past_paper, paper),
         _allocation(facts.allocation_set),
-        _stage_item(LIVE, here, report),
+        _stage_item(LIVE, here, report, paper),
     ]
     assert tuple(i.key for i in items) == PATH_KEYS
     if timeline is None:
@@ -169,7 +173,9 @@ def real_money_path(
         )
     dates = path_dates(
         stage=current,
-        fewest_paper_days=min((int(r["paper_days_completed"]) for r in subs), default=0),
+        fewest_paper_days=plan.paper_days
+        if plan is not None
+        else min((f.paper_days for f in subs), default=0),
         timeline=timeline,
         metrics=report.metrics,
         settings=settings,
@@ -189,9 +195,9 @@ def real_money_path(
 # ---- the items ----------------------------------------------------------------------
 
 
-def _paper_days(subs: Sequence[Any], need: int, passed: bool) -> PathItem:
+def _paper_days(subs: Sequence[TradedFollow], need: int, passed: bool) -> PathItem:
     title = "Paper days"
-    fewest = min((int(r["paper_days_completed"]) for r in subs), default=0)
+    fewest = min((f.paper_days for f in subs), default=0)
     if not subs:
         return PathItem(
             "paper_days",
@@ -214,6 +220,36 @@ def _paper_days(subs: Sequence[Any], need: int, passed: bool) -> PathItem:
         value=fewest,
         required=need,
     )
+
+
+def _plan_paper_days(plan: MixPlan, need: int, passed: bool) -> PathItem:
+    """The paper days of the fixed mix plan that runs the portfolio
+    (REQ-LEAD-PLAN-3)."""
+    done = passed or plan.paper_days >= need
+    todo = (
+        "Resume the plan. Stonks counts each session it holds its mix on paper."
+        if plan.status != "active"
+        else "Keep the plan on paper. Stonks counts each session it holds its mix."
+        if plan.acts
+        else "Let the plan ask you first or act by itself, on paper."
+    )
+    return PathItem(
+        "paper_days",
+        "Paper days",
+        "done" if done else "todo",
+        f"Paper days of your plan: {min(plan.paper_days, need) if done else plan.paper_days}"
+        f" of {need}.",
+        None if done else todo,
+        None if done else "plans",
+        value=plan.paper_days,
+        required=need,
+    )
+
+
+#: A fixed mix claims no edge, so there is nothing to approve (LEAD4).
+_MIX_NEEDS_NO_TEST = PathItem(
+    "go_live", "Approval check", "done", "A fixed mix needs no lab test.", None, None
+)
 
 
 def _replay(report: GateReport) -> PathItem:
@@ -242,7 +278,7 @@ def _replay(report: GateReport) -> PathItem:
     return PathItem("recent_replay", title, "done", check.detail, None, None)
 
 
-def _go_live(subs: Sequence[Any], timeline: PathTimeline | None = None) -> PathItem:
+def _go_live(subs: Sequence[TradedFollow], timeline: PathTimeline | None = None) -> PathItem:
     title = "Approval check"
     if not subs:
         return PathItem(
@@ -253,7 +289,7 @@ def _go_live(subs: Sequence[Any], timeline: PathTimeline | None = None) -> PathI
             "Follow a strategy that passed its approval check.",
             "strategies",
         )
-    inactive = sorted(r["strategy_id"] for r in subs if r["status"] != "active")
+    inactive = sorted(f.strategy_id for f in subs if f.status != "active")
     if inactive:
         counted_ = [s for s in (timeline.strategies if timeline else ()) if not s.active]
         slowest = max(counted_, key=lambda s: s.left, default=None)
@@ -309,14 +345,17 @@ def _account(blockers: Sequence[str]) -> PathItem:
     )
 
 
-def _stage_item(stage: LiveStage, here: int, report: GateReport) -> PathItem:
-    key = f"stage_{stage}"
+def _stage_item(
+    stage: LiveStage, here: int, report: GateReport, paper: LiveStage = "broker_paper"
+) -> PathItem:
+    key = f"stage_{'broker_paper' if stage == PRACTICE else stage}"
     title = _STAGE_TITLE[stage]
-    at = STAGES.index(stage)
+    at = stage_index(stage)
     if here >= at:
         return PathItem(key, title, "done", "This gate is passed.", None, None)
     if report.target != stage:
-        before = _STAGE_TITLE.get(STAGES[at - 1], STAGES[at - 1])
+        prior = stage_path(test_account=paper != PRACTICE)[at - 1]
+        before = _STAGE_TITLE.get(prior, prior)
         return PathItem(key, title, "later", f"Comes after: {before}.", None, None)
     if report.passed:
         return PathItem(
@@ -339,18 +378,23 @@ def _stage_item(stage: LiveStage, here: int, report: GateReport) -> PathItem:
 
 
 def _paper_sessions(
-    state: SqliteState, portfolio_id: str, settings: StageGateSettings, here: int
+    state: SqliteState,
+    portfolio_id: str,
+    settings: StageGateSettings,
+    here: int,
+    stage: LiveStage,
 ) -> PathItem:
-    title = "Broker paper sessions"
+    practice = stage == PRACTICE
+    title = "Practice sessions" if practice else "Broker paper sessions"
     need = settings.min_broker_paper_sessions
-    n = len(gate_days(state, portfolio_id, stage="broker_paper"))
-    paper = stage_index("broker_paper")
+    n = len(gate_days(state, portfolio_id, stage=stage))
+    paper = stage_index(stage)
     if here > paper:
         return PathItem(
             "broker_paper_sessions",
             title,
             "done",
-            f"Broker paper sessions: {max(n, need)} of {need}.",
+            f"{title}: {max(n, need)} of {need}.",
             None,
             None,
             value=n,
@@ -361,7 +405,9 @@ def _paper_sessions(
             "broker_paper_sessions",
             title,
             "later",
-            "Starts once the portfolio is in broker paper.",
+            "Starts once the portfolio is in practice."
+            if practice
+            else "Starts once the portfolio is in broker paper.",
             None,
             None,
             value=n,
@@ -372,8 +418,12 @@ def _paper_sessions(
         "broker_paper_sessions",
         title,
         "done" if done else "todo",
-        f"Broker paper sessions: {n} of {need}.",
-        None if done else "Let the book trade at the broker's paper account each session.",
+        f"{title}: {n} of {need}.",
+        None
+        if done
+        else "Let the book practise each session. Nothing is sent to the exchange."
+        if practice
+        else "Let the book trade at the broker's paper account each session.",
         None if done else "stage",
         value=n,
         required=need,
@@ -399,7 +449,7 @@ def _drill(check: GateCheck, passed_gate: bool) -> PathItem:
     )
 
 
-def _rehearsals(checks: Sequence[GateCheck], passed_gate: bool) -> PathItem:
+def _rehearsals(checks: Sequence[GateCheck], passed_gate: bool, paper: LiveStage) -> PathItem:
     """The rehearsals of design section 1 and the time-off drill
     (REQ-EXEC-STAGE-7, REQ-EXEC-DOWN-8)."""
     from stonks.production.live.rehearsals import KIND_TITLES
@@ -410,12 +460,13 @@ def _rehearsals(checks: Sequence[GateCheck], passed_gate: bool) -> PathItem:
         return PathItem(
             "rehearsals", title, "done", "Every rehearsal passed at the broker.", None, None
         )
+    place = "at the practice stage" if paper == PRACTICE else "at the broker's paper account"
     names = ", ".join(KIND_TITLES[c.name.removeprefix("rehearsal_")] for c in left)
     return PathItem(
         "rehearsals",
         title,
         "waiting",
-        f"Still to rehearse at the broker's paper account: {names}.",
+        f"Still to rehearse {place}: {names}.",
         "Your admin rehearses each one, then records it (stonks live rehearsal record).",
         "admin",
         value=len(checks) - len(left),

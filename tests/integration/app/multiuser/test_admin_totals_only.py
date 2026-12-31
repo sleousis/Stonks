@@ -21,10 +21,12 @@ from stonks.accounts.audit import AuditLog
 from stonks.api import routers
 from stonks.core.types import Order
 from stonks.engine.settings import EngineBookSettings
+from stonks.plans.store import create_plan
 from stonks.production.tickets import SubmitWindow, write_tickets
 from stonks.store.state import SqliteState
 from tests.integration.app.multiuser.test_mcp_permissions import CASES, Bridge
 from tests.integration.app.stepup import allow_step_up
+from tests.unit.plan_helpers import plan_terms
 
 NOW = "2026-03-20T15:00:00+00:00"
 TICKER = "BOBSECRET.US"
@@ -36,6 +38,7 @@ MARKERS = (
     "BOBTOKEN",
     "BOBFEED",
     "BOBFLOW",
+    "BOBPLAN",
     "4242.42",  # his cash
     "7171.5",  # an amount he moved
 )
@@ -113,6 +116,14 @@ def bob_book(settings, people, auth) -> dict[str, str]:
             " 'BOBFLOW', ?, ?)",
             [pid, NOW, f"user:{bob}"],
         )
+        plan = create_plan(
+            state,
+            owner_id=bob,
+            portfolio_id=pid,
+            terms=plan_terms(name="BOBPLAN", target={"kind": "mix", "weights": {TICKER: 1.0}}),
+            actor=f"user:{bob}",
+            today=date(2026, 3, 1),
+        )
         # What his own actions leave in the audit log.
         audit = AuditLog(state)
         actor = f"user:{bob}"
@@ -122,6 +133,8 @@ def bob_book(settings, people, auth) -> dict[str, str]:
                 ("order.cancel", "order", f"2026-03-20:{pid}:s1:{TICKER}:buy", {"reason": "x"}),
                 ("ticket.reject", "order_ticket", ticket.id, {"client_id": ticket.client_id}),
                 ("cash_flow.deposit", "portfolio", pid, {"amount": 7171.5}),
+                ("holding.not_trading", "holding", TICKER, {"reason": "suspended"}),
+                ("intraday.set", "portfolio", pid, {"tickers": [TICKER]}),
                 ("journal.review", "trade", str(fill), {"review": "BOBREVIEW"}),
             ):
                 audit.record(actor, action, kind, target, portfolio_id=pid, details=details)
@@ -147,6 +160,8 @@ def bob_book(settings, people, auth) -> dict[str, str]:
         "token_id": bearer_name.id,
         "user_id": bob,
         "book_id": "bob_bars",
+        "plan_id": plan.id,
+        "plan": plan.id,
     }
 
 
@@ -331,7 +346,8 @@ async def test_no_mcp_tool_shows_an_admin_another_persons_book(client, people, b
         max_wait_seconds=1,
     )
     ids = bob_book | dict.fromkeys(
-        ("draft", "subscription", "job", "connection", "watchlist", "screen", "ranking", "tick"),
+        ("draft", "subscription", "job", "connection", "watchlist", "screen", "ranking", "tick")
+        + ("ranking_model",),
         "none",
     )
     problems: list[str] = []

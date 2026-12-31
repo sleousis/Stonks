@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -92,8 +93,11 @@ def test_every_block_shows_its_value_and_a_limit_moves_on_its_chart(browse, stac
     expect(raise_it.first).to_be_visible()
     # Three quick presses move it three steps, and the button keeps the focus
     # while the values update (REQ-FLOW-A11Y-4).
-    start = float(line.get_attribute("aria-valuenow") or "nan")
+    shown = line.get_attribute("aria-valuenow") or "nan"
+    start = float(shown)
     raise_it.first.press("Enter")
+    # The page draws the new limit a frame later, so wait for it to be drawn.
+    expect(line).not_to_have_attribute("aria-valuenow", shown)
     one_step = float(line.get_attribute("aria-valuenow") or "nan") - start
     assert one_step > 0
     raise_it.first.press("Enter")
@@ -102,8 +106,14 @@ def test_every_block_shows_its_value_and_a_limit_moves_on_its_chart(browse, stac
     expect(raise_it.first).to_be_focused()
     page.wait_for_timeout(1200)
     expect(raise_it.first).to_be_focused()
-    moved = float(line.get_attribute("aria-valuenow") or "nan") - start
-    assert moved == pytest.approx(3 * one_step, rel=1e-6)
+    three_steps = pytest.approx(3 * one_step, rel=1e-6)
+    deadline = time.monotonic() + 10
+    while True:
+        moved = float(line.get_attribute("aria-valuenow") or "nan") - start
+        if moved == three_steps or time.monotonic() > deadline:
+            break
+        page.wait_for_timeout(100)
+    assert moved == three_steps
     if v.phone:
         page.locator("app-sheet").get_by_role("button", name="Close").click()
 

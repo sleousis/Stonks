@@ -63,6 +63,7 @@ Things to keep in mind
 from __future__ import annotations
 
 import json
+import math
 import threading
 import time
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
@@ -71,6 +72,8 @@ from datetime import UTC, date, datetime, timedelta
 from types import MappingProxyType
 from typing import Any, ClassVar, Literal
 
+import numpy as np
+import pandas as pd
 import requests
 from pydantic import ValidationError
 
@@ -151,10 +154,15 @@ from stonks.ingest.sources.base import (
     DataSource,
     DataSourceError,
     KeyRefusedError,
+    PlanLacksDataError,
     QuotaExceededError,
     RequestMeter,
     SchemaDriftError,
+    SourceUnavailableError,
+    UnknownSymbolError,
+    UnsupportedCapabilityError,
     UnsupportedIntervalError,
+    is_transient,
     read_json_capped,
 )
 from stonks.ingest.sources.eodhd_options import fetch_option_quotes
@@ -168,6 +176,7 @@ _FREE_TIER_MARKERS: tuple[str, ...] = (
     "only eod data allowed",
     "demo api",
     "this api endpoint is paid only",
+    "paid plan",
 )
 _FREE_TIER_WARNING_KEY = "warning"
 #: Words in a 403 body that mean the key itself was refused, not the plan.
@@ -530,6 +539,11 @@ class EodhdAllEndpointsFailedError(DataSourceError):
     failed ticker recorded in ``tickers_failed``."""
 
 
+class EodhdUnreachableError(EodhdAllEndpointsFailedError, SourceUnavailableError):
+    """Every endpoint failed because EODHD did not answer, so the failure
+    says nothing about the ticker."""
+
+
 class EodhdFieldParseError(DataSourceError):
     """Raised when a vendor field fails Pydantic validation on the way
     into one of our row schemas (e.g. ``CouponRate=\"approx 4%\"``,
@@ -544,6 +558,52 @@ class EodhdFieldParseError(DataSourceError):
 #: Fields every EOD price answer carries. When every row lacks one, the
 #: vendor changed its schema (REQ-DATA-SRC-12).
 _PRICE_EXPECTED_FIELDS = ("date", "close")
+
+
+#: What a tick answer must carry: time (ms), price, shares and the order of
+#: the day.
+_TICK_FIELDS = ("ts", "price", "shares", "seq")
+
+
+def parse_ticks_response(ticker: str, payload: Any) -> pd.DataFrame:
+    """``/ticks`` as a frame of ``timestamp`` (naive UTC), ``price``,
+    ``size`` and ``seq``. The vendor sends one array per field. A row with no
+    price or no size is no trade and is left out."""
+    _check_free_tier(payload)
+    if payload == [] or payload == {}:
+        payload = {name: [] for name in _TICK_FIELDS}
+    if not isinstance(payload, dict):
+        raise DataSourceError(f"unexpected tick answer for {ticker}: {type(payload).__name__}")
+    missing = tuple(name for name in _TICK_FIELDS if name not in payload)
+    if missing:
+        raise SchemaDriftError(
+            f"the tick answer for {ticker} has no {', '.join(missing)}", fields=missing
+        )
+    lengths = {len(payload[name]) for name in _TICK_FIELDS}
+    if len(lengths) != 1:
+        raise DataSourceError(f"the tick answer for {ticker} has arrays of different lengths")
+    raw = pd.DataFrame(
+        {
+            name: pd.to_numeric(pd.Series(payload[name], dtype=object), errors="coerce")
+            for name in _TICK_FIELDS
+        }
+    )
+    sound = raw["ts"].notna() & (raw["price"] > 0) & (raw["shares"] > 0)
+    dropped = len(raw) - int(np.count_nonzero(sound))
+    if dropped:
+        _PARSER_LOG.info("eodhd.ticks.rows_dropped", ticker=ticker, dropped=dropped, of=len(raw))
+    raw = raw.loc[sound].reset_index(drop=True)
+    trades = pd.DataFrame(
+        {
+            "timestamp": pd.to_datetime(raw["ts"].astype("int64"), unit="ms").astype(
+                "datetime64[us]"
+            ),
+            "price": raw["price"].astype(float),
+            "size": raw["shares"].astype(float),
+            "seq": raw["seq"].fillna(0).astype("int64"),
+        }
+    )
+    return trades.sort_values(["timestamp", "seq"], kind="stable", ignore_index=True)
 
 
 def parse_prices_response(ticker: str, payload: Any) -> Iterator[RawPriceBar]:
@@ -1756,15 +1816,20 @@ def _build_row_or_field_error(row_cls, ticker: str, /, **kwargs: Any) -> Any:
         ) from exc
 
 
+def _class_block(payload: dict[str, Any], name: str) -> dict[str, Any] | None:
+    """The part of a fundamentals answer that belongs to one asset class, or
+    ``None`` when the vendor left it out or empty."""
+    block = payload.get(name)
+    return block if isinstance(block, dict) and block else None
+
+
 def parse_crypto_profile_response(ticker: str, payload: Any) -> CryptoProfileRow | None:
     """Build a :class:`CryptoProfileRow` from EODHD's crypto fundamentals
     payload.
 
-    Returns ``None`` for non-dict payloads (free-tier blocks, transport
-    errors), so the caller can no-op without a special case. When EODHD
-    returns the dict but lacks the supply / blockchain block, the row
-    still carries the ticker (and base/quote derived from the symbol)
-    so identity is captured.
+    Returns ``None`` when the answer says nothing about the coin: a payload
+    that is no dict (free-tier blocks, transport errors) or has no
+    ``Components`` block. The instrument itself is stored either way.
 
     Vendor data-quality failures (negative supply, supply chain
     inversion, …) raise :class:`EodhdFieldParseError` with the ticker
@@ -1773,20 +1838,21 @@ def parse_crypto_profile_response(ticker: str, payload: Any) -> CryptoProfileRow
     if not isinstance(payload, dict):
         return None
     general = payload.get("General") or {}
-    components = payload.get("Components") or {}
+    components = _class_block(payload, "Components")
+    if components is None:
+        return None
     base, quote = _split_crypto_pair(general if isinstance(general, dict) else {}, ticker)
-    components_dict = components if isinstance(components, dict) else {}
     return _build_row_or_field_error(
         CryptoProfileRow,
         ticker,
         ticker=ticker,
         base_symbol=base,
         quote_symbol=quote,
-        blockchain=components_dict.get("Blockchain"),
-        consensus_type=_normalize_consensus_type(components_dict.get("ConsensusType")),
-        circulating_supply=components_dict.get("CirculatingSupply"),
-        total_supply=components_dict.get("TotalSupply"),
-        max_supply=components_dict.get("MaxSupply"),
+        blockchain=components.get("Blockchain"),
+        consensus_type=_normalize_consensus_type(components.get("ConsensusType")),
+        circulating_supply=components.get("CirculatingSupply"),
+        total_supply=components.get("TotalSupply"),
+        max_supply=components.get("MaxSupply"),
         supply_snapshot_date=None,
     )
 
@@ -1853,18 +1919,16 @@ def _parse_iso_date(raw: Any) -> date | None:
 
 def parse_bond_profile_response(ticker: str, payload: Any) -> BondProfileRow | None:
     """Build a :class:`BondProfileRow` from EODHD's bond fundamentals
-    payload (under the ``BondData`` key, when present).
+    payload (under the ``BondData`` key).
 
-    Returns ``None`` for non-dict payloads. Tickers EODHD has registered
-    but exposes no bond-specific data for produce a ticker-only row so
-    the instrument exists in our profile surface.
+    Returns ``None`` when the answer has no such block, or is no dict.
     """
     if not isinstance(payload, dict):
         return None
-    bond_data = payload.get("BondData") or {}
+    bond_data = _class_block(payload, "BondData")
+    if bond_data is None:
+        return None
     general = payload.get("General") or {}
-    if not isinstance(bond_data, dict):
-        bond_data = {}
     if not isinstance(general, dict):
         general = {}
     return _build_row_or_field_error(
@@ -1909,16 +1973,15 @@ def _normalize_contract_kind(raw: Any) -> CommodityContractKind | None:
 
 def parse_commodity_contract_response(ticker: str, payload: Any) -> CommodityContractRow | None:
     """Build a :class:`CommodityContractRow` from EODHD's commodity
-    fundamentals payload (under the ``ContractData`` key, when present).
+    fundamentals payload (under the ``ContractData`` key).
 
-    Returns ``None`` for non-dict payloads. Tickers without contract
-    metadata produce a ticker-only row.
+    Returns ``None`` when the answer has no such block, or is no dict.
     """
     if not isinstance(payload, dict):
         return None
-    contract_data = payload.get("ContractData") or {}
-    if not isinstance(contract_data, dict):
-        contract_data = {}
+    contract_data = _class_block(payload, "ContractData")
+    if contract_data is None:
+        return None
     return _build_row_or_field_error(
         CommodityContractRow,
         ticker,
@@ -2059,6 +2122,7 @@ _METADATA_ENDPOINTS: dict[str, CompanyPart] = {
 
 class EodhdDataSource(DataSource):
     source_id = "eodhd"
+    statement_terms = "owner_plan"
 
     def __init__(
         self,
@@ -2257,6 +2321,37 @@ class EodhdDataSource(DataSource):
                     split_events(event.ticker, pairs, today=today)
                 )
         return out
+
+    def serves_trades(self, ticker: str) -> bool:
+        return ticker.upper().endswith(".US")
+
+    def fetch_trades(self, ticker: str, start: datetime, end: datetime) -> pd.DataFrame:
+        """US trades from ``/ticks`` (REQ-LEAD-TICK-2). The vendor's bounds
+        are whole seconds and both count, so the last second is cut here."""
+        if not self.serves_trades(ticker):
+            raise UnsupportedCapabilityError(
+                f"{self.source_id} serves trade by trade history of US listings only ({ticker!r})"
+            )
+        params = {
+            "fmt": "json",
+            "s": ticker.upper().removesuffix(".US"),
+            "from": str(math.floor(start.timestamp())),
+            "to": str(math.ceil(end.timestamp())),
+        }
+        try:
+            trades = parse_ticks_response(ticker, self._get(f"{self._base_url}/ticks/", params))
+        except requests.HTTPError as exc:
+            if exc.response is not None and exc.response.status_code == 404:
+                raise UnknownSymbolError(f"EODHD has no trades of {ticker}.") from exc
+            raise
+        except EodhdFreeTierError as exc:
+            raise PlanLacksDataError(
+                "The EODHD plan of this install does not include trade by trade history. "
+                "Fills and charts go on with minute bars."
+            ) from exc
+        lo, hi = (when.astimezone(UTC).replace(tzinfo=None) for when in (start, end))
+        inside = (trades["timestamp"] >= lo) & (trades["timestamp"] < hi)
+        return trades.loc[inside].reset_index(drop=True)
 
     def fetch_option_quotes(
         self, underlying: str, since: date | None = None, until: date | None = None
@@ -2517,12 +2612,12 @@ class EodhdDataSource(DataSource):
         results: dict[str, Any] = dict.fromkeys(_METADATA_ENDPOINTS)
         results.update({name: fut.result() for name, fut in futures.items()})
 
-        transport_failures = sum(1 for kind in errors.values() if kind == "transport")
-        if transport_failures == len(jobs):
+        kinds = list(errors.values())
+        if len(kinds) == len(jobs) and "free_tier" not in kinds:
             # Every endpoint failed with a network/HTTP/JSON error — that's
             # a real outage, not a steady-state empty bundle. Surface it so
             # the pipeline can record this ticker as failed.
-            raise EodhdAllEndpointsFailedError(
+            raise _all_failed(kinds)(
                 f"all {len(jobs)} metadata endpoints failed for {ticker} with transport errors"
             )
 
@@ -2651,12 +2746,13 @@ class EodhdDataSource(DataSource):
             ticker=ticker,
             errors=errors,
         )
-        if errors.get("fundamentals") == "transport":
+        kind = errors.get("fundamentals")
+        if kind is not None and kind != "free_tier":
             # Sole endpoint failed with a transport-class error — that's
             # an outage, not a steady-state empty bundle. Equity path
             # raises this when *all* endpoints fail; with a single
             # endpoint here, "all" and "the one" coincide.
-            raise EodhdAllEndpointsFailedError(
+            raise _all_failed([kind])(
                 f"sole metadata endpoint /fundamentals failed for {ticker} "
                 f"(non-equity, asset_class={asset_class})"
             )
@@ -2727,7 +2823,7 @@ class EodhdDataSource(DataSource):
             )
             return None
         except (requests.RequestException, json.JSONDecodeError, EodhdErrorAnswer) as exc:
-            errors[endpoint] = "transport"
+            errors[endpoint] = "outage" if is_transient(exc) else "refused"
             self._log.warning(
                 "eodhd.metadata.skipped_error",
                 ticker=ticker,
@@ -2740,8 +2836,9 @@ class EodhdDataSource(DataSource):
         """GET ``url`` and decode JSON, retrying only transient failures.
 
         Retried (with exponential backoff): connection errors, timeouts,
-        HTTP 429 and 5xx. Everything else — other 4xx, undecodable bodies,
-        programming errors — raises on the first attempt. 403 maps to
+        HTTP 429 and 5xx, and a body that is not JSON (:func:`is_transient`).
+        Everything else (other 4xx, programming errors) raises on the
+        first attempt. 403 maps to
         :class:`EodhdFreeTierError` without retry.
 
         The API key rides in the query string, and ``requests`` embeds the
@@ -2761,7 +2858,7 @@ class EodhdDataSource(DataSource):
                 raise redact_exception(exc, secrets) from None
             except Exception as exc:
                 redact_exception(exc, secrets)
-                retry = _is_retryable(exc) and attempt < self._max_retries
+                retry = is_transient(exc) and attempt < self._max_retries
                 self._log.warning(
                     "eodhd.request.failed",
                     url=url,
@@ -2811,6 +2908,14 @@ class EodhdDataSource(DataSource):
         return payload
 
 
+def _all_failed(kinds: Collection[str]) -> type[EodhdAllEndpointsFailedError]:
+    """The error for a ticker with no endpoint answered: an outage only when
+    every one of them was (a 404 on each is an unknown ticker)."""
+    if all(kind == "outage" for kind in kinds):
+        return EodhdUnreachableError
+    return EodhdAllEndpointsFailedError
+
+
 #: The keys of an answer that is only an error, and those that name it.
 _ERROR_TEXT_KEYS = frozenset({"error", "errors", "message", "detail"})
 _ERROR_ANSWER_KEYS = _ERROR_TEXT_KEYS | {"code", "status", "success"}
@@ -2833,26 +2938,9 @@ def _names_the_key(body: str) -> bool:
     return any(marker in lowered for marker in _KEY_REFUSED_MARKERS)
 
 
-_RETRYABLE_TRANSPORT_ERRORS = (
-    requests.ConnectionError,
-    requests.Timeout,
-    requests.exceptions.ChunkedEncodingError,
-)
-
-
 def _endpoint_of(url: str) -> str:
     """The request path without the host, for messages (never the key)."""
     return url.split("/api", 1)[-1] or url
-
-
-def _is_retryable(exc: BaseException) -> bool:
-    """Transient failures only: transport errors, HTTP 429 and 5xx."""
-    if isinstance(exc, _RETRYABLE_TRANSPORT_ERRORS):
-        return True
-    if isinstance(exc, requests.HTTPError) and exc.response is not None:
-        status = exc.response.status_code
-        return status == 429 or status >= 500
-    return False
 
 
 #: Longest wait a ``Retry-After`` header can ask for (a bad header must not

@@ -26,7 +26,7 @@ from stonks.strategies._common import _Series
 from stonks.strategies.flow import block_registry
 from stonks.strategies.flow.measure import Measure
 from stonks.strategies.rule_based import RuleStrategy
-from stonks.strategies.rules.indicators import compute_indicator, required_bars
+from stonks.strategies.rules.indicators import last_pair, required_bars
 from stonks.strategies.rules.interpreter import evaluate, snapshot, window_size
 from stonks.strategies.rules.sample import SampleLake, synthetic_bars
 from stonks.strategies.rules.series import (
@@ -85,8 +85,7 @@ def _windows(frame: pd.DataFrame, events: list[Any], window: int) -> list[pd.Dat
 def _expected(ind: Any, rows: pd.DataFrame) -> tuple[float, float]:
     if len(rows) < required_bars(ind):
         return math.nan, math.nan
-    s = compute_indicator(ind, rows)
-    return (float(s.iloc[-2]) if len(s) >= 2 else math.nan), float(s.iloc[-1])
+    return last_pair(ind, rows)
 
 
 def _same(a: float, b: float) -> bool:
@@ -98,7 +97,9 @@ def _measure_blocks() -> list[Measure]:
 
 
 def _indicator(block: Measure, **settings: Any) -> Any:
-    made = block.Settings.model_validate({**block.Settings().model_dump(), **settings})
+    made = block.Settings.model_validate(
+        {**block.Settings().model_dump(), **block.start, **settings}
+    )
     spec = validate_spec(
         {
             "version": 1,

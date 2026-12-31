@@ -57,7 +57,8 @@ import { StatTile } from '../../shared/ui/stat-tile';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { CopyButton } from '../../shared/ui/copy-button';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
-import { isLiveBroker, tickTicket } from '../orders/tick-confirm';
+import { tradesRealMoney } from '../../shared/governance';
+import { tickTicket } from '../orders/tick-confirm';
 
 /** What an admin types to run a job that sends real-money orders now (OPS8). */
 export const RUN_LIVE_PHRASE = 'RUN LIVE JOB';
@@ -94,12 +95,15 @@ export function formatSize(bytes: number | null | undefined): string {
 /** Why a job has nothing to do on this install, in words. */
 export const OFF_REASONS: Readonly<Record<string, string>> = {
   engine_off: msg('Intraday trading is off.'),
-  streaming_off: msg('The price stream is off.'),
+  live_prices_off: msg('Real-time prices are off.'),
+  no_intraday_portfolio: msg('No portfolio trades during the day.'),
+  checked_in_app: msg('Stonks checks these itself as prices come in.'),
   options_off: msg('Live options are off.'),
   no_gateway: msg('No Interactive Brokers gateway is set up.'),
   no_live_portfolio: msg('No portfolio trades at a broker.'),
   no_connections: msg('No broker is connected.'),
   no_learning_strategies: msg('No strategy learns from data.'),
+  no_option_strategies: msg('No options strategy runs.'),
   offsite_off: msg('Backup off the machine is not set up.'),
 };
 
@@ -345,7 +349,7 @@ export class SchedulePage {
   });
   /** Where a trading run sends: PAPER or LIVE beside it, once the broker is read. */
   protected readonly brokerLive = computed(() =>
-    this.broker.hasValue() ? { live: isLiveBroker(this.broker.value()) } : null,
+    this.broker.hasValue() ? { live: tradesRealMoney(this.broker.value()) } : null,
   );
   protected readonly tradingAction = TRADING_RUN_ACTION;
   protected readonly startCommand = SCHEDULER_START;

@@ -4,7 +4,7 @@ It speaks only to an :class:`~stonks.execution.brokers.ibkr.client.IbClient`
 (``IbAsyncClient`` in production, ``FakeIbGateway`` in tests) and returns
 only our types. Capabilities: ``Broker``, ``OrderStateSource``,
 ``OrderCanceller``, ``GlobalCanceller``, ``AccountReader``,
-``MarginPreviewer``, ``ExecutionSource``, ``QuoteSource``,
+``MarginPreviewer``, ``ExecutionSource``, ``QuoteSource``, ``DepthSource``,
 ``OpenOrderSource``, ``DefaultTimeInForce``, ``NativeAlgoBroker``
 (Adaptive, VWAP and TWAP run by IBKR, roadmap 23.16) and, for options
 (roadmap 17.8, off by default), ``OptionBroker`` (``option_broker.py``:
@@ -14,8 +14,10 @@ orders).
 Safety, in the order every call meets it (:meth:`IbkrBroker.ensure_ready`):
 
 1. connect (the client retries with backoff up to its deadline);
-2. refuse while the gateway reports a competing session (10197) or a lost
-   link to IBKR (1100);
+2. refuse while the gateway reports a lost link to IBKR (1100). A
+   competing session (10197) is a fault of market data only: reads and
+   cancels go on, and a new order goes out once IBKR answers a server time
+   read;
 3. after every (re)connect, the **account check**: the gateway's managed
    accounts must hold the expected account (or exactly one account when
    none is set), a paper gateway a ``DU`` account and a live gateway a
@@ -64,7 +66,10 @@ from stonks.core.options import is_option_id
 from stonks.core.types import Fill, Order, OrderSide, Portfolio, TimeInForce
 from stonks.execution.borrow import BorrowSource
 from stonks.execution.brokers.base import (
+    LOOKUP_PLACES,
+    MAX_DEPTH_LEVELS,
     AccountType,
+    BookLevel,
     BrokerError,
     BrokerOpenOrder,
     BrokerOrderState,
@@ -73,6 +78,7 @@ from stonks.execution.brokers.base import (
     LiveAccountState,
     LiveTradingRefusedError,
     MarginPreview,
+    OrderBook,
     OrderOutcomeUnknownError,
     OrderRejectedError,
     OrderState,
@@ -88,6 +94,8 @@ from stonks.execution.brokers.ibkr.client import (
     IbApiError,
     IbClient,
     IbContract,
+    IbDepth,
+    IbDepthClient,
     IbExecution,
     IbOptionEvent,
     IbOrderRequest,
@@ -101,6 +109,7 @@ from stonks.execution.brokers.ibkr.contracts import (
 from stonks.execution.brokers.ibkr.errors import (
     OrderOwnedElsewhereError,
     classify,
+    refusal_reason,
     refuses_auction,
     to_broker_error,
 )
@@ -155,6 +164,11 @@ class _AuctionRefusedError(Exception):
 #: When an execution known only by its trade day counts as done.
 _END_OF_DAY = day_time(23, 0)
 
+_COMPETING = (
+    "IBKR reports a competing session (10197): someone logged in with the gateway's username "
+    "elsewhere. Use a separate username for the API"
+)
+
 
 class IbkrBroker:
     #: The execution algos IBKR runs itself (roadmap 23.16,
@@ -165,6 +179,9 @@ class IbkrBroker:
     whole_shares_only: bool = True
     #: ``ProtectiveStopHolder``: a ``gtc`` stop order waits at IBKR.
     stop_support = StopSupport("Interactive Brokers", holds=True)
+    #: ``OrderLookupScope``: ``get_order_state`` reads the open and the
+    #: completed orders and the session's executions (REQ-LEAD-BRK-4).
+    order_lookup_covers = frozenset(LOOKUP_PLACES)
 
     def __init__(
         self,
@@ -288,11 +305,6 @@ class IbkrBroker:
     def ensure_ready(self) -> None:
         self._guard("connect", self.client.connect)
         status = self.client.status()
-        if status.competing:
-            raise BrokerUnavailableError(
-                "IBKR reports a competing session (10197): someone logged in with the gateway's "
-                "username elsewhere. Use a separate username for the API."
-            )
         if not status.link_ok:
             raise BrokerUnavailableError(
                 "IB Gateway lost its link to IBKR (1100); waiting for it to come back"
@@ -339,6 +351,19 @@ class IbkrBroker:
             )
         return account
 
+    def _ensure_may_order(self) -> str:
+        """:meth:`_ensure_may_trade` for a new order. After a competing
+        session (10197) IBKR must answer once more first: the notice comes
+        with a quote and nothing takes it back, so an answer is what says
+        the session still works. A cancel never waits for it."""
+        account = self._ensure_may_trade()
+        if self.client.status().competing:
+            try:
+                self._guard("server time", self.client.server_time)
+            except BrokerError as exc:
+                raise BrokerUnavailableError(f"{_COMPETING}. IBKR does not answer: {exc}") from exc
+        return account
+
     @property
     def real_money(self) -> bool:
         """A live gateway trades real money (the stage guard reads it)."""
@@ -365,23 +390,26 @@ class IbkrBroker:
             return
         reason = read_only_refusal(stage)
         if reason is not None:
-            raise StageRefusedError(reason)
+            raise StageRefusedError(reason, reason="read_only")
 
     def login_check(self) -> LoginCheck:
         """Connect, check the account and read the server time. The health
         probe's view; it never raises."""
         try:
             self.ensure_ready()
+            competing = self.client.status().competing
             server_time = self._guard("server time", self.client.server_time)
         except LiveTradingRefusedError as exc:
             fault = "login_refused" if "no managed account" in str(exc) else "wrong_account"
             return LoginCheck(connected=False, detail=str(exc), fault=fault)
         except BrokerUnavailableError as exc:
-            # down, or up without a usable link to IBKR (1100, 10197)
+            # down, or up without a usable link to IBKR (1100)
             fault = "competing_session" if self.client.status().competing else None
             return LoginCheck(connected=False, detail=str(exc), fault=fault)
         except BrokerError as exc:
             return LoginCheck(connected=False, detail=str(exc))
+        if competing:
+            return LoginCheck(connected=False, detail=_COMPETING, fault="competing_session")
         return LoginCheck(
             connected=True,
             detail="logged in",
@@ -409,7 +437,7 @@ class IbkrBroker:
         go out (a plan date, REQ-LEAD-COST-3). Nothing happens without the
         portfolio's ``convert`` policy. The same stage and account guards as
         an order come first, so a refused buy never converts."""
-        account = self._ensure_may_trade()
+        account = self._ensure_may_order()
         self._ensure_not_read_only()
         buys = [o for o in orders if o.side == "buy" and not is_option_id(o.ticker)]
         if self.fx_funding is None or not buys:
@@ -435,7 +463,7 @@ class IbkrBroker:
             self._place(order)
 
     def _place(self, order: Order) -> None:
-        account = self._ensure_may_trade()
+        account = self._ensure_may_order()
         self._ensure_not_read_only()
         if is_option_id(order.ticker):
             # options pass their own gate, which knows a close from an open
@@ -534,21 +562,25 @@ class IbkrBroker:
         that is shortable with enough shares to lend (roadmap 19.3)."""
         if not self.allow_short or self.account_type != "margin":
             raise OrderRejectedError(
-                f"short sale of {order.ticker} refused: this IBKR account trades long only"
+                f"short sale of {order.ticker} refused: this IBKR account trades long only",
+                reason="short_off",
             )
         if self.borrow is None:
             raise OrderRejectedError(
-                f"short sale of {order.ticker} refused: no borrow source to check the locate"
+                f"short sale of {order.ticker} refused: no borrow source to check the locate",
+                reason="short_off",
             )
         quote = self.borrow.quote(order.ticker, today(self.clock))
         if quote is None or not quote.shortable:
             raise OrderRejectedError(
-                f"short sale of {order.ticker} refused: IBKR has no shares to borrow"
+                f"short sale of {order.ticker} refused: IBKR has no shares to borrow",
+                reason="no_short",
             )
         if quote.available_shares is not None and quote.available_shares < order.quantity:
             raise OrderRejectedError(
                 f"short sale of {order.ticker} refused: IBKR can lend "
-                f"{quote.available_shares:g} shares, the order needs {order.quantity:g}"
+                f"{quote.available_shares:g} shares, the order needs {order.quantity:g}",
+                reason="no_short",
             )
 
     def reconcile(self) -> list[Fill]:
@@ -606,6 +638,8 @@ class IbkrBroker:
             filled_quantity=filled,
             avg_fill_price=avg if filled > 0 else None,
             state=state,
+            reason=trade.reason,
+            refusal=refusal_reason(trade.reason_code),
         )
 
     def cancel_order(self, client_id: str) -> bool:
@@ -807,9 +841,9 @@ class IbkrBroker:
     def ticker_of(self, contract: IbContract) -> str:
         return self._ticker_of(contract)
 
-    def ensure_may_trade(self) -> str:
-        """The checked account, when this broker may change orders."""
-        return self._ensure_may_trade()
+    def ensure_may_order(self) -> str:
+        """The checked account, when this broker may send a new order."""
+        return self._ensure_may_order()
 
     def find_trade(self, ref: str) -> IbTrade | None:
         return self._find_trade(ref)
@@ -924,6 +958,35 @@ class IbkrBroker:
                 delayed=s.market_data_type in (3, 4),
             )
         return out
+
+    # ---- DepthSource ----------------------------------------------------------------
+
+    def depth(self, tickers: Sequence[str]) -> Mapping[str, OrderBook]:
+        """The order books of ``tickers`` from this login's market depth
+        (REQ-LEAD-TICK-5). No subscription for it is not an error: the
+        ticker is left out."""
+        if not isinstance(self.client, IbDepthClient):
+            return {}
+        self.ensure_ready()
+        found: dict[str, OrderBook] = {}
+        for ticker in tickers:
+            try:
+                resolved = self.resolver.resolve(ticker)
+                answers = self.client.depth([resolved.contract], MAX_DEPTH_LEVELS)
+            except UnsupportedTickerError as exc:
+                _log.warning("ibkr.depth.unsupported", ticker=ticker, error=str(exc))
+                continue
+            except IbApiError as exc:
+                if classify(exc.code) != "no_market_data":
+                    raise to_broker_error(exc, action="market depth") from exc
+                _log.info("ibkr.depth.no_subscription", ticker=ticker, code=exc.code)
+                continue
+            except (ConnectionError, TimeoutError) as exc:
+                raise to_broker_error(exc, action="market depth") from exc
+            for answer in answers:
+                if answer.con_id == resolved.con_id and answer.bids and answer.asks:
+                    found[ticker] = _book(ticker, answer, resolved.price_magnifier)
+        return found
 
     def halted(self, tickers: Sequence[str]) -> Mapping[str, float | None]:
         """IBKR's halted tick per ticker (0 trading, 1 halted, 2 a LULD
@@ -1069,6 +1132,13 @@ def _opt(value: float | None) -> float | None:
 def _num(value: float | None) -> float:
     found = _opt(value)
     return 0.0 if found is None else found
+
+
+def _book(ticker: str, answer: IbDepth, magnifier: int) -> OrderBook:
+    def side(rows: tuple[tuple[float, float], ...]) -> tuple[BookLevel, ...]:
+        return tuple(BookLevel(to_major(p, magnifier), size) for p, size in rows if p > 0 < size)
+
+    return OrderBook(ticker, bids=side(answer.bids), asks=side(answer.asks), as_of=answer.time)
 
 
 def _opt_price(value: float | None) -> float | None:

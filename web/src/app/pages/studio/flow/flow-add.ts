@@ -68,6 +68,14 @@ export function addChoices(
       out.push({ label: t('Add a sell rule'), kind: when, role: 'sell' });
     }
     if (holdKind && !hold) out.push({ label: t('Add how many it holds'), kind: holdKind });
+    // The steps that hold back buys come after the rules they hold back.
+    const rule = givers(doc, catalogue, 'yes_no').length > 0;
+    const has = (kind: string) => blocksOf(doc).some((b) => b.kind === kind);
+    for (const kind of offered.filter((b) => b !== when && b !== holdKind)) {
+      if (!hold || has(kind.kind)) continue; // one of each is enough
+      if (!rule && kind.inputs.some((i) => i.required && i.takes === 'yes_no')) continue;
+      out.push({ label: t('Add “{name}”', { name: say(kind.name) }), kind });
+    }
     return out;
   }
   const present = blocksOf(doc).some((b) => kinds(catalogue).get(b.kind)?.lane === lane);

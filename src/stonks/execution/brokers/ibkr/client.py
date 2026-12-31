@@ -173,6 +173,8 @@ class IbTrade:
     account: str | None = None
     #: The last error IBKR sent for this order (a rejection's reason).
     reason: str | None = None
+    #: The IBKR code of ``reason``.
+    reason_code: int | None = None
     #: Who cancelled it, when IBKR says (roadmap 19.16).
     cancel_origin: CancelOrigin | None = None
     #: The API client id that placed the order (0 for TWS, ``None`` when
@@ -297,12 +299,24 @@ class IbShortability:
 
 
 @dataclass(frozen=True)
+class IbDepth:
+    """One contract's order book: ``(price, size)`` per level, the best
+    first. Both sides are empty when the login has no market depth for it."""
+
+    con_id: int
+    bids: tuple[tuple[float, float], ...]
+    asks: tuple[tuple[float, float], ...]
+    time: datetime
+
+
+@dataclass(frozen=True)
 class IbLinkStatus:
     """The session as the gateway reports it.
 
     ``link_ok`` is false between a 1100 (the gateway lost IBKR) and a 1101
     or 1102. ``competing`` is set by a 10197 (the same username logged in
-    somewhere else)."""
+    somewhere else, so quotes stop) until the server time is read or the
+    session connects anew."""
 
     connected: bool
     link_ok: bool = True
@@ -376,6 +390,13 @@ class IbShortableClient(Protocol):
     long-only accounts."""
 
     def shortability(self, contracts: Sequence[IbContract]) -> Sequence[IbShortability]: ...
+
+
+@runtime_checkable
+class IbDepthClient(Protocol):
+    """An ``IbClient`` that can also read market depth (REQ-LEAD-TICK-5)."""
+
+    def depth(self, contracts: Sequence[IbContract], levels: int) -> Sequence[IbDepth]: ...
 
 
 @dataclass(frozen=True)
@@ -459,6 +480,9 @@ class IbEndpoint:
     client_id: int
     connect_timeout: float = 5.0
     request_timeout: float = 10.0
+    #: Seconds a quote snapshot may take: IBKR ends one with missing ticks
+    #: about 11 seconds after the request.
+    snapshot_timeout: float = 13.0
     #: Reconnect attempts stop at this many seconds after the first failure.
     reconnect_deadline: float = 60.0
     readonly: bool = False

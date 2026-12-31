@@ -1,0 +1,10 @@
+kind = "better"
+link = "/plans"
+
+[title]
+en = "See where your plan's money went"
+el = "Δείτε πού πήγαν τα χρήματα του πλάνου σας"
+
+[body]
+en = "A regular plan now shows how much you put in, how much was invested and what it cost, date by date. With real money it also says when your bank transfer has to leave. If the money comes too late, you choose: skip, invest what arrived or wait."
+el = "Ένα τακτικό πλάνο δείχνει πλέον πόσα βάλατε, πόσα επενδύθηκαν και τι κόστισε κάθε φορά. Με πραγματικά χρήματα λέει και πότε πρέπει να φύγει το έμβασμα από την τράπεζά σας. Αν τα χρήματα αργήσουν, επιλέγετε εσείς: παράλειψη, επένδυση όσων έφτασαν ή αναμονή."

@@ -14,7 +14,7 @@ from pydantic import BaseModel, field_validator, model_validator
 from stonks.app import ingest_kinds
 from stonks.app.context import AppContext
 from stonks.app.errors import ValidationError
-from stonks.app.jobs import Job, JobContext, JobRunner
+from stonks.app.jobs import Job, JobContext, JobFailedWithResult, JobRunner
 from stonks.app.ownership import sees_all
 from stonks.app.pagination import Page
 from stonks.app.part_cursor import PartCursor, park_asked
@@ -38,6 +38,7 @@ from stonks.ingest.wiring import build_ingest_pipeline
 from stonks.logging import get_logger
 
 if TYPE_CHECKING:  # pragma: no cover
+    from stonks.ingest.ensure import EnsureReport
     from stonks.options.ingest import OptionIngestResult
 
 INGEST_JOB = "ingest"
@@ -77,7 +78,9 @@ IngestKind = Literal[
     "facts",
     "aggregate",
     "all_intervals",
+    "europe",
     "statement_audit",
+    "stream_final",
     "estimates",
 ]
 #: Mirrors ``stonks.ingest.sources.registry.SOURCE_IDS`` (a test pins it).
@@ -231,6 +234,9 @@ class IngestResultView(BaseModel):
     #: Metadata runs only: the failed tickers whose splits or dividends could
     #: not be read.
     events_unread: list[str] = []
+    #: The data provider did not answer, so tickers were left out. Asking
+    #: again later can work.
+    outage: bool = False
 
 
 #: The part cursor's key for the tickers whose splits or dividends no part
@@ -375,11 +381,15 @@ class IngestService:
         return IngestResultView(
             run_id=part.run_id,
             kind=part.kind,
-            status=part.status if cursor is None else total.status,
+            # a part that stopped early is an error, whatever was stored before
+            status=(
+                part.status if cursor is None or getattr(part, "not_tried", ()) else total.status
+            ),
             tickers_ok=total.tickers_ok,
             tickers_failed=total.tickers_failed,
             quality=IngestQualityView.parse(getattr(part, "quality", None)),
             events_unread=unread,
+            outage=getattr(part, "outage", False),
         )
 
     def _run_pipeline(
@@ -554,7 +564,10 @@ class IngestService:
     def _handle(self, params: dict[str, Any], ctx: JobContext) -> IngestResultView:
         request = IngestRequest.model_validate(params)
         try:
-            return self.run(request, progress=ctx)
+            view = self.run(request, progress=ctx)
+            if view.tickers_failed and not view.tickers_ok:
+                raise all_failed(self._ctx, view)
+            return view
         except Exception as exc:
             if not ctx.cancel_requested:
                 owner = self._runner.store.get(ctx.job_id).owner_id
@@ -604,6 +617,24 @@ class IngestService:
                 AuditLog(state).record(actor, action, "job", job_id, details=details)
         except Exception as exc:
             _log.error("ingest.audit_failed", action=action, job_id=job_id, error=str(exc))
+
+
+#: Why an update ended with nothing, when its run kept no sentence of its own.
+ALL_FAILED = "Every item of this update failed. An admin can see the details."
+
+
+def all_failed(ctx: AppContext, view: IngestResultView | EnsureReport) -> JobFailedWithResult:
+    """Why the job behind ``view`` fails, when its update stored nothing it
+    was asked for: the sentence its run keeps, with the raw error for
+    admins (REQ-DATA-ING-21)."""
+    with ctx.lake() as lake:
+        row = lake.con.execute(
+            "SELECT error, error_detail FROM ingest_runs WHERE id = ?", [view.run_id]
+        ).fetchone()
+    said, raw = row or (None, None)
+    failed = JobFailedWithResult(said or ALL_FAILED, view)
+    failed.with_detail(raw)
+    return failed
 
 
 _RUN_FIELDS = frozenset(IngestRunView.model_fields) - {"quality"}

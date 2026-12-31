@@ -31,6 +31,7 @@ from stonks.processes import this_owner
 from stonks.store import bar_series, restore_marks
 from stonks.store import bar_writes as _writes
 from stonks.store import instrument_ids as _ids
+from stonks.store import stream_bars as _stream_bars
 from stonks.store.bar_revisions import REVISED_COLUMNS
 from stonks.store.bars import (
     BAR_COLUMNS,
@@ -44,6 +45,7 @@ from stonks.store.bars import (
 )
 from stonks.store.duck import apply_limits, registered, watch
 from stonks.store.evidence import grade_sql
+from stonks.store.holdings_reports import standing_lines
 from stonks.store.ingest_runs import mark_done, mark_live
 from stonks.store.insider_lines import AMENDED_FORM, REPLACED_BY, replaced_by, standing
 from stonks.store.macro_lags import check_lag, default_lag_sql
@@ -56,6 +58,7 @@ from stonks.store.statement_versions import (
     estimates_known_by,
     known_versions,
 )
+from stonks.store.versions import is_late, record_current, record_late, stamp_sql, upsert_versioned
 
 MIGRATIONS_DIR = Path(__file__).parent / "migrations_duckdb"
 
@@ -578,11 +581,13 @@ class DuckDBLake:
             if is_lock_conflict(exc):
                 raise LakeLocked(self._path) from None
             raise
-        # Pin the session to UTC so tz-aware inputs (e.g. UTC intraday
-        # timestamps from EODHD) aren't silently shifted into the host's
-        # local time when they land in naive-TIMESTAMP columns.
-        self._con.execute("SET TimeZone = 'UTC'")
         try:
+            # Pin the session to UTC so tz-aware inputs (e.g. UTC intraday
+            # timestamps from EODHD) aren't silently shifted into the host's
+            # local time when they land in naive-TIMESTAMP columns. The first
+            # statement: on a database DuckDB gave up it fails, and a
+            # connection left open here would keep that database alive.
+            self._con.execute("SET TimeZone = 'UTC'")
             # memory_limit, spill folder and threads (store/duck.py): DuckDB's
             # default would let the lake take 80 percent of RAM inside the app.
             apply_limits(self._con)
@@ -1205,8 +1210,8 @@ class DuckDBLake:
                 count = store.upsert(columns(frame, _BAR_COLS))
         finally:
             store.revision_sink = None
-        if revised:
-            self._append_bar_revisions(pd.concat(revised, ignore_index=True), run_id, source)
+            if revised:  # also after a failure: the years before it are replaced
+                self._append_bar_revisions(pd.concat(revised, ignore_index=True), run_id, source)
         return count
 
     @contextmanager
@@ -1237,13 +1242,26 @@ class DuckDBLake:
     def _record_bar_write(self, frame: pd.DataFrame, tag: _writes.WriteTag) -> None:
         if self.read_only or not self._has_table(_writes.TABLE):
             return
+        own = self.bar_backend == "parquet"
         _writes.record(
             self.con,
             frame,
             tag,
-            own_transaction=self.bar_backend == "parquet",
+            own_transaction=own,
             stored_span=lambda ticker, interval: self.bar_spans([ticker], interval).get(ticker),
         )
+        if not frame.empty and self._has_table(_stream_bars.TABLE):
+            _stream_bars.record(self.con, frame, tag, own_transaction=own)
+
+    def stream_coverage(
+        self, ticker: str, interval: Interval, start: Any, end: Any
+    ) -> dict[datetime, str]:
+        """The streamed bars of a series inside ``[start, end]`` (naive UTC)
+        that the vendor's final bars have not replaced yet, with what their
+        volume covers: ``full``, ``venue`` or ``none`` (REQ-LEAD-LIVE-11)."""
+        if not self.has_stream_bars():
+            return {}
+        return _stream_bars.coverage(self.con, ticker, interval.code, start, end)
 
     def bar_spans(
         self, tickers: list[str], interval: Interval | str
@@ -1285,6 +1303,11 @@ class DuckDBLake:
         span = self.bar_spans([ticker], interval).get(ticker)
         if span is not None:
             _writes.label_series(self.con, ticker, interval.code, *span, basis)
+
+    def has_stream_bars(self) -> bool:
+        """Whether the lake records which bars the stream wrote (lake
+        migration 046)."""
+        return self._has_table(_stream_bars.TABLE)
 
     def bar_writes(self, tickers: Iterable[str]) -> pd.DataFrame:
         """Every source that wrote a series of ``tickers``, newest write
@@ -1397,12 +1420,18 @@ class DuckDBLake:
 
         Target must be a strictly coarser interval than source (the whole
         point of aggregation is upsampling duration).
+
+        A bar that would hold a minute of the live stream waits for the
+        vendor's final minutes, so a live price never becomes a daily close
+        (REQ-LEAD-LIVE-7).
         """
         if target.seconds <= source.seconds:
             raise ValueError(
                 f"target interval {target.code} must be coarser than source {source.code}"
             )
-        added = self._bars.aggregate(ticker, source, target)
+        added = self._bars.aggregate(
+            ticker, source, target, skip=self._live_buckets(ticker, source, target)
+        )
         span = "SELECT MIN(timestamp), MAX(timestamp) FROM "
         read = self.con.execute(span + self.bars_for([ticker], source)).fetchone()
         built = self.con.execute(span + self.bars_for([ticker], target)).fetchone()
@@ -1413,6 +1442,18 @@ class DuckDBLake:
                 _writes.WriteTag(f"aggregate:{source.code}"),
             )
         return added
+
+    def _live_buckets(self, ticker: str, source: Interval, target: Interval) -> list[datetime]:
+        """The ``target`` bars that hold a streamed ``source`` bar."""
+        if not source.is_intraday or not self.has_stream_bars():
+            return []
+        rows = self.con.execute(
+            f"SELECT DISTINCT time_bucket({target.duckdb_interval}, timestamp)"
+            f" FROM {_stream_bars.TABLE} WHERE ticker = ? AND interval = ? ORDER BY 1",
+            [ticker, source.code],
+        ).fetchall()
+        # a day's bucket comes back as a date
+        return [r[0] if isinstance(r[0], datetime) else day_start(r[0]) for r in rows]
 
     # ---- prices (back-compat shim over daily bars) -------------------------
 
@@ -1477,10 +1518,9 @@ class DuckDBLake:
 
         1. We reindex up to the full column set so absent columns land
            as NULL on first INSERT.
-        2. On UPDATE conflict we use ``COALESCE(EXCLUDED.col, <table>.col)``
-           so a NULL coming in from the input does **not** overwrite a
-           prior non-NULL value. Real values overwrite (the typical
-           "vendor restated revenue" case); absences are preserved.
+        2. A NULL coming in does **not** overwrite a prior non-NULL value
+           (:meth:`_upsert`). Real values overwrite (the typical "vendor
+           restated revenue" case); absences are preserved.
 
         The PK columns must be present and non-NULL; the table's NOT
         NULL constraint catches NULL-valued PKs but the column-presence
@@ -1490,7 +1530,7 @@ class DuckDBLake:
         ``<table>_versions`` (migration 018), stamped ``known_at`` (now, in
         naive UTC, unless given): the full merged row, so a point-in-time
         read can pick the version known at a decision (P12). Re-sending the
-        same numbers adds no version. Each version carries its evidence grade
+        same numbers adds no version (:mod:`stonks.store.versions`). Each version carries its evidence grade
         (REQ-LEAD-HIST-1, :mod:`stonks.store.evidence`): ``as_filed`` marks
         rows read from the filing itself.
         """
@@ -1508,92 +1548,16 @@ class DuckDBLake:
             )
         widened = df.reindex(columns=list(cols))
         stamp = known_at if known_at is not None else datetime.now(UTC).replace(tzinfo=None)
-        with self.transaction():
-            count = self._upsert_preserve_nulls(widened, table=table, cols=cols, pk=_STATEMENT_PK)
-            self._record_statement_versions(widened, table, cols, stamp, as_filed=as_filed)
-        return count
-
-    def _record_statement_versions(
-        self,
-        df: pd.DataFrame,
-        table: str,
-        cols: tuple[str, ...],
-        known_at: datetime,
-        *,
-        as_filed: bool = False,
-    ) -> None:
-        """Append the current row of each upserted period to
-        ``<table>_versions`` unless it equals that period's latest version.
-        A version already stamped ``known_at`` is replaced."""
-        versions = f"{table}_versions"
-        same_key = " AND ".join(
-            f"k.{c} = t.{c}" if c != "period_end" else "CAST(k.period_end AS DATE) = t.period_end"
-            for c in _STATEMENT_PK
+        grade = grade_sql(stamp_sql(stamp), "t.filing_date", "TRUE" if as_filed else "FALSE")
+        return upsert_versioned(
+            self,
+            widened,
+            table=table,
+            cols=cols,
+            pk=_STATEMENT_PK,
+            known_at=stamp,
+            extra={"evidence_grade": grade},
         )
-        unchanged = " AND ".join(f"v.{c} IS NOT DISTINCT FROM t.{c}" for c in cols)
-        keys = _last_per_key(pd.DataFrame(df[list(_STATEMENT_PK)]), _STATEMENT_PK)
-        with self._registered(keys, "_keys"):
-            self.con.execute(
-                f"DELETE FROM {versions} t WHERE t.known_at = ?"
-                f" AND EXISTS (SELECT 1 FROM _keys k WHERE {same_key})",
-                [known_at],
-            )
-            self.con.execute(
-                f"""
-                INSERT INTO {versions} ({", ".join(cols)}, known_at, evidence_grade)
-                SELECT {", ".join(f"t.{c}" for c in cols)}, CAST(? AS TIMESTAMP),
-                       {grade_sql("CAST(? AS TIMESTAMP)", "t.filing_date", "CAST(? AS BOOLEAN)")}
-                  FROM {table} t
-                 WHERE EXISTS (SELECT 1 FROM _keys k WHERE {same_key})
-                   AND NOT EXISTS (
-                        SELECT 1
-                          FROM (SELECT *, row_number() OVER (
-                                    PARTITION BY ticker, period_end, frequency
-                                    ORDER BY known_at DESC) AS rn
-                                  FROM {versions}
-                                 WHERE ticker IN (SELECT DISTINCT ticker FROM _keys)) v
-                         WHERE v.rn = 1 AND {unchanged})
-                """,
-                [known_at, as_filed, known_at],
-            )
-
-    def _upsert_preserve_nulls(
-        self,
-        df: pd.DataFrame,
-        *,
-        table: str,
-        cols: tuple[str, ...],
-        pk: tuple[str, ...],
-    ) -> int:
-        """Variant of :meth:`_upsert` that uses ``COALESCE(EXCLUDED.col,
-        <table>.col)`` in the UPDATE clause so a NULL in the input does
-        not overwrite a prior non-NULL value.
-
-        Used by the wide statement upserts where "vendor omitted this
-        line item" must not be confused with "vendor restated this line
-        to NULL". For tables where the input row is always complete
-        (e.g. ``dividends``, ``insider_transactions``), prefer the
-        plain :meth:`_upsert` so explicit deletions can land.
-
-        EXCLUDED is cast to each column's declared type so a sparse
-        DataFrame (whose absent columns arrive as ``DOUBLE`` NaN after
-        ``reindex``) can be coalesced against ``DATE`` / ``VARCHAR``
-        columns without DuckDB's strict-type binder rejecting the mix.
-        """
-        if df.empty:
-            return 0
-        col_types = self._column_types(table)
-        non_pk = [c for c in cols if c not in pk]
-        update_clause = ", ".join(
-            f"{c} = COALESCE(CAST(EXCLUDED.{c} AS {col_types[c]}), {table}.{c})" for c in non_pk
-        )
-        with self._registered(_last_per_key(columns(df, cols), pk)):
-            self.con.execute(
-                f"INSERT INTO {table} ({', '.join(cols)}) "
-                f"SELECT {', '.join(cols)} FROM _in "
-                f"ON CONFLICT ({', '.join(pk)}) DO UPDATE SET {update_clause}"
-            )
-        return len(df)
 
     def _column_types(self, table: str) -> dict[str, str]:
         """``{column → declared type}`` for ``table``, cached per table.
@@ -1939,6 +1903,42 @@ class DuckDBLake:
             [lo, lo, lo, lo, list(tickers), str(interval), hi],
         ).fetchdf()
 
+    def bar_holes(
+        self, tickers: list[str], interval: Interval, start: Any, end: Any, days: int
+    ) -> dict[str, list[tuple[date, date]]]:
+        """``{ticker: holes}`` of the bars of ``interval`` in ``[start, end]``:
+        each stretch of more than ``days`` calendar days without a bar
+        between two days that have one, oldest first (tickers with none are
+        absent)."""
+        if not tickers:
+            return {}
+        rows = self.con.execute(
+            f"""
+            WITH held AS (
+                SELECT DISTINCT ticker, CAST(timestamp AS DATE) AS day
+                  FROM {self.bars_for(tickers, interval)}
+                 WHERE ticker = ANY(?) AND interval = ? AND timestamp BETWEEN ? AND ?
+            ), steps AS (
+                SELECT ticker, day,
+                       LAG(day) OVER (PARTITION BY ticker ORDER BY day) AS before
+                  FROM held
+            )
+            SELECT ticker, before + 1, day - 1 FROM steps
+             WHERE day - before - 1 > ? ORDER BY ticker, day
+            """,
+            [
+                list(tickers),
+                str(interval),
+                day_start(_as_calendar_date(start)),
+                day_end(_as_calendar_date(end)),
+                days,
+            ],
+        ).fetchall()
+        out: dict[str, list[tuple[date, date]]] = {}
+        for ticker, first, last in rows:
+            out.setdefault(ticker, []).append((first, last))
+        return out
+
     def quarantine_counts(
         self, tickers: list[str], interval: Interval, start: Any, end: Any
     ) -> dict[str, int]:
@@ -2087,6 +2087,7 @@ class DuckDBLake:
             table="universe_membership",
             cols=self._UNIVERSE_MEMBERSHIP_COLS,
             pk=("universe_id", "ticker", "start_date"),
+            nulls_overwrite=True,  # a NULL end reopens the span
         )
         self._assign_instrument_ids([str(t) for t in df["ticker"].unique()], profiles=False)
         return count
@@ -2889,6 +2890,8 @@ class DuckDBLake:
         "put_call",
         "investment_discretion",
         "source",
+        "report_role",
+        "amendment_number",
     )
 
     def upsert_corporate_filings(self, df: pd.DataFrame) -> int:
@@ -3032,8 +3035,33 @@ class DuckDBLake:
     def get_institutional_holdings(
         self, *, ticker: str | None = None, cusip: str | None = None, filer_cik: str | None = None
     ) -> pd.DataFrame:
-        """Holdings report lines for one security (by ticker or CUSIP) or one
-        filer, oldest report first."""
+        """Holdings lines for one security (by ticker or CUSIP) or one filer
+        as known today, oldest report first: a restatement took the place of
+        the quarter's earlier reports, and new holdings are added to them.
+        ``resolution`` says how each quarter was put together
+        (:mod:`stonks.store.holdings_reports`)."""
+        lines = self.get_institutional_holding_versions(
+            ticker=ticker, cusip=cusip, filer_cik=filer_cik
+        )
+        reports = self.get_institutional_reports(lines["filer_cik"].unique().tolist())
+        return standing_lines(lines, reports).reset_index(drop=True)
+
+    def get_institutional_reports(self, filers: Sequence[str]) -> pd.DataFrame:
+        """One row per stored holdings report of these managers (CIKs)."""
+        cols = "accession_number, filer_cik, report_period, filing_date, known_at"
+        df = self.con.execute(
+            f"SELECT DISTINCT {cols}, report_role, amendment_number"
+            " FROM institutional_holdings WHERE filer_cik = ANY(?)"
+            " ORDER BY known_at, accession_number",
+            [list(filers)],
+        ).fetchdf()
+        return _dates_to_python(df, ("report_period", "filing_date"))
+
+    def get_institutional_holding_versions(
+        self, *, ticker: str | None = None, cusip: str | None = None, filer_cik: str | None = None
+    ) -> pd.DataFrame:
+        """Every stored holdings line for one security or one filer, amended
+        reports beside what they amend, oldest report first."""
         clauses: list[str] = []
         params: list[Any] = []
         for column, value in (("ticker", ticker), ("cusip", cusip), ("filer_cik", filer_cik)):
@@ -3120,6 +3148,13 @@ class DuckDBLake:
             params,
         ).fetchdf()
         return _dates_to_python(df, ("period_start", "period_end", "filing_date"))
+
+    def get_european_facts(self, tickers: Sequence[str] | None = None) -> pd.DataFrame:
+        """Stored versions of EU and UK companies' yearly figures
+        (:mod:`stonks.store.european_facts`), oldest known first."""
+        from stonks.store.european_facts import read_european_facts
+
+        return read_european_facts(self, tickers)
 
     def tickers_by_cusip(self, cusips: Sequence[str]) -> dict[str, str]:
         """``cusip -> instrument id`` for the CUSIPs the lake knows. Where a
@@ -3218,15 +3253,11 @@ class DuckDBLake:
         default)."""
         if df.empty:
             return 0
-        count = self._upsert_preserve_nulls(
-            df.reindex(columns=list(self._INSTRUMENT_PROFILE_COLS)),
-            table="instruments",
-            cols=self._INSTRUMENT_PROFILE_COLS,
-            pk=("id",),
-        )
         stamp = known_at if known_at is not None else datetime.now(UTC).replace(tzinfo=None)
+        frame = df.reindex(columns=list(self._INSTRUMENT_PROFILE_COLS))
+        with self.transaction():
+            count = self._upsert_profiles(frame, stamp)
         tickers = [str(t) for t in df["id"].dropna().unique()]
-        self._record_sector_versions(tickers, stamp)
         self._assign_instrument_ids(tickers, profiles=True)
         return count
 
@@ -3271,30 +3302,34 @@ class DuckDBLake:
         ).fetchall()
         return {str(r[0]) for r in rows}
 
-    def _record_sector_versions(self, tickers: list[str], known_at: datetime) -> None:
-        """Append the current sector of each of ``tickers`` whose label
-        differs from its latest version (or has none yet)."""
-        if not tickers:
-            return
-        self.con.execute(
-            """
-            INSERT OR REPLACE INTO instrument_sector_versions (ticker, sector, gic_sector, known_at)
-            SELECT i.id, i.sector, i.gic_sector, ?
-              FROM instruments i
-              LEFT JOIN (
-                    SELECT ticker, sector, gic_sector,
-                           ROW_NUMBER() OVER (PARTITION BY ticker ORDER BY known_at DESC) AS rn
-                      FROM instrument_sector_versions
-                     WHERE ticker = ANY(?)
-                   ) v ON v.ticker = i.id AND v.rn = 1
-             WHERE i.id = ANY(?)
-               AND (i.sector IS NOT NULL OR i.gic_sector IS NOT NULL)
-               AND (v.ticker IS NULL
-                    OR v.sector IS DISTINCT FROM i.sector
-                    OR v.gic_sector IS DISTINCT FROM i.gic_sector)
-            """,
-            [known_at, tickers, tickers],
+    def _upsert_profiles(self, frame: pd.DataFrame, known_at: datetime) -> int:
+        """Store the profiles, and their sectors as versions stamped
+        ``known_at``. ``instruments`` holds the newest sector, so one from
+        before the newest version goes to the versions only."""
+        count = len(frame)
+        frame = _last_per_key(frame, ("id",))
+        labels = columns(frame, ("id", "sector", "gic_sector")).rename(columns={"id": "ticker"})
+        where: Any = {
+            "versions": "instrument_sector_versions",
+            "cols": ("ticker", "sector", "gic_sector"),
+            "pk": ("ticker",),
+            "known_at": known_at,
+        }
+        late = is_late(self, labels, versions=where["versions"], pk=where["pk"], known_at=known_at)
+        said = masked(labels, late & (labels["sector"].notna() | labels["gic_sector"].notna()))
+        if not said.empty:
+            record_late(self, said, **where)
+        if late.any():
+            frame = frame.assign(
+                sector=frame["sector"].mask(late), gic_sector=frame["gic_sector"].mask(late)
+            )
+        self._upsert(frame, table="instruments", cols=self._INSTRUMENT_PROFILE_COLS, pk=("id",))
+        labelled = (
+            "(SELECT id AS ticker, sector, gic_sector FROM instruments"
+            " WHERE sector IS NOT NULL OR gic_sector IS NOT NULL)"
         )
+        record_current(self, masked(labels, ~late), current=labelled, **where)
+        return count
 
     def upsert_crypto_profile(self, df: pd.DataFrame) -> int:
         return self._upsert(
@@ -3343,97 +3378,15 @@ class DuckDBLake:
         if df.empty:
             return 0
         stamp = known_at if known_at is not None else datetime.now(UTC).replace(tzinfo=None)
-        with self.transaction():
-            count = self._upsert(
-                df,
-                table="macro_indicators",
-                cols=self._MACRO_INDICATOR_COLS,
-                pk=_MACRO_PK,
-            )
-            self._record_macro_versions(df, stamp)
-        return count
-
-    def _record_macro_versions(self, df: pd.DataFrame, known_at: datetime) -> None:
-        """The macro rows just upserted, in ``macro_indicators_versions``."""
-        self._record_observation_versions(
+        return upsert_versioned(
+            self,
             df,
             table="macro_indicators",
             cols=self._MACRO_INDICATOR_COLS,
             pk=_MACRO_PK,
-            known_at=known_at,
-            narrow="indicator",
+            known_at=stamp,
+            nulls_overwrite=True,
         )
-
-    def _record_observation_versions(
-        self,
-        df: pd.DataFrame,
-        *,
-        table: str,
-        cols: tuple[str, ...],
-        pk: tuple[str, ...],
-        known_at: datetime,
-        narrow: str,
-    ) -> None:
-        """Append the current row of each upserted observation to
-        ``<table>_versions`` unless it equals the version known at
-        ``known_at``. A version already stamped ``known_at`` is replaced.
-        ``pk`` holds an ``observation_date``. ``narrow`` is the key column
-        that limits the versions read to the series in ``df``.
-
-        A stamp older than an observation's newest version (a replay or a
-        backfill) lands in its place in time, and the current row goes back
-        to the newest version, so the current table stays the latest view."""
-        versions = f"{table}_versions"
-        key = ", ".join(pk)
-        same_key = " AND ".join(
-            f"k.{c} = t.{c}"
-            if c != "observation_date"
-            else "CAST(k.observation_date AS DATE) = t.observation_date"
-            for c in pk
-        )
-        unchanged = " AND ".join(f"v.{c} IS NOT DISTINCT FROM t.{c}" for c in cols)
-        keys = _last_per_key(pd.DataFrame(df[list(pk)]), pk)
-        with self._registered(keys, "_keys"):
-            self.con.execute(
-                f"DELETE FROM {versions} t WHERE t.known_at = ?"
-                f" AND EXISTS (SELECT 1 FROM _keys k WHERE {same_key})",
-                [known_at],
-            )
-            self.con.execute(
-                f"""
-                INSERT INTO {versions} ({", ".join(cols)}, known_at)
-                SELECT {", ".join(f"t.{c}" for c in cols)}, CAST(? AS TIMESTAMP)
-                  FROM {table} t
-                 WHERE EXISTS (SELECT 1 FROM _keys k WHERE {same_key})
-                   AND NOT EXISTS (
-                        SELECT 1
-                          FROM (SELECT *, row_number() OVER (
-                                    PARTITION BY {key}
-                                    ORDER BY known_at DESC) AS rn
-                                  FROM {versions}
-                                 WHERE {narrow} IN (SELECT DISTINCT {narrow} FROM _keys)
-                                   AND known_at <= CAST(? AS TIMESTAMP)) v
-                         WHERE v.rn = 1 AND {unchanged})
-                """,
-                [known_at, known_at],
-            )
-            values = [c for c in cols if c not in pk]
-            self.con.execute(
-                f"""
-                UPDATE {table} t
-                   SET {", ".join(f"{c} = n.{c}" for c in values)}
-                  FROM (SELECT * FROM (
-                            SELECT *, row_number() OVER (
-                                       PARTITION BY {key}
-                                       ORDER BY known_at DESC) AS rn
-                              FROM {versions}
-                             WHERE {narrow} IN (SELECT DISTINCT {narrow} FROM _keys))
-                         WHERE rn = 1 AND known_at > CAST(? AS TIMESTAMP)) n
-                 WHERE {same_key.replace("k.", "n.")}
-                   AND EXISTS (SELECT 1 FROM _keys k WHERE {same_key})
-                """,
-                [known_at],
-            )
 
     def upsert_defi_tvl(self, df: pd.DataFrame) -> int:
         """Upsert daily DeFi TVL observations keyed by
@@ -3483,17 +3436,14 @@ class DuckDBLake:
         if df.empty:
             return 0
         stamp = known_at if known_at is not None else SYSTEM_CLOCK.now().replace(tzinfo=None)
-        with self.transaction():
-            count = self._upsert(df, table="fx_rates", cols=self._FX_RATE_COLS, pk=self._FX_RATE_PK)
-            self._record_observation_versions(
-                df,
-                table="fx_rates",
-                cols=self._FX_RATE_COLS,
-                pk=self._FX_RATE_PK,
-                known_at=stamp,
-                narrow="base_currency",
-            )
-        return count
+        return upsert_versioned(
+            self,
+            df,
+            table="fx_rates",
+            cols=self._FX_RATE_COLS,
+            pk=self._FX_RATE_PK,
+            known_at=stamp,
+        )
 
     def get_fx_rates(
         self,
@@ -3862,39 +3812,16 @@ class DuckDBLake:
         so the next refresh no longer erases the history."""
         if df.empty:
             return 0
-        cols, pk = self._ANALYST_FORECASTS_COLS, self._ANALYST_FORECASTS_PK
-        df = df.reindex(columns=list(cols))
+        cols = self._ANALYST_FORECASTS_COLS
         stamp = known_at if known_at is not None else SYSTEM_CLOCK.now().replace(tzinfo=None)
-        same_key = " AND ".join(f"k.{c} = t.{c}" for c in pk)
-        latest_key = " AND ".join(f"l.{c} = t.{c}" for c in pk)
-        unchanged = " AND ".join(f"l.{c} IS NOT DISTINCT FROM t.{c}" for c in cols)
-        with self.transaction():
-            count = self._upsert(df, table="analyst_forecasts", cols=cols, pk=pk)
-            keys = _last_per_key(df, pk)[list(pk)]
-            with self._registered(pd.DataFrame(keys), "_keys"):
-                self.con.execute(
-                    "DELETE FROM analyst_forecasts_versions t WHERE t.known_at = ?"
-                    f" AND EXISTS (SELECT 1 FROM _keys k WHERE {same_key})",
-                    [stamp],
-                )
-                self.con.execute(
-                    f"""
-                    INSERT INTO analyst_forecasts_versions ({", ".join(cols)}, known_at)
-                    SELECT {", ".join(f"t.{c}" for c in cols)}, CAST(? AS TIMESTAMP)
-                      FROM analyst_forecasts t
-                     WHERE EXISTS (SELECT 1 FROM _keys k WHERE {same_key})
-                       AND NOT EXISTS (
-                            SELECT 1
-                              FROM (SELECT *, row_number() OVER (
-                                        PARTITION BY {", ".join(pk)}
-                                        ORDER BY known_at DESC) AS rn
-                                      FROM analyst_forecasts_versions
-                                     WHERE ticker IN (SELECT DISTINCT ticker FROM _keys)) l
-                             WHERE l.rn = 1 AND {latest_key} AND {unchanged})
-                    """,
-                    [stamp],
-                )
-        return count
+        return upsert_versioned(
+            self,
+            df.reindex(columns=list(cols)),
+            table="analyst_forecasts",
+            cols=cols,
+            pk=self._ANALYST_FORECASTS_PK,
+            known_at=stamp,
+        )
 
     def get_analyst_forecast_versions(self, ticker: str) -> pd.DataFrame:
         """Every stored version of ``ticker``'s estimates (DuckDB 037): the
@@ -4021,8 +3948,15 @@ class DuckDBLake:
         cols: tuple[str, ...],
         pk: tuple[str, ...],
         natural_key_sql: str | None = None,
+        nulls_overwrite: bool = False,
     ) -> int:
-        """Last-write-wins upsert of ``cols`` keyed on ``pk``.
+        """Upsert ``cols`` keyed on ``pk``. A real value overwrites the
+        stored one. A NULL does not: a source that leaves a field out knows
+        less, it did not take the value back.
+
+        Where NULL is itself an answer (an observation the vendor withdrew,
+        a membership that is open again, a bar as the vendor has it now)
+        pass ``nulls_overwrite``.
 
         With ``natural_key_sql``, the table's conflict target is a
         ``natural_key`` column computed from ``pk`` by that SQL expression
@@ -4034,7 +3968,15 @@ class DuckDBLake:
             return 0
         non_pk = [c for c in cols if c not in pk]
         if non_pk:
-            action = "DO UPDATE SET " + ", ".join(f"{c} = EXCLUDED.{c}" for c in non_pk)
+            # The cast lets a column that is NULL in the whole frame (a DOUBLE
+            # to DuckDB) meet a DATE or a VARCHAR.
+            types = self._column_types(table)
+            action = "DO UPDATE SET " + ", ".join(
+                f"{c} = EXCLUDED.{c}"
+                if nulls_overwrite
+                else f"{c} = COALESCE(CAST(EXCLUDED.{c} AS {types[c]}), {table}.{c})"
+                for c in non_pk
+            )
         else:
             action = "DO NOTHING"
         insert_cols = ", ".join(cols)

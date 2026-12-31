@@ -53,6 +53,7 @@ from stonks.accounts.models import UiLanguage, stored_role
 from stonks.accounts.users import normalize_email
 from stonks.app.errors import ConflictError, FieldError, NotFoundError, ValidationError
 from stonks.auth import lockout
+from stonks.auth.client_key import rate_key
 from stonks.auth.credentials import (
     hash_secret,
     looks_like_api_token,
@@ -422,7 +423,7 @@ class AuthService:
             state.execute(
                 "INSERT INTO login_attempts (email, ip, stage, success, created_at)"
                 " VALUES (NULL, ?, 'token', 0, ?)",
-                [ip, _iso(now)],
+                [rate_key(ip), _iso(now)],
             )
 
     def _reserve(
@@ -446,7 +447,7 @@ class AuthService:
                 [row] = state.execute(
                     "INSERT INTO login_attempts (email, ip, stage, success, created_at)"
                     " VALUES (?, ?, ?, 0, ?) RETURNING id",
-                    [email, ip, stage, _iso(now)],
+                    [email, rate_key(ip), stage, _iso(now)],
                 ).fetchall()
                 attempt_id = int(row[0])
         except BaseException:
@@ -770,12 +771,21 @@ class AuthService:
             row = self._auth_row(state, user.id)
             enrolled = row["mfa_enrolled_at"] is not None
             passkey = enrolled and bool(self._known_passkeys(state, user.id))
+            # Hashed before the write lock is taken: a hash is slow on
+            # purpose, and every other write would wait for it.
+            upgraded = (
+                self._hasher.hash(password)
+                if stored and (match == "legacy" or self._hasher.needs_rehash(stored))
+                else None
+            )
             with state.transaction():
                 self._succeeded(state, attempt)
-                if stored and (match == "legacy" or self._hasher.needs_rehash(stored)):
+                if upgraded is not None:
+                    # Only over the hash that was checked: a password changed
+                    # meanwhile stays.
                     state.execute(
-                        "UPDATE users SET password_hash = ? WHERE id = ?",
-                        [self._hasher.hash(password), user.id],
+                        "UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?",
+                        [upgraded, user.id, stored],
                     )
                 session = self._open_session(
                     state, user.id, mfa_verified=False, ip=ip, user_agent=user_agent

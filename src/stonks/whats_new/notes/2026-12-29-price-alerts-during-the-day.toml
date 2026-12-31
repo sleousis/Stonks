@@ -1,0 +1,10 @@
+kind = "better"
+link = "/watchlists"
+
+[title]
+en = "Price alerts can reach you during the day"
+el = "Οι ειδοποιήσεις τιμών μπορούν να σας βρουν μέσα στην ημέρα"
+
+[body]
+en = "If your data plan includes real-time prices, Stonks now watches your price alerts while the market is open and tells you when a price is reached. Without real-time prices, alerts are still checked on the closing price of each day."
+el = "Αν το πρόγραμμα δεδομένων σας περιλαμβάνει τιμές σε πραγματικό χρόνο, το Stonks παρακολουθεί πλέον τις ειδοποιήσεις τιμών σας όσο είναι ανοιχτή η αγορά και σας ενημερώνει μόλις μια τιμή επιτευχθεί. Χωρίς τιμές σε πραγματικό χρόνο, οι ειδοποιήσεις ελέγχονται όπως πριν στην τιμή κλεισίματος κάθε ημέρας."

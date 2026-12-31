@@ -32,6 +32,9 @@ class EodhdCallCosts(BaseModel):
     macro: int = Field(default=10, ge=0)
     #: One whole exchange's bars for one day (``/eod-bulk-last-day``).
     bulk_day: int = Field(default=100, ge=0)
+    #: One window of trade by trade history (``/ticks``). The vendor's pages
+    #: disagree on it, so correct it here when the account shows another cost.
+    ticks: int = Field(default=1, ge=0)
     #: The account's own usage (``/user``), which EODHD does not count.
     user: int = Field(default=0, ge=0)
 
@@ -46,6 +49,7 @@ class EodhdCallCosts(BaseModel):
             ("/intraday/", self.intraday),
             ("/news", self.news),
             ("/sentiments", self.sentiment),
+            ("/ticks/", self.ticks),
             ("/user", self.user),
         )
 
@@ -117,8 +121,11 @@ class EnsureSettings(BaseModel):
     bulk_max_days: int = Field(default=5, ge=1, le=31)
     #: ...across at least this many tickers.
     bulk_min_tickers: int = Field(default=20, ge=1)
-    #: Fetches kept in flight ahead of the writer (bounds memory).
+    #: Tickers fetched ahead of the writer.
     prefetch_window: int = Field(default=64, ge=1)
+    #: Bars fetched ahead of the writer, about (bounds memory: a bar takes
+    #: over 1 KB). One ticker is always fetched ahead, however long.
+    prefetch_bars: int = Field(default=500_000, ge=1)
     #: Empty answers for the last this-many days are asked again next time
     #: (the vendor may not have published them yet).
     settle_days: int = Field(default=14, ge=0)

@@ -26,7 +26,9 @@ COMPUTE = {
     "get_factor_values",
     "get_factor_value_sources",
     "run_screen",
+    "explain_ranking_score",
     "get_ranking_scores",
+    "get_moves_together",
 }
 
 

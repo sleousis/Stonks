@@ -12,7 +12,7 @@ import {
   untracked,
 } from '@angular/core';
 
-import type { BlockCatalogue, FlowDocument } from '../../../api/models';
+import type { BlockCatalogue, FlowDocument, FlowNote } from '../../../api/models';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { BlockValueMark } from './block-value';
 import { flashChanged } from './flash';
@@ -22,6 +22,7 @@ import {
   type Lane,
   nameOf,
   neverSells,
+  notesOf,
   say,
   sellsWords,
   sentenceOf,
@@ -33,8 +34,12 @@ export interface Said {
   id: string;
   name: string;
   sentence: string;
+  /** What to say beside it: names chosen with hindsight, with their day (REQ-FLOW-BLOCK-16). */
+  notes: string[];
   /** Not used: it does not reach Holdings (REQ-FLOW-WIRE-5). */
   unused: boolean;
+  /** Switched off by a person (REQ-FLOW-WIRE-6). */
+  off: boolean;
 }
 
 export interface SaidLane {
@@ -52,7 +57,10 @@ export function flowSentences(
   doc: FlowDocument | null,
   catalogue: BlockCatalogue | null,
   unused: readonly string[] = [],
+  off: readonly string[] = [],
+  notes: readonly FlowNote[] = [],
 ): SaidLane[] {
+  const byBlock = notesOf(notes);
   return stepLanes(doc, catalogue)
     .filter((l) => l.rows.length)
     .map((l) => ({
@@ -62,7 +70,9 @@ export function flowSentences(
         id: row.block.id,
         name: nameOf(row),
         sentence: sentenceOf(row.block, doc, catalogue),
+        notes: byBlock.get(row.block.id) ?? [],
         unused: unused.includes(row.block.id),
+        off: off.includes(row.block.id),
       })),
     }));
 }
@@ -89,7 +99,7 @@ export function flowSentences(
                   class="said"
                   [attr.data-block]="s.id"
                   [class.selected]="selected() === s.id"
-                  [class.unused]="s.unused"
+                  [class.unused]="s.unused || s.off"
                   [class.off-path]="!!live?.path() && !live?.path()?.has(s.id)"
                   [class.said-no]="live?.firstNo() === s.id"
                   [attr.aria-current]="selected() === s.id ? 'true' : null"
@@ -97,10 +107,15 @@ export function flowSentences(
                 >
                   <span class="said-name">{{ s.name }}.</span>
                   <span class="said-sentence">{{ s.sentence }}</span>
-                  @if (s.unused) {
+                  @for (note of s.notes; track $index) {
+                    <span class="said-note">{{ note }}</span>
+                  }
+                  @if (s.off) {
+                    <span class="said-unused">{{ 'Off, so it changes nothing.' | t }}</span>
+                  } @else if (s.unused) {
                     <span class="said-unused">{{ 'Not used, so it changes nothing.' | t }}</span>
                   }
-                  @if (live?.byId()?.get(s.id); as v) {
+                  @if (!s.off && live?.byId()?.get(s.id); as v) {
                     <app-block-value
                       class="said-value"
                       [value]="v"
@@ -209,6 +224,11 @@ export function flowSentences(
       font-weight: var(--weight-semibold);
       margin-right: 0.35em;
     }
+    .said-note {
+      display: block;
+      color: var(--warn);
+      font-size: var(--text-sm);
+    }
     .said-unused {
       display: block;
       color: var(--muted);
@@ -276,6 +296,8 @@ export class FlowWords {
       this.editor.document(),
       this.editor.catalogue(),
       this.editor.check()?.unused ?? [],
+      this.editor.check()?.off ?? [],
+      this.editor.flow()?.notes,
     ),
   );
   protected readonly sells = computed(() => sellsWords(this.editor.document()));

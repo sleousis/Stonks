@@ -122,6 +122,14 @@ describe('FlowEditor', () => {
     expect((await answer([])).edits).toEqual([BACK]);
   });
 
+  it('a change of many edits, as a group moved or a proposal taken, is one step (REQ-FLOW-MAP-6)', async () => {
+    void editor.apply([SET, { op: 'set_text', name: 'New' }], { label: 'both' });
+    await answer([BACK, { op: 'set_text', name: 'Old' }]);
+    expect(editor.undoDepth()).toBe(1);
+    void editor.undo();
+    expect((await answer([])).edits).toEqual([BACK, { op: 'set_text', name: 'Old' }]);
+  });
+
   it('keeps more than 100 steps', async () => {
     for (let i = 0; i < 120; i++) {
       void editor.apply([{ ...SET, set: { period: 20 + i } }], { label: `step ${i}` });
@@ -190,6 +198,8 @@ describe('FlowEditor', () => {
     expect(await done).toBe(false);
     expect(editor.flow()!.revision).toBe('other');
     expect(editor.refusal()!.message).toContain('changed somewhere else');
+    // Undo cannot cross into it: earlier ones come back from Versions.
+    expect(editor.refusal()!.message).toContain('Versions');
     expect(editor.canUndo()).toBe(false);
   });
 

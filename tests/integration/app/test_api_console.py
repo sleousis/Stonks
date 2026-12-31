@@ -59,6 +59,23 @@ def test_positions_carry_cost_basis_and_unrealized_pnl(client, settings, seeded)
     assert body["cost_basis"] == pytest.approx(pos["cost_basis"])
 
 
+def test_a_delisted_holding_keeps_its_last_price_and_says_so(client, settings, seeded):
+    """REQ-LEAD-BRK-14. The other prices are just as old, so only the
+    delisting tells the two apart."""
+    from stonks.store.lake import DuckDBLake
+
+    [before] = client.get("/api/portfolio", headers=AUTH).json()["positions"]
+    assert before["not_trading"] is None
+    with DuckDBLake(settings.lake.path) as lake:
+        lake.con.execute(
+            "UPDATE instruments SET is_delisted = TRUE, delisting_reason = 'merger'"
+            " WHERE id = 'UP.US'"
+        )
+    [after] = client.get("/api/portfolio", headers=AUTH).json()["positions"]
+    assert after == {**before, "not_trading": "taken_over"}
+    assert after["price"] is not None and after["price_date"] == "2026-04-01"
+
+
 def test_average_cost_follows_a_split_the_book_went_through(client, settings, seeded):
     """After a 2:1 split the book holds twice the shares at half the cost
     each. The average cost replayed from the fills must say so, or the

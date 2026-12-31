@@ -121,6 +121,48 @@ def test_interval_is_anchored_not_drifting():
     assert [f.scheduled_for.hour for f in fires] == [12, 16]
 
 
+@pytest.mark.parametrize(
+    "trigger",
+    [
+        IntervalTrigger(timedelta(minutes=1)),
+        IntervalTrigger(timedelta(hours=4)),
+        SessionTrigger("XNYS", offset=timedelta(minutes=30)),
+        DailyTrigger(time(6, 0)),
+        DailyTrigger(time(22, 0), weekdays=frozenset({4}), calendar="XNYS"),
+    ],
+    ids=["every minute", "every 4 hours", "session", "daily", "fridays"],
+)
+def test_the_next_fire_does_not_list_the_ones_after_it(trigger, monkeypatch):
+    """Every page asks for the next run of every job (``GET /api/schedule``),
+    so it must not build the 86,400 fires a job of every minute has in 60 days."""
+    now = _utc(2026, 9, 25, 5, 17)
+    expected = trigger.fires_between(now, now + timedelta(days=60))[0]
+    built: list[Fire] = []
+
+    def counted(*args):
+        built.append(Fire(*args))
+        return built[-1]
+
+    monkeypatch.setattr("stonks.scheduling.triggers.Fire", counted)
+    assert trigger.next_fire(now) == expected
+    assert len(built) <= 10
+
+
+def test_the_next_fire_is_found_past_a_long_closure():
+    # Golden Week 2019: Tokyo closed from 27 April to 6 May.
+    trig = SessionTrigger("XTKS", anchor="open")
+    assert trig.next_fire(_utc(2019, 4, 26, 12)).as_of == date(2019, 5, 7)
+
+
+def test_interval_next_fire_is_strictly_after_and_within_the_look_ahead():
+    trig = IntervalTrigger(timedelta(minutes=1))
+    at = _utc(2026, 9, 25, 8)
+    assert trig.next_fire(at).scheduled_for == at + timedelta(minutes=1)
+    assert trig.next_fire(at - timedelta(microseconds=1)).scheduled_for == at
+    # A grid of 90 days whose next point is over 60 days away.
+    assert IntervalTrigger(timedelta(days=90)).next_fire(_utc(1970, 1, 2)) is None
+
+
 def test_interval_must_be_positive():
     with pytest.raises(ValueError):
         IntervalTrigger(timedelta(0))
@@ -195,3 +237,44 @@ def test_last_fire_at_or_before():
         2026, 9, 25, 8
     )
     assert interval.last_fire_at_or_before(_utc(2026, 9, 25, 9), timedelta(minutes=30)) is None
+
+
+@pytest.mark.parametrize(
+    "trigger",
+    [
+        IntervalTrigger(timedelta(minutes=1)),
+        IntervalTrigger(timedelta(minutes=7)),
+        IntervalTrigger(timedelta(days=45)),
+        IntervalTrigger(timedelta(days=400)),
+        DailyTrigger(time(3, 30), tz="Europe/Berlin", weekdays=frozenset({5})),
+        DailyTrigger(time(18), tz="America/New_York", calendar="XNYS"),
+        SessionTrigger("XNYS", "close", timedelta(minutes=30)),
+    ],
+    ids=lambda t: t.describe(),
+)
+@pytest.mark.parametrize(
+    "after",
+    [
+        datetime(2025, 7, 3, 20, 0, tzinfo=UTC),  # into a long weekend
+        datetime(2025, 3, 8, 23, 59, 30, tzinfo=UTC),  # the US clock change
+        datetime(2025, 5, 1, 0, 0, tzinfo=UTC),  # exactly on the grid
+    ],
+)
+def test_next_fire_is_the_first_of_the_next_sixty_days(trigger, after) -> None:
+    fires = trigger.fires_between(after, after + timedelta(days=60))
+    assert trigger.next_fire(after) == (fires[0] if fires else None)
+
+
+def test_next_fire_does_not_list_sixty_days_of_a_minute_job(monkeypatch) -> None:
+    """Today's first screen reads the schedule. A one-minute job listed 86,400
+    fires for one answer, and a busy server then skipped the read."""
+    asked: list[timedelta] = []
+    real = IntervalTrigger.fires_between
+
+    def spy(self, start, end):
+        asked.append(end - start)
+        return real(self, start, end)
+
+    monkeypatch.setattr(IntervalTrigger, "fires_between", spy)
+    assert IntervalTrigger(timedelta(minutes=1)).next_fire(datetime(2025, 5, 1, tzinfo=UTC))
+    assert all(window <= timedelta(days=7) for window in asked)

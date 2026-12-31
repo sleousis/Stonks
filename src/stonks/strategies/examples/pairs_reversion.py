@@ -39,9 +39,9 @@ from stonks.core.params import ParameterSpec
 from stonks.core.types import AssetClass, Features, Order, Portfolio
 from stonks.features.pairs import half_life, hedge_ratio, pair_state, spread, spread_zscores
 from stonks.portfolio.orders import orders_from_targets
-from stonks.strategies._common import LakeBarCaches
+from stonks.strategies._common import LakeBarCaches, is_fresh
 from stonks.strategies.base import BaseStrategy
-from stonks.strategies.examples._cross_section import CrossSectionMemo, is_fresh, session_cutoff
+from stonks.strategies.examples._cross_section import CrossSectionMemo, session_cutoff
 
 #: Smallest score magnitude, so an active leg always clears threshold 0.
 MIN_SCORE = 1e-6

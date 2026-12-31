@@ -58,7 +58,7 @@ It re-hashes every file, runs SQLite's `integrity_check`, opens the lake read-on
    ```
 
    Without `--data-dir` the restore goes to the configured paths (`STONKS_DATA_DIR` or `[lake]`, `[state]`, `[registry]`). It refuses when they already hold data.
-4. To restore over existing data, add `--force`. The existing files are renamed to `<name>.pre-restore-<time>`, not deleted. If anything fails part way, the restore is rolled back and the old files are moved back.
+4. To restore over existing data, add `--force`. The existing files are renamed to `<name>.pre-restore-<time>`, not deleted. If anything fails part way, the restore is rolled back and the old files are moved back. If the PC loses power in the middle, Stonks refuses to start on that folder. Run `uv run stonks backup undo-restore` to get the old data back, or the same restore again with `--force`. If it says that `restore-in-progress.json` cannot be read, look at the folder yourself: files ending in `.pre-restore-<time>` are the old data. Move the others away, rename the old ones back, then delete `restore-in-progress.json`.
 5. The restore runs both stores' migrations, so an older backup comes up on the current schema. A backup made by a newer Stonks is refused. Restore it with that version.
 6. Point Stonks at the restored folder (if you used `--data-dir`) and start it. Run `uv run stonks db info` and `uv run stonks health` to check. Strategies load their artifacts from the new folder: the registry stores artifact paths relative to the artifacts folder, and older absolute paths resolve to the same bundle there.
 7. Once you are satisfied, delete the `*.pre-restore-*` files.
@@ -67,7 +67,7 @@ It re-hashes every file, runs SQLite's `integrity_check`, opens the lake read-on
 
 The recovery time objective is 4 hours from a new machine to a running app (see [operations.md](../operations.md#backups-off-the-machine)).
 
-1. Install Stonks on the new machine ([deploy.md](../deploy.md#local-pc-without-docker), steps 1 and 2). Put `STONKS_BACKUP_KEYS`, `STONKS_SECRET_KEYS` and the bucket keys in `.env` (they are where the owner recorded them, see [operations.md](../operations.md#where-the-keys-are-kept), and the paper copy is with the [owner-away page](owner-away.md)), and the `[backup.offsite]` block in the local config.
+1. Install Stonks on the new machine ([deploy.md](../deploy.md#local-pc-without-docker), steps 1 and 2). Put `STONKS_BACKUP_KEYS`, `STONKS_SECRET_KEYS` and the bucket keys in `.env` (they are where the owner recorded them, see [operations.md](../operations.md#where-the-keys-are-kept), and the paper copy is with the [owner-away page](owner-away.md)), and the `[backup.offsite]` block in the local config. The disk or server that holds the copies needs no setup to be read.
 2. Fetch and verify the newest copy: `uv run stonks backup offsite fetch --to D:\restore`.
 3. Restore it into the data folder: `uv run stonks backup restore D:\restore\<backup id> --data-dir C:/Git/Stonks/data/eodhd`.
 4. Start the app, sign in, and run `uv run stonks health`. Data newer than the backup (at most a day) comes back with the next ingest; the backfill tops up the rest.

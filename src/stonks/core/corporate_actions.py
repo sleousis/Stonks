@@ -129,6 +129,17 @@ class CorporateActions:
         return any(self.by_ticker.values())
 
 
+def split_adjusted_cash(
+    payments: Iterable[tuple[date, float]], ticker: str, actions: CorporateActions, on: date
+) -> float:
+    """The sum of ``payments`` (ex-date and cash per share of that day) per
+    share of day ``on``: a payment before a 10:1 split counts a tenth. Splits
+    after ``on`` are not read (P12)."""
+    return sum(
+        amount / actions.split_factor(ticker, after=ex, through=on) for ex, amount in payments
+    )
+
+
 class CorporateActionsProvider(Protocol):
     """Loads every known corporate action for ``tickers`` in one call."""
 

@@ -20,8 +20,11 @@ import { formatDateTime, formatMoney, formatNumber } from '../../core/format/for
 import { type ThemeMode, ThemeService } from '../../core/theme/theme.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { brokerKindName } from '../../shared/governance';
 import { DisplayPrefs } from '../../shared/ui/display-prefs';
 import { GuardedSection } from '../../shared/ui/guarded-section';
+import { PublishingGateCard } from '../going-live/publishing-gate-card';
+import { LivePriceAccess } from './live-price-access';
 import { SystemSettings } from './system-settings';
 import { AdminDetail } from '../../shared/ui/admin-detail';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -73,8 +76,10 @@ const THEME_WORDS: Record<ThemeMode, string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     AdminDetail,
+    LivePriceAccess,
     GuardedSection,
     SystemSettings,
+    PublishingGateCard,
     DisplayPrefs,
     PageHeader,
     PageTabs,
@@ -90,7 +95,7 @@ const THEME_WORDS: Record<ThemeMode, string> = {
   styleUrl: './settings.page.scss',
 })
 export class SettingsPage {
-  private readonly session = inject(SessionService);
+  protected readonly session = inject(SessionService);
   private readonly system = inject(SystemService);
   private readonly ingestApi = inject(IngestService);
   private readonly labApi = inject(LabService);
@@ -138,6 +143,17 @@ export class SettingsPage {
         return b.paper
           ? t('Alpaca broker on a paper account. {ready} of {total} data sources set up.', values)
           : t('Alpaca broker on a live account. {ready} of {total} data sources set up.', values);
+      }
+      if (b.kind === 'ibkr') {
+        return b.paper
+          ? t(
+              'Interactive Brokers on a paper account. {ready} of {total} data sources set up.',
+              values,
+            )
+          : t(
+              'Interactive Brokers on a live account. {ready} of {total} data sources set up.',
+              values,
+            );
       }
       return t(
         'Simulated broker, paper money only. {ready} of {total} data sources set up.',
@@ -210,12 +226,17 @@ export class SettingsPage {
     if (!this.broker.hasValue()) return [];
     const b = this.broker.value();
     return [
-      { label: msg('Kind'), value: b.kind === 'alpaca' ? 'Alpaca' : t('Simulated') },
+      { label: msg('Kind'), value: brokerKindName(b.kind) },
       { label: msg('Account'), value: b.paper ? t('Paper') : t('Live') },
-      {
-        label: msg('Credentials'),
-        value: b.credentials_configured ? t('Configured') : t('Not configured'),
-      },
+      // These are Alpaca's keys. An IBKR gateway signs in by itself.
+      ...(b.kind === 'ibkr'
+        ? []
+        : [
+            {
+              label: msg('Credentials'),
+              value: b.credentials_configured ? t('Configured') : t('Not configured'),
+            },
+          ]),
       { label: msg('Live trading'), value: b.allow_live ? t('Allowed') : t('Not allowed') },
     ];
   });

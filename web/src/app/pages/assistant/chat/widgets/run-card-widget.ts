@@ -28,9 +28,17 @@ const VERDICT: Record<string, string> = {
   not_run: msg('Survival tests not run'),
 };
 
+/**
+ * Kinds whose verdict this card does not know until its result is read. A
+ * bare "Survival tests not run" would be wrong: a sweep and a Studio lab run
+ * do run them. The line under the last answer says the verdict (CHAT-FAIL-37).
+ */
+const JUDGED_ELSEWHERE = new Set(['lab_run', 'studio_lab_run', 'lab_sweep', 'lab_verify']);
+
 /** The words for a finished run (CHAT-GENUI-13): verdict, deflated Sharpe or PBO, trial count. */
 export function finishedLines(d: RunCardData): string[] {
-  const lines = [t(VERDICT[d.verdict ?? 'not_run'] ?? VERDICT['not_run'])];
+  const unknown = !d.verdict && JUDGED_ELSEWHERE.has(d.kind ?? '');
+  const lines = unknown ? [] : [t(VERDICT[d.verdict ?? 'not_run'] ?? VERDICT['not_run'])];
   if (d.deflatedSharpe !== null && d.deflatedSharpe !== undefined)
     lines.push(t('Deflated Sharpe {value}', { value: formatNumber(d.deflatedSharpe) }));
   if (d.pbo !== null && d.pbo !== undefined) lines.push(`PBO ${formatNumber(d.pbo)}`);
@@ -240,7 +248,8 @@ export class RunCardWidget {
   });
   protected readonly finished = computed(() => {
     const d = this.data();
-    return d ? finishedLines(d) : [];
+    // A run that failed or was cancelled has no verdict to give.
+    return d && this.status() === 'succeeded' ? finishedLines(d) : [];
   });
 
   constructor() {

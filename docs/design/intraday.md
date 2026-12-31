@@ -2,14 +2,14 @@
 
 Design for roadmap Phase 21. It takes Stonks from one decision a day to decisions on minute bars, with live prices, a live event engine, intraday strategies, and the risk and monitoring an always-on loop needs.
 
-Status: all of Phase 21 is built (21.1, 21.2.1 to 21.2.5, 21.3.1 to 21.3.5) and off by default. Section 13 shows how the engine process connects the pieces. Section 17 covers delayed quotes on paper accounts. The work packages are in section 18.
+Status: all of Phase 21 is built (21.1, 21.2.1 to 21.2.5, 21.3.1 to 21.3.5). Live prices and the engine are on by default since LEAD7, and nothing trades during the day until a person sets up a portfolio (section 19). Section 13 shows how the engine process connects the pieces. Section 17 covers delayed quotes on paper accounts. The work packages are in section 18.
 
 Owner decisions this page follows:
 
 - Intraday comes after live daily trading is stable (Phase 19 stages).
 - Research data stays EODHD (All-in-one). Live prices come from EODHD websockets and from Interactive Brokers.
 - The broker is IBKR through the existing adapter. Alpaca stays off.
-- Everything is off by default. A daily install sees no change.
+- Nothing trades during the day until a person sets up an intraday portfolio. A daily install sees no change (section 19).
 
 Non-goals for this phase: tick-level strategies (sub-minute decisions), market making, options intraday, colocated or low-latency execution, and a second streaming vendor beyond EODHD and IBKR.
 
@@ -124,9 +124,11 @@ flowchart LR
 | Live | Marketable limit day orders at IBKR, collared by the price band (`price_band` rule), `tif = day`, never outside regular hours. Fills come from executions, as in Phase 19. |
 | TCA | Decision price is the bar close. Arrival price is the next minute's open (section 16). The gap between backtest and live is recorded per order (P22). |
 
+An intraday backtest can fill from stored trades and quotes where they exist, and states the share that did ([raw trades](../raw-trades.md)). Decisions stay on bars of a minute or longer.
+
 ## 6. Safety
 
-Built in 21.3.2 and run by the engine process on every bar close (section 13). Every rule is off by default and set under `[production.risk.rules.*]`, where overrides only tighten. Engine books use `[production.risk]` tightened by the owner's, the portfolio's and each follow's limits, the same way the daily run builds a portfolio's book.
+Built in 21.3.2 and run by the engine process on every bar close (section 13). The four intraday rules are always on for an engine book, with the defaults of `engine/book_defaults.py` (REQ-LEAD-INTRA-3): nothing new is bought at 2% under the session's high, nothing at all is sent at 3%, buys are half size from 1%, a bar older than 180 seconds opens nothing, and 30 orders a minute or 300 a day are the most. A value under `[production.risk.rules.*]` takes the place of a default and cannot turn a rule off. Overrides only tighten. Engine books use `[production.risk]` tightened by the owner's, the portfolio's and each follow's limits, the same way the daily run builds a portfolio's book.
 
 ```mermaid
 flowchart LR
@@ -148,7 +150,7 @@ flowchart LR
 - **Kill switch and halts** are checked on every event by `production/intraday_halts.py`: `event_verdict` reads the halts in force (global, the owner's, the portfolio's and its parent's), stops every order while the portfolio is paused or archived or its owner is disabled, and `gate_event_orders` keeps only closes under a buys halt and nothing under stop-all. `cancel_working` tells the engine to cancel working orders at the broker (`GlobalCanceller`) when a stop-all kill switch is on.
 - **Stale data** (`intraday_stale_data`). No opening order when the latest bar of its ticker is older than `max_bar_age_seconds`, when it has no bar, or while the stream is stale or reconnecting. Exits still go out on the last known prices. The tight collar on those exits belongs to the router (21.2.3).
 - **Runaway guard** (`intraday_order_rate`). A cap on orders per minute and per day per book. Closes use the room first and always go out. Opening orders over it are dropped, lowest score first, and `trip_intraday_runaway` opens a `runaway` halt, as `max_orders_per_run` does.
-- **Pattern day trader.** The account rules already count day trades (`pdt`). Intraday books on a margin account under the threshold are refused at configuration time.
+- **Day trading rule** (REQ-LEAD-INTRA-6). `accounts/rules/day_trading.py` picks the rule that holds for a margin account: the old count (`pattern_day_trader`), the intraday margin standard of 2026-06-04 (`intraday_margin`) or `none`. The owner records it on the account profile with the day the broker confirmed it. Without that the old count holds, and after the phase-in (2027-10-20) the new standard does. The account rule `pdt` and the engine's own check follow it, and a refusal names it.
 - Every intraday rule only reduces exposure and never drops a closing order. Property tests (`tests/property/test_intraday_rules_properties.py`) cover it over random books, marks, bar times and sent orders.
 - Migration 042 adds `intraday_loss` to the halt kinds. It rebuilds `risk_halts` with its rows, ids, counter, indexes and triggers, and `reconcile_reports` around it, because that table refers to the halts.
 
@@ -165,10 +167,10 @@ flowchart LR
 
 - `core/stream.py`: the event types.
 - `streaming/`: `base.py` (the seam and errors), `registry.py`, `sources/eodhd_ws.py`, `sources/ibkr.py`, `sources/replay.py`, `bars.py` (`BarBuilder`), `writer.py` (`BarWriter`), `recorder.py` (`StreamRecorder`, `read_recording`), `runner.py` (`StreamRunner`, `Backoff`, `PipelineBackfiller`), `health.py`, `settings.py`, `__main__.py`.
-- `[streaming]` settings, off by default. A new `stream` role for the IBKR client ids (15, read only). `websockets` is a direct dependency, imported only in `sources/eodhd_ws.py`.
+- `[streaming]` settings, on by default since LEAD7. A new `stream` role for the IBKR client ids (15, read only). `websockets` is a direct dependency, imported only in `sources/eodhd_ws.py`.
 - No migration. Bars go to the existing `bars` store and recordings are Parquet files.
 - Tests: unit tests per module, `tests/fakes/eodhd_ws.py` (the fake server), EODHD message fixtures in `tests/fixtures/streaming/` shaped after the vendor's documented messages, end to end runner tests (drop, reconnect, backfill, record and replay into the same bars), and a live contract test.
-- The lake has one writer. `python -m stonks.streaming run` opens the lake itself, so it cannot run next to `stonks serve` on the DuckDB bar table. With `[streaming] run_in_app = true` the app runs the stream itself (`app/stream_host.py`), and every bar write, quarantine write and gap backfill goes through the app's `lake_write` lane (`streaming/lane.py`). A busy lane keeps the bars for the next flush. With `[engine] run_in_app = true` the app runs the engine too (`app/engine_host.py`): it reads the lake through the app's own connection and writes its bars through the same lane. Each engine write waits at most 2 s for the lane, so a long job on the lane never holds a bar close. When the wait runs out, the engine does not decide on that close, because the lake misses it. Only a flatten still goes out.
+- The lake has one writer. `python -m stonks.streaming run` opens the lake itself, so it cannot run next to `stonks serve` on the DuckDB bar table. With `[streaming] run_in_app = true` (the default) the app runs the stream itself (`app/stream_host.py`), and every bar write, quarantine write and gap backfill goes through the app's `lake_write` lane (`streaming/lane.py`). A busy lane keeps the bars for the next flush. With `[engine] run_in_app = true` (the default) the app runs the engine too (`app/engine_host.py`), on the app's stream and a copy of the bars in memory (section 19), so no long job on the lane ever holds a bar close. An engine in its own process opens the lake, so it needs the Parquet bar store or its own lake beside `stonks serve`. An engine whose own bar write failed does not decide on that close, because its lake misses it. Only a flatten still goes out.
 - Quality checks (`streaming/quality.py`): every flushed batch passes the ingest's `BarQualityChecker` (`[ingest.quality]`). Rejected bars go to `quarantined_bars` with no run id and source `stream:<source>`, and a stored bar the next batch shows to be a spike is moved there too. The gate keeps the newest clean bars per ticker as context for the spike rule. `[streaming] quality = false` turns it off.
 - Limits: the runner subscribes at most `max_symbols` tickers (50 by default, the EODHD websocket limit) and logs the rest as `stream.symbols_refused`. A tick stamped more than `future_tolerance_seconds` ahead of the clock is dropped and counted in `future_ticks`. Minutes are UTC buckets, so they line up with the exchange open on both sides of a DST change.
 - Recordings: a chunk never spans two UTC days, day folders older than `[streaming.record] retain_days` are removed, and a chunk that cannot be written (a full disk) stops the recording with an operator alert while the stream goes on.
@@ -316,7 +318,7 @@ Not yet: the notional and share caps do not act in the engine. The engine proces
 
 ## 13. The engine process (21.2.5)
 
-`engine/process.py` runs the intraday books in one always-on process. It is off by default (`[engine] enabled = false`).
+`engine/process.py` runs the intraday books. Inside `stonks serve` it runs on a thread of the app (`app/engine_host.py`, section 19), otherwise in its own process. `[engine] enabled = false` keeps it off for the whole install.
 
 ```mermaid
 flowchart LR
@@ -370,7 +372,7 @@ A failure in steps 5 and 6 is logged and the loop goes on. Halted orders, trippe
 
 **Refused orders.** When a broker refuses an engine order, `orders.status_reason` gets one plain sentence (`engine/order_words.py`), the raw text goes to the log, and the owner gets one notice per ticker, side and day.
 
-**Pattern day trader.** A book on a US margin account worth less than `pdt_equity_threshold` (25,000 USD) is refused when an admin turns the engine on, in the `engine_start` job and at the start of the process (`check_day_trading` in `engine/book_checks.py`). A broker book's value comes from the broker, so that one is judged at the start of the process.
+**Day trading rule.** Under the old count, a book on a margin account worth less than `pdt_equity_threshold` (25,000 USD) is refused when an admin turns the engine on, in the `engine_start` job and at the start of the process (`check_day_trading` in `engine/book_checks.py`). A broker book's value comes from the broker, so that one is judged at the start of the process.
 
 **Control files** live in `[engine] control_dir` (default `engine` next to the state DB): `engine.lock` (an OS lock the running process holds, dropped by the OS if it dies), `stop` (a stop request with who asked and why), `start` (who asked for the next start and why, read and removed by the process) and `engine.log`.
 
@@ -385,7 +387,7 @@ A failure in steps 5 and 6 is logged and the loop goes on. Halted orders, trippe
 
 **History** (`engine/history.py`, SQLite migration 107, REQ-ADV-IMON-12). `engine_events` is append-only. It holds one row per `start`, `stop`, `start_request`, `stop_request`, `crash`, `crash_limit`, `flatten` and `halt`, each with the time, the actor and the reason. The process writes the start (with the person from the `start` file), the stop (with the person from the `stop` file, or the engine for the close), each flatten and each halt it trips. The API, the CLI and the scheduler write the requests. Stopping one engine book writes a `halt` row with the person. Admins read it with `GET /api/stream/engine/history` and in the console.
 
-**Scheduler jobs.** `engine_start` (open minus 15 minutes) starts `python -m stonks.engine run` in the background, with no console window on Windows (`CREATE_NO_WINDOW`). `engine_stop` (close plus 10 minutes) writes the stop file and waits `stop_timeout_seconds`. Both work the same on the `api`, `in_process` and `local` backends, since they only touch the control files. Both skip while the engine is off, `engine_start` also on closed days and while an engine runs.
+**Scheduler jobs.** `engine_start` (open minus 15 minutes) starts the engine on a thread of the app when the app's host is there, else `python -m stonks.engine run` in the background, with no console window on Windows (`CREATE_NO_WINDOW`). It skips while live prices are off (`live_prices_off`) and while no portfolio has a book. `engine_stop` (close plus 10 minutes) writes the stop file and waits `stop_timeout_seconds`. Both work the same on the `api`, `in_process` and `local` backends, since they only touch the control files. Both skip while the engine is off, `engine_start` also on closed days and while an engine runs.
 
 **Entry point.** `python -m stonks.engine run [--session D]`, `replay PATH [--session D --speed S --write-bars --state F]`, `status` and `stop [--timeout S]`.
 
@@ -401,7 +403,7 @@ A failure in steps 5 and 6 is logged and the loop goes on. Halted orders, trippe
 
 **Limits.**
 
-- The separate process opens the lake itself, like `python -m stonks.streaming run`, so it cannot run beside `stonks serve` on a DuckDB lake bar table. Turn on `[engine] run_in_app` to run the engine inside the app instead (REQ-ADV-STREAM-13). The scheduler's `engine_start` and the console's start then begin the session on a thread of the app, under the same engine lock and control files. A scheduler outside the app fails the start with reason `not_in_app`, and `python -m stonks.engine run` refuses, so a second lake writer never opens. The app's stop ends the session after its finished bars are written.
+- The separate process opens the lake itself, like `python -m stonks.streaming run`, so it cannot run beside `stonks serve` on a DuckDB lake bar table. With `[engine] run_in_app` (the default) the engine runs inside the app instead (REQ-ADV-STREAM-13). The scheduler's `engine_start` and the console's start then begin the session on a thread of the app, under the same engine lock and control files. A scheduler outside the app fails the start with reason `not_in_app`, and `python -m stonks.engine run` refuses, so a second lake writer never opens. The app's stop ends the session.
 - `orders.strategy_id` references the registry, so a catalog strategy or a flatten order is stored without one. Its owner goes to `orders.strategy_owner` in the same transaction as the order row (REQ-ADV-PROC-8), and `ledger_fills` reads either. A restart learns who holds each position from the ledger alone.
 - A replay trades simulated books only.
 
@@ -546,3 +548,44 @@ Waves:
 2. 21.2.1, 21.2.4 and 21.3.1 in parallel.
 3. 21.2.2, 21.2.3 and 21.3.2.
 4. 21.2.5, 21.3.3, 21.3.4 and 21.3.5.
+
+## 19. Live prices for everyone's own use (LEAD7)
+
+Built for the Live prices and Intraday trading rows of [lead.md](../requirements/lead.md) (gap 5).
+
+```mermaid
+flowchart LR
+  WS[one vendor stream] --> H[stream host<br/>app/stream_host.py]
+  H -->|lake_write lane| L[(bars, stream_bars)]
+  H --> F[LiveFeed]
+  F --> A[price alerts]
+  F --> S[app/live_prices.py]
+  B[a person's own<br/>broker login] --> PP[app/personal_prices.py] --> S
+  S -->|prices events| C[that person's open pages]
+  F --> E[engine host<br/>app/engine_host.py]
+  E --> LG[session log]
+  LG --> P[replay after the close<br/>engine/parity.py]
+  L --> P
+  P --> G[real-money checklist<br/>production/live/intraday_gate.py]
+```
+
+- **Who may use live prices** (`streaming/access.py`). The install has one data key. Until the vendor agrees in writing, its live prices are for the key's holder only: the earliest active admin. An admin records the answer with its date in Settings, System (`live_price_agreements`, SQLite 177, append-only). `agreed` opens the prices to everyone who signs in, `refused` closes them again. Every price route asks `may_use_live`, and the chart and bars routes leave out the minutes the stream wrote for anyone else until the vendor's final ones replace them.
+- **The pages** (`app/live_prices.py`, `GET /api/live-prices`). A page names its tickers and asks again every minute. In between, `prices` events on the console stream carry what moved, only for the tickers that person has open. A price carries its time and venue. In the console it stops reading as real time after 60 seconds, and once the market has closed.
+- **A person's own broker login** (`app/personal_prices.py`). While someone with their own IBKR gateway has prices on screen, a thread reads their gateway through the read-only `stream` role. The prices stay in memory, for that person alone, and are never written to the lake. The shared stream refuses a gateway that is somebody's own.
+- **Nothing stored changes.** Live prices never reach a daily bar: `aggregate_bars` skips any coarser bar that would hold a streamed minute. `tests/integration/test_live_prices_never_trade.py` runs the daily trading run with and without the stream and compares orders, fills, returns, closes and tax rows.
+- **The stream host** checks every 15 seconds whether live prices should run and restarts what stopped. A key without the stream is asked again after a day, a failure after 5 minutes. The key's holder gets one notice in the app and no other channel.
+- **Symbols** (`streaming/symbols.py`). Open orders, holdings and intraday portfolios come first, then price alerts, then watchlists, then what someone has open, up to `max_symbols`. The limit counts subscriptions as the vendor does: a stock takes two when quotes are on. European stocks come over the `eu` feed under their full name (`SAP.XETRA`). A change is followed on the open socket, so no feed reconnects.
+- **Gaps** (`streaming/gaps.py`, `sources/eodhd_history.py`). A ticker with missing minutes is marked and opens nothing. The vendor's `history` address serves the newest 120 closed minutes of the same day for US and European stocks, and the mark goes once they are filled in. Currencies and crypto have no such source, so their marks last until the final bars.
+- **Partial volume** (`stream_bars`, `features/usual_volume.py`). A streamed minute says whether its volume is the whole market's, one venue's or missing. Fill caps and VWAP then use the median volume of that minute over the last sessions with final bars. The `stream_final` job puts the vendor's final minutes in place of the streamed ones.
+- **Setting it up** (`app/intraday_setup.py`, `engine/stored_books.py`, SQLite 160). `GET`, `PUT` and `DELETE /api/portfolios/{id}/intraday` keep one row per paper portfolio. The settings loader adds each row to `engine.books`, so the engine, its checks and the pages see one list. An intraday strategy trades one ticker, so a book on three tickers runs `name@TICKER` three times.
+- **The engine host** starts the engine on a thread when `engine_start` fires. The engine reads a copy of the bars in memory (`engine/live_lake.py`), so the app stays the only writer of the lake. No deploy or restart is allowed while it runs. When the app went down in the session all the same, its next start goes on with the day, unless a person had stopped the engine.
+- **The session log** (`engine/session_log.py`) writes each decision to `<control dir>/sessions/<day>.jsonl`: what the book held and paid, the tickers with missing minutes, the orders and which were sent. Files are kept 30 days.
+- **The replay** (`engine/parity.py`, P21) runs after the close in the engine host, once the last minutes are stored. It rebuilds each decision from the stored minutes and the logged holdings with the same `DecisionStep`, and compares orders by minute, ticker, side and quantity. Tickers marked as missing minutes are left out for those minutes. It also checks that the ledger holds exactly the orders the engine sent. One row per portfolio and day goes to `intraday_sessions`, and a difference sends the owner one alert. When the app was off for the check the day reads `not_checked`.
+- **The checklist** (`production/live/intraday_gate.py`, S10). 20 finished paper sessions, 30 filled orders, no unexplained drift in the last 20 sessions and a mean fill cost within 1.5 times the backtest's cost model. The four checks are part of the gate report for a real-money stage, and the engine refuses a real-money book until they pass.
+
+Limits:
+
+- The engine reads the shared stream only. A person whose live prices come from their own broker login sees them, but cannot trade during the day on them yet.
+- An intraday portfolio set up in the console trades on paper, through the simulated broker. A broker portfolio still needs `[[engine.books]]`.
+- An engine in its own process writes no session log, so its days are not replayed and do not count for the checklist.
+- The replay compares decisions on the minutes the stream stored. A bar the stream changed after the decision (a late trade) can show as a difference.

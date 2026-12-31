@@ -7,8 +7,10 @@ export const MEANING_OPS = [
   'add_block',
   'remove_block',
   'set_fields',
+  'set_try',
   'connect',
   'disconnect',
+  'set_off',
   'set_text',
   'set_interval',
 ] as const;

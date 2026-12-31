@@ -7,7 +7,8 @@ rank future returns. Two kinds ship:
   evaluated as DuckDB SQL (:mod:`stonks.factors.engine`);
 - fundamentals factors (:mod:`stonks.factors.library.fundamentals`): the
   point-in-time value, quality and forensic scores of
-  :mod:`stonks.features.fundamentals`.
+  :mod:`stonks.features.fundamentals`. They are :class:`ScorecardFactor`
+  kinds: many factors read one scorecard, each its own metric.
 
 Every factor answers two questions: ``panel`` (a whole window, for
 research and tear sheets) and ``values_at`` (one decision, for trading).
@@ -28,20 +29,29 @@ post-publication periods, the decay McLean and Pontiff (2016) measured.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Hashable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from typing import Any, Literal
 
+import numpy as np
 import pandas as pd
 
 from stonks.core.interval import Interval
 from stonks.factors.engine import PanelRequest, latest_values, panel_from_lake
 from stonks.factors.expression import Node, groups_of, lookback, parse_factor
 
-__all__ = ["ExpressionFactor", "Factor", "FactorKind", "Period", "Provenance"]
+__all__ = [
+    "ExpressionFactor",
+    "Factor",
+    "FactorKind",
+    "Period",
+    "Provenance",
+    "ScorecardFactor",
+    "ScorecardTable",
+]
 
-FactorKind = Literal["expression", "fundamental", "ranking"]
+FactorKind = Literal["expression", "fundamental", "screen", "ranking", "model"]
 #: Where a date falls against a paper: before its sample, inside it, after
 #: the sample but before publication, or after publication.
 Period = Literal["pre_sample", "in_sample", "post_sample", "post_publication"]
@@ -101,6 +111,14 @@ class Factor(ABC):
     kind: FactorKind
     #: Lake tables beyond bars that feed it (they enter the cache fingerprint).
     tables: tuple[str, ...] = ()
+    #: Calendar days of bars before a date it may read, when that is more than
+    #: :attr:`lookback_bars` says (they enter the cache fingerprint).
+    bar_days: int = 0
+    #: Names outside the universe whose bars it reads, such as a benchmark
+    #: (they enter the cache fingerprint).
+    reference_tickers: tuple[str, ...] = ()
+    #: The currency its value is counted in, when the value is money.
+    currency: str | None = None
     #: Asset classes it applies to (fundamentals exist for equities only).
     asset_classes: tuple[str, ...] = ("equity", "crypto", "commodity", "bond")
     #: The paper it comes from, for a published factor.
@@ -156,6 +174,46 @@ class Factor(ABC):
         }
 
 
+@dataclass(frozen=True)
+class ScorecardTable:
+    """Every metric of one scorecard over a universe: dates by tickers
+    per metric, NaN where a name has no value."""
+
+    index: pd.DatetimeIndex
+    columns: tuple[str, ...]
+    metrics: Mapping[str, np.ndarray]
+
+    def panel(self, metric: str) -> pd.DataFrame:
+        values = self.metrics.get(metric)
+        if values is None:
+            values = np.full((len(self.index), len(self.columns)), np.nan)
+        return pd.DataFrame(values.copy(), index=self.index, columns=list(self.columns))
+
+
+class ScorecardFactor(Factor):
+    """One metric of a scorecard that computes many at once. Factors with
+    the same :attr:`scorecard` read the same table, so
+    :class:`~stonks.factors.panels.FactorEngine` computes it once for all."""
+
+    metric: str
+
+    @property
+    @abstractmethod
+    def scorecard(self) -> Hashable:
+        """What computes the metrics: equal for factors that share it."""
+
+    @abstractmethod
+    def scorecard_table(
+        self, lake: Any, request: PanelRequest, dates: pd.DatetimeIndex | None = None
+    ) -> ScorecardTable:
+        """Every metric over ``request`` (at ``dates`` only, when given)."""
+
+    def panel(
+        self, lake: Any, request: PanelRequest, dates: pd.DatetimeIndex | None = None
+    ) -> pd.DataFrame:
+        return self.scorecard_table(lake, request, dates).panel(self.metric)
+
+
 class ExpressionFactor(Factor):
     """A factor defined by a formula (:mod:`stonks.factors.expression`)."""
 
@@ -204,6 +262,10 @@ class ExpressionFactor(Factor):
     def panel(
         self, lake: Any, request: PanelRequest, dates: pd.DatetimeIndex | None = None
     ) -> pd.DataFrame:
+        from stonks.factors.leaf_panels import CHUNK_NAMES, has_cross_section, node_panels
+
+        if len(request.universe) > CHUNK_NAMES and not has_cross_section(self.node):
+            return node_panels([self.node], lake, request, dates)[0]
         out = panel_from_lake(self.node, lake, request)
         return out if dates is None else out.reindex(dates)
 

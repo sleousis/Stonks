@@ -6,11 +6,16 @@
 >
   @if (detail(); as s) {
     <p class="title-meta">
-      <app-mode-stamp [live]="s.status === 'active' && realMoney()" />
+      <app-mode-stamp [live]="s.status === 'active' && followersRealMoney() !== false" />
       <span class="meta-note"
         >{{ s.in_words || kindName() }}.
-        @if (s.status === 'active' && realMoney()) {
+        @if (s.status === 'active' && followersRealMoney()) {
           {{ 'Followers trade real money.' | t }}
+        } @else if (s.status === 'active' && followersRealMoney() === null) {
+          {{
+            'Could not read whether its followers trade real money. Reload the page to check again.'
+              | t
+          }}
         } @else {
           {{ 'Tested on its own paper book.' | t }}
         }
@@ -202,9 +207,21 @@
                   <app-time-series-chart
                     [ariaLabel]="'Test book value, with drawdown below' | t"
                     [summary]="resultsSummary()"
-                    [series]="chartSeries()"
+                    [series]="resultsSeries()"
                     [height]="300"
                   />
+                  @if (curveRange(); as c) {
+                    <app-compare-with
+                      idPrefix="results"
+                      [own]="r.strategy.id"
+                      [start]="c.start"
+                      [end]="c.end"
+                      (linesChange)="compared.set($event)"
+                    />
+                  }
+                  @if (r.rerun; as again) {
+                    <app-trial-rerun [rerun]="again" />
+                  }
                 }
               </div>
             </section>
@@ -266,6 +283,23 @@
               </section>
             </div>
           </div>
+        }
+      }
+
+      <!-- Rules: what a strategy made of rules does, as the Studio draws it ----->
+      @case ('rules') {
+        @if (isRules()) {
+          @defer (on immediate) {
+            <app-strategy-rules [strategyId]="s.id" />
+          } @placeholder {
+            <app-loading-state [label]="'Loading its rules' | t" [rows]="6" />
+          } @error {
+            <p class="quiet" role="status">
+              {{ 'Its rules could not load. Reload the page to try again.' | t }}
+            </p>
+          }
+        } @else {
+          <p class="quiet">{{ 'This strategy is not made of rules, so it has no map.' | t }}</p>
         }
       }
 
@@ -647,6 +681,10 @@
               </details>
             </section>
           </div>
+
+          @if (isRules()) {
+            <app-tradingview-script *appSection from="strategy" [itemId]="s.id" />
+          }
 
           <section *appSection class="page-section" aria-labelledby="survival-title">
             <header class="section-head">

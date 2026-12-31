@@ -60,12 +60,12 @@ from stonks.strategies._common import (
     LakeBarCaches,
     as_datetime,
     current_decision_interval,
+    is_recent,
     known_day,
 )
 from stonks.strategies._fundamentals import FundamentalsReader
 from stonks.strategies.base import BaseStrategy
 from stonks.strategies.examples._cross_section import (
-    MAX_STALENESS_DAYS,
     CrossSectionMemo,
     parse_universe,
     session_cutoff,
@@ -232,7 +232,8 @@ class MarketSwitch(BaseStrategy):
     def param_metadata(self) -> dict[str, int]:
         p = self.params
         bars = max(
-            _question_bars(self._build_question()),
+            self._build_question().history_bars(),
+            1,
             int(p["strongest_days"]) if int(p["strongest"]) else 0,
             VOLATILITY_BARS if p["how_much"] == "calmer" else 0,
         )
@@ -339,10 +340,9 @@ class MarketSwitch(BaseStrategy):
             yield as_of if day == today else _after(day)
 
     def _ask(self, at: Any, ctx: ConditionContext, cache: BarCache) -> Side | None:
-        moment = as_datetime(at)
         for ticker in self.data_tickers():
             last = cache.last_close(ticker, Interval.DAY_1, at)
-            if last is not None and moment - last[0] > timedelta(days=MAX_STALENESS_DAYS + 1):
+            if last is not None and not is_recent(last[0], at):
                 return None  # its bars stopped: an old price is not an answer
         off = self.question.triggered(at, ctx)
         if off is None:
@@ -405,13 +405,3 @@ def _one_currency(names: Sequence[str]) -> bool:
 
     units = {minimal_profile(t).currency for t in names}
     return len(units) == 1 and None not in units
-
-
-def _question_bars(question: RegimeCondition) -> int:
-    """Daily bars the question needs before it has an answer."""
-    fields = question.model_dump()
-    if "window" in fields:  # a year of volatilities to compare with
-        return 252 + int(fields["window"])
-    if "ema" in fields:
-        return 5 * int(fields["ema"])
-    return int(fields.get("sma") or fields.get("days") or 1)

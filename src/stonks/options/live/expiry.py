@@ -27,11 +27,9 @@ from datetime import date, timedelta
 from stonks.core.combos import ComboLeg, ComboOrder
 from stonks.core.options import OptionContract, is_option_id, parse_contract_id
 from stonks.core.progress import counted
-from stonks.logging import get_logger
 from stonks.options.chain import OptionQuote
 from stonks.options.live.settings import ExpirySettings
-
-_log = get_logger("stonks.options.live.expiry")
+from stonks.scheduling.calendar import business_days_between, weekdays_between
 
 #: Sessions from the day after ``as_of`` through ``expiry``, both ends
 #: counted on the exchange calendar.
@@ -40,12 +38,7 @@ SessionsLeft = Callable[[date, date], int]
 
 def weekday_sessions(as_of: date, expiry: date) -> int:
     """Weekdays after ``as_of`` up to ``expiry`` (a calendar-free fallback)."""
-    days = 0
-    d = as_of + timedelta(days=1)
-    while d <= expiry:
-        days += d.weekday() < 5
-        d += timedelta(days=1)
-    return days
+    return weekdays_between(as_of + timedelta(days=1), expiry + timedelta(days=1))
 
 
 def calendar_sessions(code: str = "XNYS") -> SessionsLeft:
@@ -53,15 +46,7 @@ def calendar_sessions(code: str = "XNYS") -> SessionsLeft:
     calendar does not cover the dates."""
 
     def count(as_of: date, expiry: date) -> int:
-        if expiry <= as_of:
-            return 0
-        try:
-            from stonks.scheduling.calendar import get_calendar
-
-            return len(get_calendar(code).sessions(as_of + timedelta(days=1), expiry))
-        except Exception as exc:
-            _log.warning("options.expiry.calendar_fallback", error=str(exc))
-            return weekday_sessions(as_of, expiry)
+        return business_days_between(code, as_of + timedelta(days=1), expiry + timedelta(days=1))
 
     return count
 

@@ -14,6 +14,7 @@ import { StudioService } from '../../api/studio.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { DOUBTS } from '../../shared/lab-results/test-check-note';
 import { dayAfter } from '../lab/lockbox';
 
 /**
@@ -39,10 +40,25 @@ import { dayAfter } from '../lab/lockbox';
         </p>
       }
       <p>{{ counts() }}</p>
+      @if (earlier(); as text) {
+        <p class="earlier">{{ text }}</p>
+      }
       @if (c.seen_until; as seen) {
         <p class="seen">
           <strong>{{ 'Already looked at these months' | t }}.</strong>
           {{ seenText(seen) }}
+        </p>
+      }
+      @if (c.names_chosen || doubts().length) {
+        <p class="names">
+          @if (c.names_chosen) {
+            <strong>{{ 'Chosen knowing what happened later' | t }}.</strong>
+            {{ namesText() }}
+          }
+          @if (doubts().length) {
+            {{ 'The final check on the months kept back would not be clean today.' | t }}
+            {{ doubts().join(' ') }}
+          }
         </p>
       }
       <details>
@@ -178,14 +194,43 @@ export class PracticeNote {
   protected readonly busy = signal(false);
 
   protected readonly counts = computed(() => {
-    const { n_checks: own, n_checks_person: all } = this.checks();
+    const { n_checks: own, n_checks_person: all, n_checks_before: before } = this.checks();
     return (
       t('Checks of this strategy so far: {n}.', { n: own }) +
+      (before ? ' ' + t('Checks its maker did before you copied it: {n}.', { n: before }) : '') +
       ' ' +
       t('Checks of all your strategies in the last 12 months: {n}.', { n: all }) +
       ' ' +
       t('The more you check, the likelier a good result is luck.')
     );
+  });
+
+  /** Why a final check would not be clean, but for the months seen: their own line says that. */
+  protected readonly doubts = computed(() =>
+    (this.checks().lockbox_doubts ?? [])
+      .filter((d) => d !== 'months_seen')
+      .map((d) => t(DOUBTS[d])),
+  );
+  protected readonly namesText = computed(() => {
+    const day = this.checks().names_chosen_on;
+    const made = day ? `${t('List made on {date}.', { date: day })} ` : '';
+    return (
+      made + t('You know today which names did well, so a good result says less than it seems.')
+    );
+  });
+
+  /** What a strategy that came as a file says of its life before (REQ-FLOW-HONEST-15). */
+  protected readonly earlier = computed(() => {
+    const { earlier_unknown: unknown, earlier_checks: n = 0 } = this.checks();
+    if (unknown) {
+      return t(
+        'Earlier checks unknown. It came from a file that does not say how often it was checked, so count on more luck than the figures show.',
+      );
+    }
+    if (!n) return '';
+    return n === 1
+      ? t('It was checked 1 time before it came to you, and that counts too.')
+      : t('It was checked {n} times before it came to you, and those count too.', { n });
   });
 
   protected seenText(seen: string): string {

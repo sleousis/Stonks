@@ -357,7 +357,12 @@ export interface SuggestedOrder {
   portfolioName: string;
   expiresAt: number;
   firstExecution: { exchangeTime: string; localTime: string; extendedHours: boolean } | null;
-  risk: { passed: boolean; checks: { name: string; ok: boolean; reason?: string }[] };
+  risk: {
+    passed: boolean;
+    checks: { name: string; ok: boolean; reason?: string }[];
+    /** Approving asks for this amount to be typed (REQ-PORT-PRE-14). */
+    largeOrder?: { notional: number; currency: string } | null;
+  };
   haltStatus: 'none' | 'halted' | 'unknown';
   sessionWarning: 'opening_auction' | 'close' | null;
   waitingForTradingRun: boolean;
@@ -472,7 +477,8 @@ export type NoticeKind =
   | 'summarized'
   | 'context_truncated'
   | 'memory_saved'
-  | 'order_claim';
+  | 'order_claim'
+  | 'job_finished';
 
 export interface Notice {
   kind: NoticeKind;

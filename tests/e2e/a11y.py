@@ -40,7 +40,22 @@ _CONTROLS = (
     " [role=menuitem], [role=option], [tabindex='0'][role]"
 )
 
-_SMALL_TARGETS = """([selector, min]) => {
+#: How many px in a row press the control on the line through (x, y), up to
+#: ``min`` each way. The whole span counts, not two points at the ends: the
+#: browser rounds the edges of a layer to whole pixels, so a point 1 px inside
+#: them hit a 22 px link at some scroll positions and missed it at others, and
+#: a link stretched over its row is not centred on its text.
+PRESS_SPAN = """
+  const pressSpan = (x, y, dx, dy, min, hit) => {
+    const reach = (way) => {
+      let n = 0;
+      while (n < min && hit(document.elementFromPoint(x + way * dx * n, y + way * dy * n))) n += 0.25;
+      return Math.max(0, n - 0.25);
+    };
+    return reach(-1) + reach(1);
+  };"""
+
+_SMALL_TARGETS = """([selector, min]) => {/* PRESS_SPAN */
   const shown = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true })
     && !e.closest('[inert], [aria-hidden=true], dialog:not([open])');
   // WCAG 2.5.8, Inline: a link inside a sentence takes the line's height.
@@ -68,15 +83,14 @@ _SMALL_TARGETS = """([selector, min]) => {
     let box = union(parts);
     if (box.width >= min - 0.5 && box.height >= min - 0.5) continue;
     // The press area can be larger than the box (a ::before around a small
-    // pill): ask the page what a finger at the edges would hit.
+    // pill): ask the page how far a finger still hits it.
     e.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
     box = union([e, ...(choice ? [...(e.labels ?? [])] : [])]
       .map((p) => p.getBoundingClientRect()).filter((b) => b.width > 1 && b.height > 1));
-    const cx = box.left + box.width / 2, cy = box.top + box.height / 2, r = min / 2 - 1;
-    const wide = box.width >= min - 0.5
-      || [[-r, 0], [r, 0]].every(([x, y]) => hits(e, document.elementFromPoint(cx + x, cy + y)));
-    const tall = box.height >= min - 0.5
-      || [[0, -r], [0, r]].every(([x, y]) => hits(e, document.elementFromPoint(cx + x, cy + y)));
+    const cx = box.left + box.width / 2, cy = box.top + box.height / 2;
+    const span = (dx, dy) => pressSpan(cx, cy, dx, dy, min, (el) => hits(e, el));
+    const wide = box.width >= min - 0.5 || span(1, 0) >= min - 0.5;
+    const tall = box.height >= min - 0.5 || span(0, 1) >= min - 0.5;
     if (wide && tall) continue;
     const name = (e.getAttribute('aria-label') || e.textContent || e.id || '').trim();
     const where = e.closest('[class]:not(a, button, input)')?.className ?? '';
@@ -86,7 +100,7 @@ _SMALL_TARGETS = """([selector, min]) => {
   }
   window.scrollTo(0, 0);
   return [...new Set(out)];
-}"""
+}""".replace("/* PRESS_SPAN */", PRESS_SPAN)
 
 
 def small_targets(page: Page, minimum: int) -> list[str]:

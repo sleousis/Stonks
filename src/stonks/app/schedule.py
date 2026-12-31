@@ -31,7 +31,12 @@ from stonks.app.serialize import UtcDatetime
 from stonks.logging import get_logger
 from stonks.scheduling import delivery
 from stonks.scheduling.calendar import US_CALENDAR, get_calendar
-from stonks.scheduling.config import SchedulerConfig, resolve_backend, scheduler_config_from
+from stonks.scheduling.config import (
+    LIVE_ORDER_ACTIONS,
+    SchedulerConfig,
+    resolve_backend,
+    scheduler_config_from,
+)
 from stonks.scheduling.in_process import (
     IN_PROCESS_ACTIONS,
     InProcessExecutor,
@@ -66,11 +71,6 @@ RECENT_RUNS_MAX = 200
 #: (owner decision OPS8, REQ-OPS-SCHED-21).
 RUN_LIVE_PHRASE = "RUN LIVE JOB"
 
-#: Jobs whose run can send, change or cancel orders of a book that trades
-#: real money: the trading run, ticket submission, protective stops, algo
-#: slices and live options.
-LIVE_ORDER_ACTIONS = frozenset({"tick", "live_submit", "live_stops", "algo_slices", "options_live"})
-
 
 class LivePortfolioRef(BaseModel):
     id: str
@@ -96,26 +96,39 @@ class RunNowView(BaseModel):
     status: str = "started"
 
 
-#: Why a job has nothing to do on this install: the intraday engine is off,
-#: live options are off, no IB Gateway is set up, no portfolio trades at a
-#: broker, no broker connection exists, no strategy learns from data, or
-#: off-machine backup is not set up. The job still fires and skips. The console groups it apart and offers no
-#: Run now.
+#: Why a job has nothing to do on this install: intraday trading or real-time
+#: prices are off, no portfolio trades during the day, the app checks price
+#: alerts itself as prices come in, live options are off,
+#: no IB Gateway is set up, no portfolio trades at a broker, no broker
+#: connection exists, no strategy learns from data, or off-machine backup is
+#: not set up. The job still fires and skips. The console groups it apart and
+#: offers no Run now.
 JobOffReason = Literal[
     "engine_off",
-    "streaming_off",
+    "live_prices_off",
+    "no_intraday_portfolio",
+    "checked_in_app",
     "options_off",
     "no_gateway",
     "no_live_portfolio",
     "no_connections",
     "no_learning_strategies",
+    "no_option_strategies",
     "offsite_off",
 ]
 
 #: Jobs that trade: a restart never falls inside one or just before one
 #: (docs/design/auto-deploy.md section 12.5).
 TRADING_ACTIONS = frozenset(
-    {"tick", "live_submit", "live_stops", "algo_slices", "options_live", "engine_start"}
+    {
+        "tick",
+        "live_submit",
+        "live_stops",
+        "algo_slices",
+        "options_live",
+        "options_strategies",
+        "engine_start",
+    }
 )
 
 #: Jobs that need ``[backup.offsite]`` on. The restore drill is not one:
@@ -133,6 +146,7 @@ _LIVE_ACTIONS = frozenset(
         "live_margin",
         "algo_slices",
         "halt_cancels",
+        "options_live",
     }
 )
 
@@ -437,6 +451,8 @@ class ScheduleService:
         self._clock = clock or (lambda: datetime.now(UTC))
         self._services: Any = None
         self._inflight: set[str] = set()
+        #: The schedulers of the Run now runs at work (a restart waits for them).
+        self._manual: list[Any] = []
         self._guard = threading.Lock()
         self.handle: SchedulerHandle | None = None
         #: Serve's own notification delivery worker (``None``: not running).
@@ -465,11 +481,15 @@ class ScheduleService:
     def next_trading_fire(self, now: datetime | None = None) -> tuple[str, datetime] | None:
         """The next fire of a trading job this install really runs (a tick,
         a submit window, stops, algo slices, the engine): ``(job name, when)``
-        or ``None``. A restart never falls inside one (REQ-OPS-CD-50)."""
+        or ``None``. A restart never falls inside one (REQ-OPS-CD-50).
+        ``algo_slices`` fires every few minutes day and night, so it counts
+        only while a parent order is being worked."""
         now = now or self._clock()
         specs = [s for s in self._specs() if s.action in TRADING_ACTIONS]
         if not specs or not self.config.enabled:
             return None
+        if not self._slices_waiting():
+            specs = [s for s in specs if s.action != "algo_slices"]
         facts = self._install_facts({s.action for s in specs})
         best: tuple[str, datetime] | None = None
         for spec in specs:
@@ -482,6 +502,18 @@ class ScheduleService:
                 best = (spec.name, fire.scheduled_for)
         return best
 
+    def _slices_waiting(self) -> bool:
+        """Whether a TWAP or VWAP parent order is still being worked. A read
+        that fails counts as one, so it never lets a restart through."""
+        from stonks.production import algo_slices
+
+        try:
+            with self._ctx.state() as state:
+                return algo_slices.open_parent_count(state) > 0
+        except Exception as exc:
+            _log.warning("schedule.open_parents_unreadable", error_type=type(exc).__name__)
+            return True
+
     def trading_run_now(self) -> str | None:
         """The trading job the hosted scheduler runs right now, if any. Each
         lane is checked on its own: a maintenance job on the general lane
@@ -493,6 +525,16 @@ class ScheduleService:
             return None
         actions = {s.name: s.action for s in getattr(scheduler, "specs", [])}
         return next((name for name in running if actions.get(name) in TRADING_ACTIONS), None)
+
+    def schedulers(self) -> list[Any]:
+        """The hosted scheduler and those of the Run now runs at work: what a
+        restart waits for. Empty when another process hosts the scheduler,
+        since nobody here would start a paused run again."""
+        hosted = getattr(self.handle, "scheduler", None)
+        if hosted is None:
+            return []
+        with self._guard:
+            return [hosted, *self._manual]
 
     # ---- hosting ------------------------------------------------------------------
 
@@ -715,6 +757,10 @@ class ScheduleService:
                     )
                 if "model_retrain" in actions:
                     facts["learning"] = self._has_learning_strategy(state)
+                if "options_strategies" in actions:
+                    from stonks.options.live.strategies import day_runs
+
+                    facts["option_strategies"] = bool(day_runs(state))
         except Exception as exc:
             _log.warning("schedule.install_facts_failed", error_type=type(exc).__name__)
         return facts
@@ -739,16 +785,22 @@ class ScheduleService:
         self, action: str, facts: dict[str, bool], params: Mapping[str, Any] | None = None
     ) -> JobOffReason | None:
         settings = self._ctx.settings
-        if (
-            action == "price_alerts"
-            and (params or {}).get("intraday")
-            and not settings.streaming.enabled
-        ):
-            return "streaming_off"
-        if action in ("engine_start", "engine_stop") and not settings.engine.enabled:
-            return "engine_off"
-        if action == "options_live" and not settings.production.options.live:
-            return "options_off"
+        if action in ("engine_start", "engine_stop"):
+            if not settings.engine.enabled:
+                return "engine_off"
+            if not settings.streaming.enabled:
+                return "live_prices_off"
+            if not settings.engine.books:
+                return "no_intraday_portfolio"
+        if action == "stream_final" and not settings.streaming.enabled:
+            return "live_prices_off"
+        if action == "price_alerts" and (params or {}).get("intraday"):
+            if not settings.streaming.enabled:
+                return "live_prices_off"
+            if settings.streaming.run_in_app:
+                return "checked_in_app"
+        if action == "options_live" and not facts.get("live_portfolio", True):
+            return "no_live_portfolio" if settings.production.options.live else "options_off"
         if (
             action in ("broker_health", "ibkr_reauth_reminder", "ingest_borrow")
             and not settings.brokers.ibkr.gateways
@@ -760,6 +812,8 @@ class ScheduleService:
             return "no_connections"
         if action == "model_retrain" and not facts.get("learning", True):
             return "no_learning_strategies"
+        if action == "options_strategies" and not facts.get("option_strategies", True):
+            return "no_option_strategies"
         if action in _OFFSITE_ACTIONS and not settings.backup.offsite.enabled:
             return "offsite_off"
         return None
@@ -888,6 +942,8 @@ class ScheduleService:
         from stonks.notify import notifier_from_settings
         from stonks.scheduling.scheduler import Scheduler
 
+        hosted = getattr(self.handle, "scheduler", None)
+        scheduler: Scheduler | None = None
         try:
             store = self._store()
             store.migrate()
@@ -898,13 +954,26 @@ class ScheduleService:
                 notifier=notifier_from_settings(self._ctx.settings),
                 config=self.config,
                 executor=InProcessExecutor(
-                    self._services, timeout_seconds=self.config.job_timeout_minutes * 60
+                    self._services,
+                    timeout_seconds=self.config.job_timeout_minutes * 60,
+                    reruns=hosted is not None,
                 ),
             )
+            with self._guard:
+                self._manual.append(scheduler)
+            if hosted is not None and hosted.held:
+                scheduler.hold()
             scheduler.run_one(spec, fire)
+            if hosted is not None:
+                # It gave way to a restart: the hosted scheduler goes on.
+                for paused in scheduler.paused:
+                    hosted.adopt(paused)
         except Exception as exc:  # run_one records job failures; this is wiring
             _log.error("schedule.run_now_failed", job=spec.name, error_type=type(exc).__name__)
         finally:
+            with self._guard:
+                if scheduler in self._manual:
+                    self._manual.remove(scheduler)
             self._release(spec.name)
 
     def _release(self, job: str) -> None:

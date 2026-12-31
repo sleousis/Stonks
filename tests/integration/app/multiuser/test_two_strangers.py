@@ -38,6 +38,12 @@ MAPPING = {
 }
 #: A one-factor ranking system tree.
 RANKING = {"root": {"children": [{"factor": "$close"}]}}
+RECIPE = {
+    "factors": "ROC5",
+    "universe": ["UP.US", "DOWN.US"],
+    "first_cutoff": "2025-10-31",
+    "last_cutoff": "2025-12-31",
+}
 
 
 @dataclass(frozen=True)
@@ -100,6 +106,10 @@ CASES: dict[str, Case] = {
     "listScreenPresets": _get("/api/screener/presets", 200),
     "runScreen": Case("POST", "/api/screener/run", {"screen_id": "{screen}"}, status=404),
     "sizeScreen": Case("POST", "/api/screener/size", {"screen_id": "{screen}"}, status=404),
+    # reads the market for a spec in the request, never a saved screen
+    "getScreenMetricRanges": Case(
+        "POST", "/api/screener/ranges", {"spec": {}, "metrics": ["return_1m"]}, status=200
+    ),
     "submitScreenJob": Case("POST", "/api/screener/jobs", {"screen_id": "{screen}"}, status=404),
     "getScreenJobResult": _get("/api/screener/jobs/{screen_job}/result", 404),
     "listScreens": _get("/api/screener/screens", 200),
@@ -156,6 +166,23 @@ CASES: dict[str, Case] = {
         status=404,
     ),
     "getFactorTearsheetResult": _get("/api/factors/tearsheets/{tearsheet}/result", 404),
+    "startRankTest": Case(
+        "POST",
+        "/api/factors/rank-tests",
+        {"factor": "{ranking}", "universe": ["UP.US"], **WINDOW},
+        status=404,
+    ),
+    "getRankTestResult": _get("/api/factors/rank-tests/{rank_test}/result", 404),
+    # trained ranking models (REQ-LEAD-RANK-18)
+    "listRankingModels": _get("/api/factors/ranking-models", 200),
+    "createRankingModel": Case(
+        "POST", "/api/factors/ranking-models", {"name": "Mine too", "recipe": RECIPE}, status=201
+    ),
+    "getRankingModel": _get("/api/factors/ranking-models/{ranking_model}", 404),
+    "trainRankingModel": Case(
+        "POST", "/api/factors/ranking-models/{ranking_model}/train", {}, status=404
+    ),
+    "deleteRankingModel": Case("DELETE", "/api/factors/ranking-models/{ranking_model}", status=404),
     # ranking systems (REQ-LEAD-RANK-1)
     "listRankingSystems": _get("/api/factors/rankings", 200),
     "createRankingSystem": Case(
@@ -170,6 +197,22 @@ CASES: dict[str, Case] = {
         "POST",
         "/api/factors/rankings/{ranking}/scores",
         {"universe": ["UP.US"], "as_of": "2026-03-31"},
+        status=404,
+    ),
+    "getRankingVersions": _get("/api/factors/rankings/{ranking}/versions", 404),
+    "startRankingScores": Case(
+        "POST",
+        "/api/factors/rankings/{ranking}/scores/jobs",
+        {"universe": ["UP.US"], "as_of": "2026-03-31"},
+        status=404,
+    ),
+    "getRankingScoresResult": _get(
+        "/api/factors/rankings/{ranking}/scores/jobs/{ranking_scores}/result", 404
+    ),
+    "explainRankingScore": Case(
+        "POST",
+        "/api/factors/rankings/{ranking}/explain",
+        {"ticker": "UP.US", "universe": ["UP.US"], "as_of": "2026-03-31"},
         status=404,
     ),
     # calendars
@@ -284,6 +327,16 @@ def alice_ids(client, people, settings) -> dict[str, str]:
     ids["ranking"] = post("/api/factors/rankings", {"name": f"{SECRET} ranking", "spec": RANKING})[
         "id"
     ]
+    ids["ranking_scores"] = done(
+        f"/api/factors/rankings/{ids['ranking']}/scores/jobs",
+        {"universe": ["UP.US"], "as_of": "2026-03-31"},
+    )
+    ids["rank_test"] = done(
+        "/api/factors/rank-tests", {"factor": "KMID", "universe_id": uid, **WINDOW}
+    )
+    ids["ranking_model"] = post(
+        "/api/factors/ranking-models", {"name": f"{SECRET} model", "recipe": RECIPE}
+    )["id"]
     on = client.put(
         f"/api/screener/screens/{ids['screen']}/alert", json={"cadence": "daily"}, headers=headers
     )

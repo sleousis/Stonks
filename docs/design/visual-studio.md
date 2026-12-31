@@ -244,12 +244,14 @@ This is the strategy of the sketches:
 }
 ```
 
+- A block keeps the values the lab may try beside its settings: `"try": {"period": [10, 20]}`, or `{"all[0]": [25, 35]}` for the number in a condition. The value in `set` stays what a backtest and the daily run use. A strategy has 3 at most, and they compile to the `tunables` of version 1 rules.
 - A block that takes prices can be connected straight to a Choose from block, which offers both its list and its prices.
 - The meaning hash covers blocks, versions, settings and connections. It leaves out the name, notes, layout and block order.
 - An unfinished document is allowed to exist. Only a test needs a complete one.
 - A strategy always shows how it sells. With no sell rule and no stop it says "Never sells by its own rule".
 - Every change goes through one function that applies a list of typed edits to a named revision, all or none. Undo, the step list, MCP and the assistant all use it.
 - A save based on an old revision is refused and offers a copy.
+- Every revision says in words what changed. Two revisions can be compared: the changes first, then both results with their look counts.
 - Autosaves within 10 minutes join into one revision. Tested and trialled revisions stay for good. Others may be thinned out after 90 days, because revisions share the state database with orders and halts.
 
 ## 7. Block families
@@ -259,10 +261,11 @@ This is the strategy of the sketches:
 | Choose from | The names the daily trading run trades, by asset class. A typed list, marked "Chosen knowing what happened later" | 1 |
 | Choose from | A stored universe, with its members as of each day | 3 |
 | Measure | Every version 1 indicator and company figure | 1 |
-| Measure | Formula and library factor, longer interval | 3 |
+| Measure | Formula and library factor. Every price measure can read weekly or monthly candles | 3 |
 | Measure | Forecast | 4 |
 | Decide | Buy when, Sell when, Hold (most names, ranking, stops) | 1 |
-| Decide | Score across names, market gate, schedule | 3 |
+| Measure | Score: each name's place among all names of the day | 3 |
+| Decide | Market is calm, Enough names say yes, Decide on set days (once a week or month) | 3 |
 | Decide | Pairs, shorts | 4 |
 | How much | Equal parts as in version 1 | 1 |
 | How much | Own sizes: by volatility, by score, by risk | 4 |
@@ -272,13 +275,15 @@ This is the strategy of the sketches:
 
 **One module adds one block everywhere.** It brings its words in English and Greek, its types, its bounds, its history need and its tests.
 
-**Why a stored universe waits for stage 3.** The trading run scores one production list for every strategy today. A strategy drawn on another list would test well and never trade. Stage 3 lets the trading run score a strategy over its own list, and only then does the block ship.
+**A stored universe ships with its trading run.** A strategy drawn on another list than the daily one would test well and never trade. So the trading run scores such a strategy over the members of its own list on the day (`production/own_lists.py`), loads their bars and leaves every other strategy alone. A list with no members on the day is not scored, so nothing is sold by mistake.
+
+**A block can be off.** One action switches off a block the strategy works without. It then runs, tests and trades as if the block was not there. Every view says Off, and Put on trial and the follow step name what is off.
 
 From stage 3 each block has a version. When its maths changes, strategies already built keep the old version until a person upgrades them.
 
 ## 8. Connections
 
-Seven types. Each is for single names or for the whole market. People never see this table, only the sentence when something does not fit.
+Nine types. Seven are for single names, and two stand for one answer for everybody. People never see this table, only the sentence when something does not fit.
 
 | Type | Example | Goes into |
 |---|---|---|
@@ -287,12 +292,14 @@ Seven types. Each is for single names or for the whole market. People never see 
 | Number | RSI is 41 | Conditions, Score, Formula |
 | Yes or no | RSI is under 30: yes, no or unknown | Hold, gates |
 | Score | Place among all names, on one scale | Hold, How much |
+| For the market | The market is above its average: one yes or no | Hold's "Buy only while" |
+| Days | The last trading day of the month | Hold's "Decide on" |
 | Picks | The names to hold, with entry price and stops | How much |
 | Targets | 20% of the money in each | Holdings |
 
 A connection that does not fit is refused at once, in words: "The average price is a number. Buy needs a yes or no. Add a comparison?" The last part is a button.
 
-A whole-market value may feed a per-name block. The other way needs a block that combines names.
+A whole-market value may feed a per-name block. The other way needs a block that combines names: "Enough names say yes" asks every name and gives one answer, and a refused connection offers to put it in between.
 
 **Why it ends in holdings.** Limits, risk rules, halts, the paper period and the go-live check belong to the portfolio and the platform. A strategy says what it would like to hold. It cannot order, and it cannot loosen a limit.
 
@@ -400,6 +407,17 @@ Values on the map must equal what the backtest and the trading run use. Indicato
 - Every flow carries its clock (`src/stonks/strategies/flow/clock.py`), worked out from its interval and how paper portfolios fill.
 - Every block declares the tables it reads (`Block.reads`), and `tests/unit/flow/test_flow_time.py` cuts off and scrambles later data for each one.
 
+### The final check (stage 3)
+
+The months kept back open once, at the end of the Test tab. The part is one tape: the practice years open, a seal, and the kept back months hatched behind it.
+
+1. It names what is missing, the first thing first, with a button that leads there: a hypothesis, a finished Standard lab run of the rules exactly as they are, a complete strategy.
+2. The person writes why now. A dialog says which version runs, that there is no second time, and how often they opened these months over all their strategies. From the third time on it is "No longer a clean check".
+3. One job runs that version over the practice years and the kept back months. The answer comes in words first: worse than the practice years, about the same, or too little to tell. The figures stand under each stretch of the tape.
+4. Every later version of the strategy, and of its copies, is marked "Made after you looked".
+
+A run that ended without an answer gives the check back. No API token and no assistant can open it. The code is `src/stonks/app/studio_lockbox.py` and `src/stonks/lab/final_check.py`.
+
 ## 11. Why did it buy this?
 
 Pick a stock and a day, or tap a trade in a test. The map lights the path that led to the decision and dims the rest. The same path stands beside it as an ordered list, which is also what the phone and a screen reader get. One sentence says it with the real numbers of that run: "Bought because RSI was 27.4, under your limit of 30, and the price was above its 50-day average. It was first of 3 candidates for 2 free places."
@@ -426,23 +444,37 @@ The document, types, edits, undo, layout and step list are ours. A library only 
 | Part | Choice | Why | If it fails |
 |---|---|---|---|
 | Map (stage 1) | Our own SVG with Angular signals, laid out by us, Add button, limit line | Small, accessible, and enough to build any strategy. It stays as the phone map | The step list |
-| Drag and connect (stage 3) | Foblex Flow 19.5, MIT, exact version pinned, behind one adapter. Only if it wins the trial | Blocks are Angular templates, keyboard connecting exists, works without zone.js by its own account | Pointer gestures on our own map, or ngx-vflow |
+| Drag and connect (stage 3) | Pointer gestures on our own map. Foblex Flow 19.5 was tried and not taken, see the trial below | One ordered list for a screen reader, one theme, 17.6 kB for the whole map where the library alone is about 79 kB | The Add button and the block's settings, which make every connection too |
 | Layout | Columns by depth in our lanes. `@dagrejs/dagre` behind `GraphLayout` if that is not tidy enough | Lanes already fix most of the order | Columns by depth |
 | Preview | On the server, in its own process, per block cache | One answer, point in time data, honest counting | Full re-run |
 | Undo | Our own list of typed edits for this session, saved revisions beyond it | Shared by map and steps | Saved revisions |
 
-**The seam.** One adapter component, `FlowCanvas`, takes blocks, connections and positions, and gives back typed edits. No library type leaves it.
+**The seam.** `map/flow-map.ts` takes the blocks, their connections and their places, and gives back typed edits. What fits where is worked out once, in `connect.ts`, for the pointer, the keyboard and the list. `map/connecting.ts` holds the connection being made and `map/camera.ts` the size and the part in view. A drawing library could still replace `map/` alone.
 
-**Why the library waits.** The Add button and the limit line carry the first two stages, and the trading value is in the answers, not in the dragging. The owner did ask for visual programming, so drag and connect is the first work of stage 3 and a must there. It can move earlier if the owner wants it sooner.
+**The library trial (28 December 2026).** The plan was to take Foblex Flow for drag and connect only if it passed every line below. We built one page with Foblex Flow 19.5.0 and one with our own SVG, with 60 and 100 blocks and the same data, on Angular 22.3 without zone.js, served with our content policy to Chromium on the development PC. The "tablet" is the same browser with a CPU four times slower.
 
-**Stage 3 starts with a two day trial** with 60 and 100 blocks. Use the fallback if any line fails:
+| Line | Foblex Flow | Result |
+|---|---|---|
+| Production build, no console errors, no policy violations | None seen | Pass |
+| At most 150 kB gzipped | 79 kB for the page with the library, 1.6 kB for our own trial page | Pass |
+| Smooth dragging | 60 frames a second at p75 for connecting, moving and zooming, at both speeds, which is as fast as that screen draws | Pass, on a slowed PC and not on a real tablet |
+| Pan, pinch and connect by touch | A pinch and a pulled line work with touch events | Pass, on simulated touch |
+| Built by keyboard | C, the arrow keys and Enter connect two blocks, and it says "target 1 of 8". The default key goes by the letter, so a Greek keyboard does nothing until that is set up | Pass after set up |
+| Read by a screen reader | By its code and the page it makes, the drawing is by default one `application` with a loose group per block, and blocks are direct children of its canvas, so the ordered list of lanes and blocks that REQ-FLOW-A11Y-3 asks for has no place in it | **Fail** |
+| Greek labels and reduced motion | Greek labels fit | Pass for the labels. Reduced motion was not checked |
 
-- Production build without zone.js, no console errors, no content policy violations.
-- At most 150 kB gzipped, as one named part that the service worker does not fetch in advance.
-- Smooth dragging on a mid-range tablet.
-- Pan, pinch and connect by touch.
-- A strategy built by keyboard and read by NVDA and VoiceOver.
-- Greek labels and reduced motion.
+One line fails, so the fallback is used, as decided. It is a close call and not a verdict on the library: it is fast, well made and does what it says. Our map already had the list, the lanes, the theme and the layout, and what was missing was the gestures. The trial took an evening and not two days. NVDA, VoiceOver and a real tablet were not part of it, so the screen reader line rests on the page's structure and not on a person listening.
+
+**What the map does now:**
+
+- Pull a line from the dot at a block's right edge. Blocks that take it turn into their places, the rest steps back, and a place says what it reads today when it would be replaced.
+- Pull a connection off at its left end and let go on empty ground, or on another place to move it. Letting go where it came from changes nothing.
+- Drag a block over from the list into its lane, or onto a place to add and connect it in one undo step.
+- Press the dot, or C on a block, for the same places one by one. The arrow keys move, Enter connects, Escape cancels, and the count is said aloud. The key goes by its position, so it works on a Greek keyboard.
+- A connection the server refuses changes nothing, says why, and offers the server's fix as a button.
+- Find goes to a block by name or by what it does. The overview, the size buttons, Ctrl with the wheel and two fingers do the rest.
+
+A drag writes to the page once a frame and changes no Angular state. Connections step back by their ink, because 100 see-through lines cost a zoom half its frames. While a wheel or two fingers change the size, one transform moves the finished picture, and the scroll place and the crisp text follow when the hand rests. `docs/capacity.md` has the frame rates.
 
 **Not chosen:**
 
@@ -457,7 +489,7 @@ The document, types, edits, undo, layout and step list are ours. A library only 
 - A strategy exports to one JSON file. An import is a new unfinished draft. Results inside the file are ignored and hashes are worked out again. A signed line in the file carries the look count. Without it the import says "Earlier checks unknown".
 - Before an export the dialog lists the names, notes and hypothesis that go along. Notes are off by default. Revisions, results and account data never go. A private universe travels as "private list, 43 names".
 - **A block may name a stored list, screen or factor.** Each one is checked against the person at save, preview, test, trial and follow. One they may not see answers as if it did not exist. This matters because a universe named by an approved or followed strategy becomes readable by everyone today, so a guessed id could publish another person's list.
-- Put on trial makes the strategy visible to everyone, as today. The dialog lists what that includes.
+- Put on trial makes the strategy visible to everyone, as today. The Ship tab lists what that includes, and a private list opens to everyone only after its owner says yes there. Without that yes the strategy is not put on trial.
 - Sending a copy to another member comes last, if at all. The file covers the need.
 - There is no gallery ranked by return.
 
@@ -515,9 +547,9 @@ Templates are titled by idea: Buy the dip, Ride the trend, Buy a new high, Good 
 - Every version 1 draft opens as a flow. Nobody has to do anything.
 - Indicators become Measure blocks. Entry and exit trees become Buy when and Sell when. Ranking, stops and slots become Hold and How much.
 - **There is no new engine in stages 1 and 2.** A flow compiles to a version 1 spec and runs on `RuleStrategy`. At least 50 golden specs open as flows and compile back to an equal spec. Same spec and same engine mean the same orders.
-- The version 1 spec stays stored until the owner first edits the strategy as a flow.
-- **The block engine arrives in stage 3**, with the first blocks version 1 cannot express. Block versions come with it, and a flow that uses only old blocks must give the same orders in both engines before it moves.
-- Registered strategies keep their class, files and status.
+- The version 1 spec stays stored until the owner first edits the strategy as a flow. Whole version 1 rules sent for a draft over the API or MCP are such an edit.
+- **The block engine of stage 3 grows the same rules** instead of adding a second engine. Formulas, scores, longer candles, the market share, the schedule and a stored list are optional parts of the version 1 spec, left out of its JSON when unused. So an old strategy keeps its spec, its hash and its orders bit for bit, and there are no two engines to compare. The registered spec records the version of each block.
+- Registered strategies keep their class, files and status. Their page gains a Rules tab with the map, the steps and the words, to read only.
 - The old form goes away once the step list passes its journey tests.
 
 ## 17. Stages
@@ -556,7 +588,7 @@ Groups, sleeves, several own-sized strategies in one portfolio, code blocks, opt
 
 **Not checked:**
 
-- Foblex Flow on our Angular version, its touch quality and its real size.
+- The map on a real tablet, and connecting with NVDA and VoiceOver. We measured with a slowed CPU, simulated touch and the names a screen reader is given.
 - Preview and quick test speed on the real lake, or during a backfill.
 - Whether a look counter changes how people behave. We found no study. REQ-FLOW-GOAL-3 tests it.
 - The numbers 30 trades, 100 blocks, 10 assistant looks and the speed targets are our starting values.
@@ -568,4 +600,4 @@ Groups, sleeves, several own-sized strategies in one portfolio, code blocks, opt
 3. **The sizing seam** touches the shared order pipeline. It needs parity tests for the trading run, the backtest and the engine before any sizing block ships.
 4. **The practice end** takes the latest year away from Studio tests. Some people will dislike it. The page must say why in one sentence.
 5. **Honesty fatigue.** If the counting annoys people, they will test elsewhere. Keep it to one calm sentence and watch the usability test.
-6. **One maintainer behind the canvas library.** The adapter and our own map are the answer.
+6. **Our own gestures are ours to keep working.** Each one has a browser journey with a mouse, touch and the keyboard, and every change can also be made without them.

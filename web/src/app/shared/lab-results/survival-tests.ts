@@ -1,4 +1,5 @@
 import type { LabRunRequest } from '../../api/models';
+import { formatNumber } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { humanize } from '../ui/param-form/param-spec';
 
@@ -17,7 +18,7 @@ export interface SurvivalTestInfo {
 }
 
 /**
- * Every robustness test the engine runs (26, plus a legacy alias), in the
+ * Every robustness test the engine runs (28, plus a legacy alias), in the
  * order a suite runs them. The server's `stonks.lab.survival.registry`
  * discovers them; `production/golive.py` names them the same way.
  */
@@ -203,10 +204,26 @@ export const SURVIVAL_TESTS: readonly SurvivalTestInfo[] = [
     ),
   },
   {
+    id: 'rank_gap',
+    label: msg('With and without the sell rank'),
+    hint: msg(
+      'Shows what keeping a held name until it falls below a lower sell rank does to trading, costs and return. For information: it never fails a run.',
+    ),
+    informational: true,
+  },
+  {
+    id: 'capacity',
+    label: msg('Room to grow'),
+    hint: msg(
+      'Shows the amount of money at which its trading costs would double. For information: it never fails a run.',
+    ),
+    informational: true,
+  },
+  {
     id: 'lookahead',
     label: msg('No peeking ahead'),
     hint: msg(
-      'Guards against a strategy that sees the future: cuts the data at each decision and checks its signals stay the same.',
+      'Guards against a strategy that sees the future or answers at random: hides the data after a few of its decisions, asks again and checks its signals stay the same.',
     ),
   },
   // Legacy alias of `mcpt`, still in stored reports.
@@ -277,9 +294,61 @@ const NOTE_WORDS: readonly [RegExp, (m: RegExpExecArray) => string][] = [
   [/break-even multiple/, () => t('Higher trading costs would wipe out its gains.')],
   [/speed limit/, () => t('It trades so often that costs eat too much of its return.')],
   [/borrow fees/, () => t('Higher borrowing fees would wipe out its gains.')],
+  [
+    /^With the separate sell rank .* traded (\S+) times .* paid (\S+%) .* returned (\S+%)\. Without it: (\S+) times, (\S+%) and (\S+%)/,
+    (m) =>
+      t(
+        'With the sell rank it traded {turnover} times its size a year, paid {cost} in costs and returned {ret}. Without it: {turnover0} times, {cost0} and {ret0}.',
+        { turnover: m[1], cost: m[2], ret: m[3], turnover0: m[4], cost0: m[5], ret0: m[6] },
+      ),
+  ],
+  [/no separate sell rank/, () => t('It has no separate sell rank to compare.')],
+  [
+    /^Costs double from (\S+%) to (\S+%) a year at about ([\d,]+)/,
+    (m) =>
+      t('Its costs double, from {cost} to {twice} a year, at about {money}.', {
+        cost: m[1],
+        twice: m[2],
+        money: formatNumber(Number(m[3].replace(/,/g, '')), { digits: 0 }),
+      }),
+  ],
+  [
+    /^Costs do not double up to ([\d,]+)/,
+    (m) =>
+      t('Its costs do not double up to {money}, the most this test tries.', {
+        money: formatNumber(Number(m[1].replace(/,/g, '')), { digits: 0 }),
+      }),
+  ],
+  [/charges no costs|paid no costs/, () => t('It paid no trading costs, so there is no amount.')],
   [/positive_share/, () => t('Too few of the retests made money.')],
   [/oos_score_mean/, () => t('On average the retests lost money.')],
   [/^wfe /, () => t('It kept too little of its past return in the retests.')],
+  [/^No look-ahead:/, () => t('Its signals stayed the same with the later data hidden.')],
+  [
+    /^Look-ahead found:/,
+    () =>
+      t(
+        'Its signals changed when the later data was hidden, so it used something it could not have known on the day.',
+      ),
+  ],
+  [
+    /^Random results:/,
+    () =>
+      t(
+        'It gave different signals for the same day and the same data, so its result is partly chance. Give it a fixed seed, then test it again.',
+      ),
+  ],
+  [
+    /^No signals on the /,
+    () => t('It gave no signal on the days we checked, so we could not tell. Try a longer window.'),
+  ],
+  [
+    /^warm-up: \d+ of \d+ signals changed/,
+    () =>
+      t(
+        'Some of its signals change with less history, so its result also depends on where the data starts.',
+      ),
+  ],
   [/^matrix/, () => t('It did not hold up across different retest lengths.')],
 ];
 
@@ -297,6 +366,8 @@ const PASS_WORDS: Readonly<Record<string, string>> = {
   deflated_sharpe: msg('The result still stands after counting every setting tried.'),
   cost_stress: msg('Its gains survive double and triple trading costs.'),
   signal_ic: msg('For information only. It never fails a run.'),
+  rank_gap: msg('For information only. It never fails a run.'),
+  capacity: msg('For information only. It never fails a run.'),
   model_vs_equal_weight: msg(
     'The trained model beat the plain average of its factors, on the same dates and costs.',
   ),

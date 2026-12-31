@@ -1,0 +1,34 @@
+{
+  "cases": [
+    "full_fill",
+    "partial_fill",
+    "rejection",
+    "cancel",
+    "cancel_races_fill",
+    "login_error",
+    "rate_limit",
+    "restart_with_open_orders"
+  ],
+  "adapters": {
+    "alpaca": {
+      "source_hash": "2534063e0e73db4a6dc50569b3234f20fcdd75c90e66922d89b17ebfb4d37a05",
+      "passed_on": "2026-12-31"
+    },
+    "etoro": {
+      "source_hash": "22f9c105af9a51cbb5e759b92eb410655c40ae2dcf4fad9552569a48edeb4a82",
+      "passed_on": "2026-12-31"
+    },
+    "ibkr": {
+      "source_hash": "25e986eaed88127ed09bbbf6096c63d24d725a4f2d5aecdd7721472813b2cdbc",
+      "passed_on": "2026-12-31"
+    },
+    "kraken": {
+      "source_hash": "0d7245043ec802d90f645b4639d38babcdebaa00b5f95f7376d2f3fd0e5102ee",
+      "passed_on": "2026-12-31"
+    },
+    "simulated": {
+      "source_hash": "32a811ed4cc9eb7788af152cde0ec58b8f72e13e2f791dd950bc33b228a241a3",
+      "passed_on": "2026-12-31"
+    }
+  }
+}

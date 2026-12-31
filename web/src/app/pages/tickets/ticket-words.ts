@@ -1,8 +1,14 @@
 import type { HaltView } from '../../api/models';
 import type { TicketStatus, TicketView } from '../../api/tickets.service';
-import { formatDateTime, marketDateTime } from '../../core/format/format';
+import {
+  formatDateTime,
+  formatMoney,
+  formatPercent,
+  marketDateTime,
+} from '../../core/format/format';
 import { haltHolding, haltKindText, haltSourceText } from '../../core/halts/halt-view';
 import { msg, t } from '../../core/i18n/translate';
+import { brokerWords } from '../../shared/broker-words';
 import { type RuleNumbers, ruleNumbersText } from '../../shared/rule-numbers';
 import type { PillForm, PillTone } from '../../shared/ui/status-pill';
 import { plainValue } from '../../core/http/open-enum';
@@ -37,9 +43,47 @@ export function ticketStatusLook(status: string, held = false): TicketStatusLook
     : { label: plainValue(status), tone: 'neutral', form: 'lamp' };
 }
 
+/**
+ * What a plan's ticket costs, in the plan's currency and as a share of the
+ * buy (REQ-LEAD-COST-1). Null for a ticket no plan made.
+ */
+export function planCostText(ticket: Pick<TicketView, 'plan_cost'>): string | null {
+  const c = ticket.plan_cost;
+  if (!c) return null;
+  const cash = (v: number) => formatMoney(v, { currency: c.currency });
+  const figures = {
+    total: cash(c.commission + c.conversion),
+    share: formatPercent(c.share),
+    conversion: cash(c.conversion),
+  };
+  const line = c.conversion
+    ? t(
+        'Costs about {total}, {share} of this buy. {conversion} of it is for changing money.',
+        figures,
+      )
+    : t('Costs about {total}, {share} of this buy.', figures);
+  return c.warn ? `${line} ${t('That is above 1%.')}` : line;
+}
+
+/** Whether a regular investing plan made the ticket, not a strategy. */
+export function fromPlan(ticket: Pick<TicketView, 'reason'>): boolean {
+  return !!ticket.reason?.['plan_id'];
+}
+
+/** The heading over tickets: where they come from. */
+export function ticketSourceWords(tickets: readonly TicketView[]): string {
+  const plans = tickets.filter(fromPlan).length;
+  if (!plans) return t('From strategies you follow');
+  return plans === tickets.length ? t('From your plans') : t('From your strategies and plans');
+}
+
 /** Why a ticket waits for a person, in one plain sentence. */
-export function holdWords(hold: TicketView['hold']): string | null {
-  if (hold === 'approve_mode') return t('You approve each trade of this strategy.');
+export function holdWords(hold: TicketView['hold'], ofPlan = false): string | null {
+  if (hold === 'approve_mode') {
+    return ofPlan
+      ? t('You approve each buy of this plan.')
+      : t('You approve each trade of this strategy.');
+  }
   if (hold === 'runaway') {
     return t('Held for you: this run tried to close more positions than the limit allows.');
   }
@@ -52,6 +96,37 @@ export function holdWords(hold: TicketView['hold']): string | null {
     );
   }
   return null;
+}
+
+/** How the words say where an approved ticket goes. */
+type Destination = Pick<TicketView, 'sends_to' | 'submit_after' | 'expires_at'> &
+  Partial<Pick<TicketView, 'exchange_time_zone'>>;
+
+/**
+ * Where an approved ticket goes and when, in one sentence (REQ-EXEC-TKT-20).
+ * "Your broker" is said only when a broker gets it: a book on broker paper
+ * names the paper account, and one with no broker says nothing is sent.
+ */
+export function destinationWords(ticket: Destination, now = Date.now()): string {
+  const opens = Date.parse(ticket.submit_after);
+  const time = marketDateTime(
+    opens > now ? ticket.submit_after : ticket.expires_at,
+    ticket.exchange_time_zone,
+  );
+  if (ticket.sends_to === 'none') {
+    return t(
+      'This portfolio has no broker connected, so nothing is sent unless you connect one before {time}.',
+      { time: marketDateTime(ticket.expires_at, ticket.exchange_time_zone) },
+    );
+  }
+  if (ticket.sends_to === 'broker_paper') {
+    return opens > now
+      ? t("It goes to your broker's paper account around {time}.", { time })
+      : t("It goes to your broker's paper account before {time}.", { time });
+  }
+  return opens > now
+    ? t('It goes to your broker around {time}.', { time })
+    : t('It goes to your broker before {time}.', { time });
 }
 
 /** A shared ticket's pill: it waits for its owner, never for the reader. */
@@ -71,7 +146,9 @@ export function sharedTicketDetail(ticket: TicketView): string {
         time: marketDateTime(ticket.expires_at, ticket.exchange_time_zone),
       });
     case 'approved':
-      return t('Approved. It goes to the broker before the open.');
+      return ticket.sends_to === 'none'
+        ? t('Approved. The portfolio has no broker connected, so nothing is sent.')
+        : t('Approved. It goes to the broker before the open.');
     case 'submitted':
       return t('Sent to the broker.');
     case 'rejected': {
@@ -153,22 +230,27 @@ export function ticketStatusDetail(
 ): string | null {
   switch (ticket.status) {
     case 'awaiting_approval':
-      return holdWords(ticket.hold) ?? t('Waiting for you.');
+      return holdWords(ticket.hold, fromPlan(ticket)) ?? t('Waiting for you.');
     case 'approved': {
       const halt = haltHolding(halts, ticket, meId);
-      return halt
-        ? t('Held by {halt}. Nothing is sent until it ends.', { halt: haltKindText(halt.kind) })
-        : decidedWhere(ticket)
-          ? t('Approved {where}. It goes to your broker before the open.', {
-              where: decidedWhere(ticket),
-            })
-          : t('Approved. It goes to your broker before the open.');
+      if (halt) {
+        return t('Held by {halt}. Nothing is sent until it ends.', {
+          halt: haltKindText(halt.kind),
+        });
+      }
+      const where = decidedWhere(ticket);
+      return `${where ? t('Approved {where}.', { where }) : t('Approved.')} ${destinationWords(ticket)}`;
     }
     case 'submitted':
       return ticket.submitted_at
         ? t('Sent to your broker {time}.', { time: formatDateTime(ticket.submitted_at) })
         : t('Sent to your broker.');
     case 'expired':
+      if (ticket.decided_by) {
+        return t('Approved, but not sent by {time}, so it expired. Nothing was sent.', {
+          time: marketDateTime(ticket.expires_at, ticket.exchange_time_zone),
+        });
+      }
       return t('Expired {time} without approval. Nothing was sent.', {
         time: marketDateTime(ticket.expires_at, ticket.exchange_time_zone),
       });
@@ -189,7 +271,7 @@ export function ticketStatusDetail(
     }
     case 'failed':
       return ticket.status_reason
-        ? t('Refused by the broker: {why}', { why: ticket.status_reason })
+        ? t('Refused by the broker: {why}', { why: brokerWords(ticket.status_reason) })
         : t('Refused by the broker. No reason came back.');
     default:
       return ticket.status_reason || null;

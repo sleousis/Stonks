@@ -86,7 +86,7 @@ describe('LiveOptionsCard', () => {
     expect(el.querySelectorAll('.reasons li').length).toBe(3);
     // Off on the server: one line, the rest folded (F58), stage ids in trader words.
     expect(el.querySelector('[data-testid="options-off-line"]')?.textContent).toContain(
-      'Not available on this server',
+      'An admin has turned off new option positions',
     );
     expect(el.querySelector('details.more')?.hasAttribute('open')).toBe(false);
     expect(el.querySelector('.reasons')?.textContent).toContain(

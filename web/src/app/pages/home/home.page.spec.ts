@@ -2,15 +2,17 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import type { PnlSeries, PortfolioView } from '../../api/models';
+import type { PnlSeries, PortfolioView, TodayMarketsView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { activeFormat, browserFormat, formatDate, formatLongDay } from '../../core/format/format';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { AUTO_REFRESH_MS } from '../../shared/auto-refresh';
 import { ADMIN, TRADER, UNAUTHORIZED, problem } from '../../../testing/auth-fixtures';
+import { serverSaysMoved } from '../../../testing/console-events';
 import { nextRequest, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
+import { exchange, markets, mover } from '../../../testing/today-markets-fixtures';
 import { HomePage, pricesFreshness, sessionDayName, standfirst } from './home.page';
 
 const PORTFOLIO: PortfolioView = {
@@ -85,7 +87,7 @@ describe('HomePage', () => {
     await loading;
   }
 
-  async function flushCommon() {
+  async function flushCommon(over: Partial<TodayMarketsView> = { held: 2 }) {
     (await nextRequest(controller, '/api/notifications')).flush({ items: [], unread_count: 0 });
     (await nextRequest(controller, '/api/subscriptions')).flush(page([]));
     (await nextRequest(controller, '/api/ticks')).flush(page([]));
@@ -93,7 +95,19 @@ describe('HomePage', () => {
     (await nextRequest(controller, '/api/tickets')).flush(page([]));
     (await nextRequest(controller, '/api/orders/drafts')).flush(page([]));
     (await nextRequest(controller, '/api/health/price-check')).flush(null);
-    // Breadth loads once the page is idle (context only, below the day).
+    await flushMarkets(over);
+  }
+
+  /** The parts that load once the page is idle. */
+  async function flushMarkets(over: Partial<TodayMarketsView> = { held: 2 }) {
+    (await nextRequest(controller, '/api/today/markets')).flush(
+      markets({
+        exchanges: [
+          exchange({ calendar: '24/7', always_open: true, opens_at: null, closes_at: null }),
+        ],
+        ...over,
+      }),
+    );
     (await nextRequest(controller, '/api/market/breadth')).flush(EMPTY_BREADTH);
   }
 
@@ -172,10 +186,14 @@ describe('HomePage', () => {
     const headings = [...el.querySelectorAll('h2')].map((h) => h.textContent?.trim());
     expect(headings).toEqual([
       'My portfolio',
+      'What moved',
       "Today's tape",
+      'Exchanges',
+      'Indices',
+      'Headlines',
+      'Market breadth',
       'Holdings 2',
       'Strategies I follow',
-      'Market breadth',
     ]);
     // Nothing waits: no Waiting for you block.
     expect(el.querySelector('app-waiting-block section')).toBeNull();
@@ -212,10 +230,14 @@ describe('HomePage', () => {
     expect(headings).toEqual([
       'My portfolio',
       'All traders',
+      'What moved',
       "Today's tape",
+      'Exchanges',
+      'Indices',
+      'Headlines',
+      'Market breadth',
       'Holdings 2',
       'Strategies I follow',
-      'Market breadth',
     ]);
     expect(el.textContent).toContain('$76,750.00');
     expect(el.textContent).toContain('€250,000.00');
@@ -272,7 +294,7 @@ describe('HomePage', () => {
     );
     (await nextRequest(controller, '/api/orders/drafts')).flush(page([]));
     (await nextRequest(controller, '/api/health/price-check')).flush(null);
-    (await nextRequest(controller, '/api/market/breadth')).flush(EMPTY_BREADTH);
+    await flushMarkets();
     await flushPersonal();
     await flushTape();
     await tick();
@@ -312,7 +334,7 @@ describe('HomePage', () => {
   describe('first use and failures (REQ-UX-TODAY-10, REQ-UX-TODAY-11, REQ-UX-PAGE-10)', () => {
     const VIEWER_ONLY = { ...TRADER, role: 'viewer', scopes: ['read'] } as typeof TRADER;
 
-    async function firstVisit(me: typeof TRADER, prices: number | null) {
+    async function firstVisit(me: typeof TRADER, prices: number | null, watched = 0) {
       await signIn(me);
       const fixture = TestBed.createComponent(HomePage);
       fixture.detectChanges();
@@ -324,7 +346,7 @@ describe('HomePage', () => {
           currency: 'EUR',
         });
       }
-      await flushCommon();
+      await flushCommon({ watched, movers: watched ? [mover({ held: false })] : [] });
       (await nextRequest(controller, '/api/retirement-choices')).flush(page([]));
       await tick(5);
       fixture.detectChanges();
@@ -358,14 +380,28 @@ describe('HomePage', () => {
         'app-holdings-section',
         'app-setup-card',
         'app-breadth-card',
+        'app-moves-section',
       ]) {
         expect(el.querySelector(card), card).toBeNull();
       }
+      // The markets still say something to somebody with nothing of their own.
+      expect([...el.querySelectorAll('h2')].map((h) => h.textContent?.trim()).slice(-3)).toEqual([
+        'Exchanges',
+        'Indices',
+        'Headlines',
+      ]);
+      expect(el.querySelector('app-exchanges-section li')?.textContent).toContain('Never closes');
       expect(el.textContent).not.toContain('Could not load');
       expect(el.textContent).not.toMatch(/\b0\.00/);
       controller.expectNone('/api/portfolio');
       controller.expectNone('/api/pnl');
       controller.expectNone('/api/orders/fills');
+    });
+
+    it('REQ-UX-TODAY-12: shows what moved on a watchlist before there is a portfolio', async () => {
+      const el = await firstVisit(TRADER, null, 1);
+      expect(el.querySelector('app-first-use')).not.toBeNull();
+      expect(el.querySelector('app-moves-section .move')?.textContent).toContain('AAPL.US');
     });
 
     it('sends an admin of an empty install to load prices first', async () => {
@@ -417,7 +453,7 @@ describe('HomePage', () => {
       }
       (await nextRequest(controller, '/api/orders/drafts')).flush(page([]));
       (await nextRequest(controller, '/api/health/price-check')).flush(null);
-      (await nextRequest(controller, '/api/market/breadth')).flush(EMPTY_BREADTH);
+      await flushMarkets();
       await flushPersonal();
       await flushTape();
       await tick(5);
@@ -503,11 +539,19 @@ describe('HomePage', () => {
         else if (path === '/api/pnl') r.flush(PNL);
         else if (path === '/api/notifications') r.flush({ items: [], unread_count: 0 });
         else if (path === '/api/health/price-check') r.flush(null);
+        else if (path === '/api/today/markets') r.flush(markets());
         else r.flush(page([]));
       }
       await tick();
       return paths;
     }
+
+    it('a follow changed elsewhere is read again at once, and nothing else (REQ-QUAL-LIFT-5)', async () => {
+      const fixture = await openToday();
+      expect(await askedAgain(fixture)).toEqual([]);
+      serverSaysMoved('follows');
+      expect(await askedAgain(fixture)).toEqual(['/api/subscriptions']);
+    });
 
     it('after AUTO_REFRESH_MS the feed, fills and portfolio are requested again', async () => {
       const fixture = await openToday();

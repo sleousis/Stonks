@@ -1,7 +1,7 @@
 """SEC EDGAR as a ``DataSource`` (roadmap 23.13): primary-source filings,
 point in time.
 
-Three kinds of data, all free and keyless:
+All free and keyless:
 
 - **Filings** (:meth:`EdgarDataSource.fetch_filings`): every filing in a
   company's submission history, with the SEC acceptance time as
@@ -16,7 +16,11 @@ Three kinds of data, all free and keyless:
   and every later correction, with the filing's accession number and
   acceptance time (:mod:`stonks.ingest.sources.sec_facts`).
 - **Institutional holdings** (:meth:`EdgarDataSource.fetch_institutional_holdings`):
-  every line of a manager's 13F holdings report, by CUSIP.
+  every line of a manager's 13F holdings report, by CUSIP, with what the
+  report does to its quarter: the first one, a restatement or added
+  holdings (its cover page).
+- **The text of a filing** (:meth:`EdgarDataSource.fetch_filing_document`):
+  the main document as HTML, for :mod:`stonks.ingest.filing_text`.
 
 Endpoints (plain HTTP, ``requests``): ``/files/company_tickers.json``
 (ticker to CIK), ``data.sec.gov/submissions/CIK##########.json`` (the
@@ -39,6 +43,7 @@ expansion attacks and never fetches external entities.
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 import xml.etree.ElementTree as ET
@@ -52,6 +57,7 @@ import requests
 from stonks.ingest.filing_schemas import (
     CorporateFilingRow,
     FiledFactRow,
+    HoldingsReportRole,
     InstitutionalHoldingRow,
 )
 from stonks.ingest.schemas import FinancialStatementsBundle, InsiderTransactionRow, RawPriceBar
@@ -59,9 +65,11 @@ from stonks.ingest.sources.base import (
     DataSource,
     DataSourceError,
     RateLimitedError,
+    SourceUnavailableError,
     UnknownSymbolError,
     UnsupportedCapabilityError,
     check_answer_size,
+    is_transient,
 )
 from stonks.ingest.sources.sec_facts import parse_company_facts
 from stonks.logging import get_logger
@@ -69,11 +77,13 @@ from stonks.logging import get_logger
 __all__ = [
     "EdgarDataSource",
     "EdgarError",
+    "EdgarNoTextError",
     "acceptance_time",
     "form4_has_xml",
     "parse_form4",
     "parse_information_table",
     "parse_submissions",
+    "report_role",
     "symbol_of",
 ]
 
@@ -82,6 +92,9 @@ _log = get_logger("stonks.ingest.sources.edgar")
 SOURCE_ID = "edgar"
 INSIDER_FORMS = ("4", "4/A")
 HOLDINGS_FORMS = ("13F-HR", "13F-HR/A")
+_COVER_PAGE = "primary_doc.xml"
+#: ``<CIK>/<accession>/<file>.htm`` under the archive, plain names only.
+_DOCUMENT_PATH = re.compile(r"[0-9]+/[0-9]+/[A-Za-z0-9._/-]+\.html?", re.IGNORECASE)
 #: 13F values were reported in thousands of dollars before this filing date.
 _DOLLAR_VALUES_FROM = date(2023, 1, 3)
 _RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
@@ -118,8 +131,17 @@ class EdgarUnknownTickerError(EdgarError, UnknownSymbolError):
     """EDGAR's ticker list has no company with this ticker."""
 
 
+class EdgarNoTextError(EdgarError):
+    """The filing has no document whose text we can read."""
+
+
 class EdgarRateLimitedError(EdgarError, RateLimitedError):
     """EDGAR refused requests for going too fast (403 or 429)."""
+
+
+class EdgarUnavailableError(EdgarError, SourceUnavailableError):
+    """EDGAR is failing (a 5xx, or a page that is not JSON), so what it did
+    not send is not known."""
 
 
 #: Statuses the SEC answers when a client goes past its request rate.
@@ -359,15 +381,43 @@ _DISCRETION = {"SOLE": "sole", "DFND": "defined", "OTR": "other"}
 _AMOUNT = {"SH": "shares", "PRN": "principal"}
 
 
+_AMENDMENT_ROLE: dict[str, HoldingsReportRole] = {
+    "RESTATEMENT": "restatement",
+    "NEW HOLDINGS": "new_holdings",
+}
+
+
+def report_role(form: str, cover: str | bytes | None) -> tuple[HoldingsReportRole, int | None]:
+    """What a 13F report does to its quarter, and its amendment number, from
+    its form type and its cover page (``primary_doc.xml``, None when it
+    cannot be read). The two disagree in some filings, so either one makes it
+    an amendment. One that does not say whether it replaces or adds is
+    ``unspecified``, never guessed.
+
+    The rules are ported from Vibe-Trading,
+    ``agent/src/tools/institutional_holdings_tool.py``
+    (third_party/vibe-trading). Copyright (c) 2026 Vibe-Trading Contributors,
+    MIT."""
+    page = None if cover is None else _find(_xml(cover), "formData", "coverPage")
+    if not (form.upper().endswith("/A") or _flag(page, "isAmendment")):
+        return "original", None
+    kind = " ".join((_text(page, "amendmentInfo", "amendmentType") or "").upper().split())
+    number = _number(page, "amendmentNo")
+    return _AMENDMENT_ROLE.get(kind, "unspecified"), None if number is None else int(number)
+
+
 def parse_information_table(
     xml: str | bytes,
     *,
     filing: CorporateFilingRow,
     filer_name: str | None = None,
     tickers: dict[str, str] | None = None,
+    cover: str | bytes | None = None,
 ) -> list[InstitutionalHoldingRow]:
     """Every line of a 13F information table. Values are converted to
-    dollars (reports filed before 2023-01-03 gave thousands)."""
+    dollars (reports filed before 2023-01-03 gave thousands). ``cover`` is
+    the report's cover page (:func:`report_role`)."""
+    role, number = report_role(filing.form, cover)
     root = _xml(xml)
     scale = 1.0 if filing.filing_date >= _DOLLAR_VALUES_FROM else 1000.0
     period = filing.period_of_report or filing.filing_date
@@ -400,12 +450,29 @@ def parse_information_table(
                 investment_discretion=_DISCRETION.get(  # type: ignore[arg-type]
                     (_text(entry, "investmentDiscretion") or "").upper()
                 ),
+                report_role=role,
+                amendment_number=number,
             )
         )
     return rows
 
 
 # ---- the source ---------------------------------------------------------------------
+
+
+class _Pace:
+    """When the last request went out."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.last: float | None = None
+
+
+#: The SEC counts requests per address, and the app holds several sources at
+#: once (the backfill, an ingest job, a person reading a filing). Every
+#: source on the system clock takes turns here, so together they stay under
+#: the limit (REQ-DATA-SRC-10).
+_PROCESS_PACE = _Pace()
 
 
 class EdgarDataSource(DataSource):
@@ -443,9 +510,8 @@ class EdgarDataSource(DataSource):
         self._session = session if session is not None else requests.Session()
         self._sleep = sleep
         self._clock = clock
-        self._last: float | None = None
-        #: One spacing for every thread that shares this source.
-        self._pace = threading.Lock()
+        real = sleep is time.sleep and clock is time.monotonic
+        self._pace = _PROCESS_PACE if real else _Pace()
         self._ciks: dict[str, str] | None = None
         self._ciks_lock = threading.Lock()
         #: SEC numbers stored on the lake's profiles, for names EDGAR's
@@ -472,13 +538,13 @@ class EdgarDataSource(DataSource):
 
     def _wait(self) -> None:
         # held while sleeping, so threads take turns at the SEC's pace
-        with self._pace:
+        with self._pace.lock:
             now = self._clock()
-            if self._last is not None:
-                gap = self._interval - (now - self._last)
+            if self._pace.last is not None:
+                gap = self._interval - (now - self._pace.last)
                 if gap > 0:
                     self._sleep(gap)
-            self._last = self._clock()
+            self._pace.last = self._clock()
 
     def _get(self, url: str) -> Any:
         headers = {"User-Agent": self._agent, "Accept-Encoding": "gzip, deflate"}
@@ -500,6 +566,8 @@ class EdgarDataSource(DataSource):
                 raise EdgarError(f"EDGAR has no {url}")
             if status in _RATE_STATUS:
                 raise EdgarRateLimitedError(f"EDGAR answered {status} (too fast) for {url}")
+            if status >= 500:
+                raise EdgarUnavailableError(f"EDGAR answered {status} for {url}")
             if status >= 400:
                 raise EdgarError(f"EDGAR answered {status} for {url}")
             check_answer_size(response, self.answer_guard.max_answer_bytes, what=url)
@@ -510,7 +578,7 @@ class EdgarDataSource(DataSource):
         try:
             return self._get(url).json()
         except ValueError:
-            raise EdgarError(f"EDGAR sent no JSON for {url}") from None
+            raise EdgarUnavailableError(f"EDGAR sent no JSON for {url}") from None
 
     def _text(self, url: str) -> bytes:
         return self._get(url).content
@@ -625,6 +693,8 @@ class EdgarDataSource(DataSource):
             try:
                 rows.extend(parse_form4(self._text(raw), ticker=ticker, filing=filing, url=raw))
             except EdgarError as exc:
+                if is_transient(exc):
+                    raise  # EDGAR is failing or refusing: not this report's fault
                 # one unreadable report never costs the ticker's other trades
                 _log.warning(
                     "edgar.form4_skipped", accession=filing.accession_number, error=str(exc)
@@ -659,6 +729,8 @@ class EdgarDataSource(DataSource):
             try:
                 rows.extend(self._holdings_report(cik, filing, name, tickers))
             except EdgarError as exc:
+                if is_transient(exc):
+                    raise
                 # one unreadable report never costs the filer's other quarters
                 _log.warning(
                     "edgar.report_skipped", accession=filing.accession_number, error=str(exc)
@@ -677,7 +749,45 @@ class EdgarDataSource(DataSource):
         if document is None:
             raise EdgarError(f"no information table in {filing.accession_number}")
         xml = self._text(_archive(self._base, cik, filing.accession_number, document))
-        return parse_information_table(xml, filing=filing, filer_name=name, tickers=tickers)
+        cover = self._cover_page(cik, filing, index)
+        return parse_information_table(
+            xml, filing=filing, filer_name=name, tickers=tickers, cover=cover
+        )
+
+    def _cover_page(
+        self, cik: str, filing: CorporateFilingRow, index: dict[str, Any]
+    ) -> bytes | None:
+        """The report's cover page, or None when it has none to read. Its
+        form type then says whether it is an amendment."""
+        if _COVER_PAGE not in _index_files(index):
+            return None
+        try:
+            page = self._text(_archive(self._base, cik, filing.accession_number, _COVER_PAGE))
+            _xml(page)
+        except EdgarError as exc:
+            if is_transient(exc):
+                raise
+            _log.warning(
+                "edgar.cover_page_skipped", accession=filing.accession_number, error=str(exc)
+            )
+            return None
+        return page
+
+    def fetch_filing_document(self, filing: CorporateFilingRow) -> str:
+        """The filing's main document as HTML. Its address comes from stored
+        data, so only a page of EDGAR's own archive is ever asked for."""
+        url = filing.url or ""
+        path = url.removeprefix(f"{self._base}/Archives/edgar/data/")
+        if path == url or not _DOCUMENT_PATH.fullmatch(path) or ".." in path:
+            raise EdgarNoTextError(f"{filing.accession_number} has no HTML document to read")
+        body = self._text(url)
+        if b"securities" not in body.lower():
+            # every filing names the law it is filed under, a notice does not
+            raise EdgarUnavailableError(f"EDGAR sent a page that is no filing for {url}")
+        try:
+            return body.decode("utf-8")
+        except UnicodeDecodeError:
+            return body.decode("cp1252", errors="replace")
 
     # ---- what EDGAR does not serve --------------------------------------------------
 
@@ -696,7 +806,11 @@ class EdgarDataSource(DataSource):
 def _information_table(index: dict[str, Any]) -> str | None:
     """The information table's file name in a filing index: the XML that is
     not the cover page."""
-    items = index.get("directory", {}).get("item", [])
-    names = [str(i.get("name", "")) for i in items if isinstance(i, dict)]
-    xml = [n for n in names if n.lower().endswith(".xml") and n.lower() != "primary_doc.xml"]
+    names = _index_files(index)
+    xml = [n for n in names if n.lower().endswith(".xml") and n.lower() != _COVER_PAGE]
     return xml[0] if xml else None
+
+
+def _index_files(index: dict[str, Any]) -> list[str]:
+    items = index.get("directory", {}).get("item", [])
+    return [str(i.get("name", "")) for i in items if isinstance(i, dict)]

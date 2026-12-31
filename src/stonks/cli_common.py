@@ -134,6 +134,29 @@ def shell_principal() -> Principal:
     )
 
 
+def person_principal(context: AppContext, user: str) -> Principal:
+    """The person ``--user`` names (email or id), acting from the shell with
+    their role's scopes. Never a fresh second factor."""
+    from stonks.accounts import NotFound, UserRepository
+    from stonks.auth import Principal
+    from stonks.auth.principal import ROLE_SCOPES
+
+    with context.state() as state:
+        users = UserRepository(state)
+        try:
+            found = users.get_by_email(user) if "@" in user else users.get(user)
+        except NotFound:
+            raise typer.BadParameter(f"no user {user!r}", param_hint="--user") from None
+    return Principal.create(
+        user_id=found.id,
+        kind=found.kind,
+        role=found.role,
+        scopes=ROLE_SCOPES[found.role],
+        mfa_fresh=False,
+        via="cli",
+    )
+
+
 class ExitCode(IntEnum):
     """Every exit code a ``stonks`` command uses (REQ-API-CLI-18).
 
@@ -150,6 +173,9 @@ class ExitCode(IntEnum):
     #: Another process holds what the command needs: the running app holds
     #: the lake, or ``stonks serve`` could not start.
     BUSY = 3
+    #: The assistant's answer waits for a yes or a choice (``stonks ask``).
+    #: The console takes it, never this command.
+    WAITING = 4
     #: ``stonks serve`` stopped so the launcher starts it again (the
     #: deployer's restart contract, ``autodeploy/contract.py``).
     RESTART = 75
@@ -210,6 +236,37 @@ def service[T](
     return context, factory(context)
 
 
+#: A shell run over this many names waits for this much free memory first.
+BIG_RUN_NAMES = 1000
+BIG_RUN_FREE_GB = 4.0
+
+
+def wait_for_memory(
+    n_names: int,
+    *,
+    free: Callable[[], int | None] | None = None,
+    sleep: Callable[[float], None] | None = None,
+) -> None:
+    """Hold a big run in the shell until the PC has
+    :data:`BIG_RUN_FREE_GB` free (owner LEAD8), as the app's job queue does.
+    An unknown amount of memory never holds it."""
+    import time
+
+    from stonks.memory import GB, free_ram_bytes
+
+    if n_names <= BIG_RUN_NAMES:
+        return
+    probe, wait, said = free or free_ram_bytes, sleep or time.sleep, False
+    while (now := probe()) is not None and now < BIG_RUN_FREE_GB * GB:
+        if not said:
+            console.print(
+                f"{n_names:,} names need {BIG_RUN_FREE_GB:g} GB of free memory, "
+                f"{now / GB:.1f} GB is free now. Waiting, Ctrl+C stops it"
+            )
+            said = True
+        wait(15.0)
+
+
 def call[T](fn: Callable[[], T]) -> T:
     """Run a service call. A refusal becomes a usage error with its text.
 
@@ -232,10 +289,16 @@ def call[T](fn: Callable[[], T]) -> T:
         raise typer.BadParameter(str(exc)) from None
 
 
-def app_client(server: str | None, connect: Callable[[str, str], Any] | None = None) -> Any:
+def app_client(
+    server: str | None,
+    connect: Callable[[str, str], Any] | None = None,
+    *,
+    whose: str = "an admin's",
+) -> Any:
     """A client of the running app at ``server``, else the URL the
     environment or the settings name. It carries ``STONKS_CLI_TOKEN`` and
-    exits with 2 when there is none. ``connect`` replaces the client (tests)."""
+    exits with 2 when there is none. ``connect`` makes another client.
+    ``whose`` says who the token belongs to, for commands anybody runs."""
     import os
 
     from stonks.auth.client_token import client_token
@@ -248,7 +311,7 @@ def app_client(server: str | None, connect: Callable[[str, str], Any] | None = N
     token = client_token()
     if token is None:
         typer.echo(
-            "STONKS_CLI_TOKEN is not set: the app needs an admin's personal API token", err=True
+            f"STONKS_CLI_TOKEN is not set: the app needs {whose} personal API token", err=True
         )
         raise typer.Exit(code=ExitCode.USAGE)
     try:

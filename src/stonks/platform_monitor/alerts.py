@@ -110,6 +110,16 @@ CATALOGUE: dict[str, _Kind] = {
         "A disk will fill up soon",
         "At today's rate disk {subject} reaches 10 percent free within three days.",
     ),
+    "disk_missing": _Kind(
+        "warning",
+        "A disk is missing",
+        "Disk {subject} cannot be read. Check that it is connected and switched on.",
+    ),
+    "deployer_silent": _Kind(
+        "warning",
+        "Updates have stopped",
+        "The program that installs updates has stopped reporting, so no update goes in.",
+    ),
     "vram_high": _Kind(
         "warning",
         "The graphics card memory is nearly full",

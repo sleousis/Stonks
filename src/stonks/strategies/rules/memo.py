@@ -33,9 +33,9 @@ import numpy as np
 
 from stonks.core.interval import Interval
 from stonks.strategies._common import BarCache, memo_scope
-from stonks.strategies.rules.indicators import compute_windows, indicator_columns
+from stonks.strategies.rules.indicators import compute_windows, indicator_columns, needs_frame
 from stonks.strategies.rules.interpreter import used_indicators
-from stonks.strategies.rules.spec import FundamentalIndicator, RuleSpec
+from stonks.strategies.rules.spec import FundamentalIndicator, RuleSpec, ScoreIndicator
 
 #: Windows worked out per chunk.
 CHUNK: Final = 256
@@ -75,6 +75,13 @@ class _Chunk:
 class IndicatorMemo:
     """``(previous, current)`` of every price indicator ``spec`` uses, for
     windows of ``window`` bars, kept per run."""
+
+    @staticmethod
+    def fits(spec: RuleSpec) -> bool:
+        """Whether every indicator is a series over a window. A formula and a
+        longer candle are read from the window as a whole, and a score needs
+        the other names."""
+        return not any(needs_frame(i) or isinstance(i, ScoreIndicator) for i in spec.indicators)
 
     def __init__(self, spec: RuleSpec, window: int) -> None:
         used = used_indicators(spec)

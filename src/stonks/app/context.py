@@ -17,6 +17,13 @@ A lake file that does not open never keeps the app down (REQ-DATA-STORE-14).
 The context starts without it, :attr:`AppContext.lake_problem` says which
 file and why, every use of the lake raises ``LakeUnavailableError``, and the
 file is tried again at most every :data:`LAKE_RETRY_SECONDS`.
+
+A lake that was open can be lost too: after an error it cannot undo (a
+checkpoint a full disk cut short) DuckDB refuses every later statement of
+this process, on every connection, until the last of them closes. The anchor
+would keep that broken database for ever, so the context asks the anchor
+after each failed use of the lake, lets it go when it is lost, and opens the
+file again as above.
 """
 
 from __future__ import annotations
@@ -27,9 +34,13 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from pathlib import Path
+
+import duckdb
 
 from stonks.app.errors import ConfigurationError, LakeUnavailableError, ValidationError
 from stonks.config import Settings
+from stonks.engine.settings import EngineBookSettings
 from stonks.ingest.sources.base import DataSource
 from stonks.ingest.sources.registry import (
     DEFAULT_SOURCE_ID,
@@ -89,6 +100,8 @@ class AppContext:
         self._effective: Settings | None = None
         self._read_at = 0.0
         self._override_problems: dict[str, str] = {}
+        #: The console's intraday portfolios as last read.
+        self._books: list[EngineBookSettings] = []
         self._lock = threading.Lock()
         self._source_factory = source_factory
         self._anchor: DuckDBLake | None = None
@@ -133,25 +146,41 @@ class AppContext:
 
     def _with_overrides(self) -> Settings:
         from stonks.config_overrides import (
+            OverrideStore,
             apply_overrides,
-            load_override_values,
             with_stored_gateways,
         )
+        from stonks.engine.stored_books import merge_books
 
+        values: dict[str, object] = {}
+        path = Path(self._base.state.path)
         try:
-            values = load_override_values(self._base.state.path)
+            if path.exists():  # reading never creates it
+                with SqliteState(path) as state:  # one connection: this runs every 2 s
+                    values = OverrideStore(state).values()
+                    self._read_books(state)
             base = with_stored_gateways(self._base)
         except Exception:  # a locked or broken state file never takes the app down
             _log.warning("app.context.overrides_unreadable", exc_info=True)
             return self._effective or self._base
         if not values:
             self._override_problems = {}
-            return base
+            return merge_books(base, self._books)
         effective, problems = apply_overrides(base, values)
         if problems and problems != self._override_problems:
             _log.warning("app.context.overrides_skipped", keys=sorted(problems))
         self._override_problems = problems
-        return effective
+        return merge_books(effective, self._books)
+
+    def _read_books(self, state: SqliteState) -> None:
+        """The intraday portfolios people set up in the console
+        (:mod:`stonks.engine.stored_books`)."""
+        from stonks.engine.stored_books import read_stored_books
+
+        try:
+            self._books = read_stored_books(state, self._base.streaming.source)
+        except Exception:  # keep the last list: a book must not vanish for a busy file
+            _log.warning("app.context.books_unreadable", exc_info=True)
 
     # ---- lifecycle ---------------------------------------------------------
 
@@ -208,6 +237,30 @@ class AppContext:
         Memory only."""
         return self._lake_problem
 
+    def _let_go_of_a_lost_lake(self) -> bool:
+        """Whether DuckDB gave up the database the anchor holds. Then the
+        anchor is closed and the problem noted, so the next use of the lake
+        opens the file again (at once the first time, then at most every
+        :data:`LAKE_RETRY_SECONDS` while a connection still holds it)."""
+        # held: another thread opens or lets go of the lake right now
+        if not self._lake_lock.acquire(blocking=False):
+            return False
+        try:
+            anchor = self._anchor
+            if anchor is None:
+                return False
+            try:
+                anchor.con.execute("SELECT 1").fetchall()
+                return False
+            except duckdb.Error as exc:
+                self._anchor = None
+                self._lake_tried_at = float("-inf")
+                self._note_lake_problem(open_problem(self.settings.lake.path, exc), exc)
+            anchor.close()
+            return True
+        finally:
+            self._lake_lock.release()
+
     def _need_lake(self) -> None:
         """Try a lake that did not open again, at most every
         :data:`LAKE_RETRY_SECONDS`, and refuse while it still does not."""
@@ -241,12 +294,27 @@ class AppContext:
 
     @contextmanager
     def lake(self) -> Iterator[DuckDBLake]:
-        self._need_lake()
-        lake = DuckDBLake(self.settings.lake.path)
+        lake = self._open_lake()
         try:
             yield lake
+        except Exception:
+            # before the close: while this connection is open no other thread
+            # can have opened the file anew, so the answer is about its database
+            self._let_go_of_a_lost_lake()
+            raise
         finally:
             lake.close()
+
+    def _open_lake(self) -> DuckDBLake:
+        self._need_lake()
+        try:
+            return DuckDBLake(self.settings.lake.path)
+        except duckdb.Error:
+            # an earlier use lost the database and kept the error to itself
+            if not self._let_go_of_a_lost_lake() and self._lake_problem is None:
+                raise
+        self._need_lake()
+        return DuckDBLake(self.settings.lake.path)
 
     @contextmanager
     def state(self, *, durability: Durability = "full") -> Iterator[SqliteState]:

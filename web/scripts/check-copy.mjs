@@ -107,6 +107,8 @@ export const ALLOW = {
   // options page to admins and never to a trader (REQ-ADV-OPTVIEW-14).
   'src/app/pages/options/options.page.ts': ['ingest'],
   'src/app/shell/shell-commands.ts': ['kill-switch'],
+  // The code the server stores on a cancelled order, matched to show plain words instead.
+  'src/app/shared/broker-words.ts': ['kill-switch'],
   // Admins only: the one setting that connects the Platform tab to the monitor.
   'src/app/pages/health/platform-state.ts': ['env'],
   // Names people gave: a universe, a factor, an engine or an engine book.
@@ -207,6 +209,7 @@ export const ALWAYS_MANY = new Set([
   'the date could not be worked for {n} trading days, more than {max}, so nothing was bought',
   // A ratio, or a count in the hundreds.
   'You hold losers {n} times longer than winners.',
+  '{n} times its usual day',
   '{n} tokens',
   '~{n} tokens',
   'Search {n} strategies',
@@ -242,6 +245,8 @@ const NAMES = new Set(
     'Automatic ' +
     // Products and tests named after a paper.
     'Authenticator Microsoft KeePassXC Ente Auth Reality Check Chrome Edge Firefox Safari Tue Nov ' +
+    // Cities with an exchange, and days.
+    'New York Mexico City Tel Aviv Hong Kong Monday Friday ' +
     // A field of the form the text is about.
     'Description'
   ).split(' '),

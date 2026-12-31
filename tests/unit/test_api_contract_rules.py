@@ -59,11 +59,14 @@ def _query(path: str, method: str = "get") -> set[str]:
 def _camel_wire_schemas() -> set[str]:
     """The assistant chat speaks the AG-UI wire shape, which is camelCase
     (``Camel`` in ``app/assistant_views.py``). Every model built on it is
-    the one family allowed camelCase names."""
+    the one family allowed camelCase names, with the schedule of a task,
+    which the assistant's own package defines."""
+    import stonks.app.assistant_tasks  # noqa: F401 - its views join the family
     from stonks.app.assistant_views import Camel
+    from stonks.assistant.tasks import _Schedule
 
     out: set[str] = set()
-    todo: list[type] = [Camel]
+    todo: list[type] = [Camel, _Schedule]
     while todo:
         cls = todo.pop()
         out.add(cls.__name__)
@@ -170,6 +173,7 @@ REVISABLE_READS: dict[tuple[str, str], str] = {
     ("get", "/api/market/instruments/{ticker}"): "query",
     # fund holdings
     ("get", "/api/insights/look-through"): "query",
+    ("post", "/api/insights/together"): "body",
     # factor values, screens over statements and factors
     ("post", "/api/factors/values"): "body",
     ("post", "/api/factors/values/jobs"): "body",

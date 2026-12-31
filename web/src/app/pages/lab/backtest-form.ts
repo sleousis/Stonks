@@ -28,8 +28,10 @@ import {
   backtestErrors,
   buildBacktestRequest,
   defaultBacktestForm,
+  isIntraday,
   withUnresolved,
 } from './lab-requests';
+import { AccountCurrencyField } from './account-currency-field';
 import { BenchmarkField } from './benchmark-field';
 import { CostField } from './cost-field';
 import { StrategyPicker } from './strategy-picker';
@@ -44,6 +46,7 @@ import { WindowFields } from './window-fields';
     StrategyPicker,
     ParamForm,
     WindowFields,
+    AccountCurrencyField,
     BenchmarkField,
     CostField,
     PermissionNote,
@@ -87,6 +90,8 @@ export class BacktestFormView {
   );
   /** Typed codes the ticker field could not match; they hold the submit. */
   protected readonly unresolved = signal<string[]>([]);
+  /** Stored trades can only fill tests on bars shorter than a day. */
+  protected readonly intraday = computed(() => isIntraday(this.form().interval));
   private readonly allErrors = computed(() =>
     withUnresolved(backtestErrors(this.form(), this.selected()), this.unresolved()),
   );

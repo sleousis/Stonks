@@ -5,8 +5,10 @@ REQ-LEAD-COST-1).
   every other order passes (:func:`stonks.production.risk.apply_risk`: caps,
   halts, the cash buffer, the smallest order, and with a context the live
   safeguards). It returns the orders the rules allow and names each limit
-  that would cut a buy, so the person sees it before saving. Plans get no
-  looser limits here: that is the owner's question LEAD4.
+  that would cut a buy, so the person sees it before saving. A plan meets
+  the same limits as any other order, with one exception (decision LEAD4):
+  one broad fund a trader confirmed may be the whole of a fixed mix plan
+  (:mod:`stonks.plans.whole_fund`, ``RiskContext.whole_fund``).
 - :func:`estimate_plan_cost` gives the commission and the conversion cost of
   a date in the plan's currency and as a share of its amount, and warns above
   1%. A conversion is costed once per currency for the whole date, with the

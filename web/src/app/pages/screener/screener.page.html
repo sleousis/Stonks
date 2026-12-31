@@ -256,6 +256,7 @@
               idPrefix="sc"
               [metrics]="metricList()"
               [fundamentalsMissing]="fundamentalsMissing()"
+              [ranges]="ranges.now()"
               [filters]="form().filters"
               (filtersChange)="patch({ filters: $event })"
             />
@@ -284,6 +285,11 @@
                       [disabled]="fundamentalsMissing() && form().sortBy !== m.id"
                     >
                       {{ m.label }}{{ fundamentalsMissing() ? (needsPlan | t) : '' }}
+                    </option>
+                  }
+                  @for (m of calendarMetrics(); track m.id) {
+                    <option [value]="m.id" [selected]="form().sortBy === m.id">
+                      {{ m.label }}
                     </option>
                   }
                 </select>
@@ -346,6 +352,16 @@
                       (change)="toggleColumn(m.id, $any($event.target).checked)"
                     />
                     {{ m.label }}{{ fundamentalsMissing() ? (needsPlan | t) : '' }}
+                  </label>
+                }
+                @for (m of calendarMetrics(); track m.id) {
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      [checked]="form().columns.includes(m.id)"
+                      (change)="toggleColumn(m.id, $any($event.target).checked)"
+                    />
+                    {{ m.label }}
                   </label>
                 }
               </div>

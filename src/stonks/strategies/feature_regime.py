@@ -148,6 +148,9 @@ class FeatureRegimeFilter(InnerStrategyWrapper):
         # pure per-window results keyed by the window's bytes
         self._memo: dict[tuple[str, bytes], float] = {}
 
+    def own_history_bars(self) -> int:
+        return Interval.parse(self.params["interval"]).daily_bars(self._tail_bars())
+
     def clause_words(self) -> str:
         feature = self.params["feature"]
         words = FEATURE_WORDS.get(feature, feature.replace("_", " "))

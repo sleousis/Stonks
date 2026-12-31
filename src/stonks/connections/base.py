@@ -83,6 +83,12 @@ class ConnectionInUse(ConnectionsError):
     the steps to take first."""
 
 
+class KeyRefused(ConnectionsError):
+    """The key can do more than Stonks accepts, or what it can do could not
+    be read (REQ-LEAD-COIN-8). The message names what to change and where.
+    Nothing is stored for a refused key."""
+
+
 class ProviderError(ConnectionsError):
     """A provider call failed. ``retryable`` failures move the next sync
     (network, 5xx); non-retryable ones need attention."""
@@ -100,6 +106,21 @@ class ProviderUnavailable(ProviderError):
 
 class ProviderAuthError(ProviderError):
     """Credentials were refused or revoked: the user has to reconnect."""
+
+
+class UnknownGateway(ProviderError):
+    """The connection names a gateway this install does not have."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, status=404)
+
+
+class KeyCannotTrade(ProviderError):
+    """The connection's key works but may only read: trading needs a key
+    with that permission."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, status=403)
 
 
 class RateLimited(ProviderError):
@@ -224,6 +245,24 @@ class ExternalPosition:
     market_value: float | None = None
     currency: str | None = None
     description: str | None = None
+    #: Cash in another currency than the account's own (:meth:`cash_in`),
+    #: not an instrument that could not be recognised.
+    is_cash: bool = False
+
+    @classmethod
+    def cash_in(cls, currency: str, amount: float) -> ExternalPosition:
+        """Cash the account holds in ``currency`` beside its own, as a
+        holding worth 1 a unit. Whoever adds it up converts it like any
+        holding, or names the rate that is missing."""
+        return cls(
+            raw_symbol=f"{currency} cash",
+            quantity=amount,
+            price=1.0,
+            market_value=amount,
+            currency=currency,
+            description=f"Cash in {currency}",
+            is_cash=True,
+        )
 
     @property
     def value(self) -> float | None:
@@ -257,6 +296,23 @@ class Activity:
             raise ValueError("activities need the provider's id (for idempotent upserts)")
 
 
+#: What asking for a key's permissions gave: ``ok`` (it cannot move money
+#: out), ``withdraw`` (it can), ``unanswered`` (no answer), ``undocumented``
+#: (the provider documents no way to ask).
+KeyOutcome = Literal["ok", "withdraw", "unanswered", "undocumented"]
+
+
+@dataclass(frozen=True)
+class KeyReading:
+    """What a key may do at the provider, as the provider reports it."""
+
+    outcome: KeyOutcome
+    #: Every permission the key holds, in the provider's own short names.
+    permissions: tuple[str, ...] = ()
+    #: The permissions to remove, as the provider's page calls them.
+    remove: tuple[str, ...] = ()
+
+
 @dataclass
 class ProviderContext:
     """What an adapter gets besides credentials: app-level config, the
@@ -274,6 +330,19 @@ class ProviderContext:
 # ---- the seam -------------------------------------------------------------------
 
 
+@dataclass(frozen=True)
+class OwnPlan:
+    """The broker's own recurring plan, which a person sets up at the broker
+    (REQ-LEAD-BUY-9). It buys parts of a share the broker's API does not
+    sell. Stonks never sends an order for it."""
+
+    #: The smallest amount per instrument and date, in ``currency``.
+    min_amount: float
+    currency: str
+    #: Which clients may use it, as the broker says.
+    clients_of: str
+
+
 class BrokerConnection(ABC):
     provider: ClassVar[str]
     display_name: ClassVar[str]
@@ -286,11 +355,28 @@ class BrokerConnection(ABC):
     has_paper: ClassVar[bool] = False
     #: Trading needs a gateway on the server (IBKR's IB Gateway).
     needs_gateway: ClassVar[bool] = False
+    #: The provider's page where keys are made and changed, when its keys
+    #: are checked for the right to withdraw (crypto exchanges).
+    keys_url: ClassVar[str | None] = None
     #: Whether a protective stop can wait at this broker: the word of the
     #: ``Broker`` that :meth:`trader` returns (REQ-EXEC-DOWN-10). Every
     #: provider with :attr:`Capability.TRADE` sets it, so the going-live
     #: check can ask without opening the account.
     stop_support: ClassVar[StopSupport | None] = None
+    #: The broker's own recurring plan, when it buys parts of a share that
+    #: its API does not sell (REQ-LEAD-BUY-9).
+    own_plan: ClassVar[OwnPlan | None] = None
+    #: The broker's API sells whole shares only, so only the person can sell
+    #: a part below one share, at the broker (REQ-LEAD-BUY-10).
+    whole_shares_only: ClassVar[bool] = False
+
+    #: The broker has a paper or test account. ``False`` only at an exchange
+    #: that has none: the practice stage then takes the place of
+    #: ``broker_paper`` (REQ-EXEC-STAGE-1, owner decision LEAD24).
+    test_account: ClassVar[bool] = True
+    #: The order types the exchange can check without placing them, each of
+    #: which has to pass before real money there. Empty: it has no such mode.
+    checked_orders: ClassVar[tuple[str, ...]] = ()
 
     @classmethod
     @abstractmethod
@@ -318,6 +404,18 @@ class BrokerConnection(ABC):
         return cls.capabilities
 
     @classmethod
+    def cash_currency(cls, config: ConnectionsConfig) -> str | None:
+        """The one currency its accounts trade in for Stonks, when it has
+        one (a crypto exchange). ``None``: the account says."""
+        return None
+
+    @classmethod
+    def no_trading_reason(cls, config: ConnectionsConfig) -> str:
+        """Why it places no orders under ``config``, when trading is not
+        among :meth:`capabilities_for`."""
+        return f"{cls.display_name} does not place orders here"
+
+    @classmethod
     def supports(cls, capability: Capability) -> bool:
         return capability in cls.capabilities
 
@@ -325,6 +423,12 @@ class BrokerConnection(ABC):
     def require(cls, capability: Capability) -> None:
         if capability not in cls.capabilities:
             raise CapabilityMissing(f"{cls.provider} does not offer {capability.value}")
+
+    def read_key(self) -> KeyReading | None:
+        """What this connection's key may do. ``None``: the provider's keys
+        are not checked (a broker whose API cannot move money out). Never
+        raises for a missing answer: that is the ``unanswered`` outcome."""
+        return None
 
     @abstractmethod
     def accounts(self) -> list[ExternalAccount]: ...

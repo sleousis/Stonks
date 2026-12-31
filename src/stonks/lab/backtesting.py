@@ -16,6 +16,7 @@ the borrow fees.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, datetime
 from typing import Any
 
@@ -34,11 +35,14 @@ from stonks.backtest.trades import with_trades
 from stonks.core.interval import Interval
 from stonks.core.protocols import Strategy
 from stonks.core.timeutil import day_end, day_start
+from stonks.core.timing import measure, timed
 from stonks.core.types import Fill, Portfolio
+from stonks.fx.account import AccountMoney
 from stonks.lab.dataset import data_tickers
 from stonks.store.bars import bars_relation
 
-#: Starting cash for every lab backtest. Scores are scale-free
+#: Starting cash for every lab backtest, in the major unit of the account's
+#: currency (10,000 pounds, not pence). Scores are scale-free
 #: (Sharpe, returns), so the value only needs to be consistent.
 LAB_INITIAL_CASH = 10_000.0
 
@@ -71,6 +75,7 @@ def backtest_config(
         allow_short=getattr(dataset, "shorting", None) is not None,
         lots=getattr(dataset, "lots", None),
         delisting=getattr(dataset, "delisting", None),
+        account_currency=getattr(dataset, "account_currency", None),
         listed_tickers=tuple(data_tickers(dataset)) if universe else None,
     )
 
@@ -119,16 +124,30 @@ def run_backtest_with_fills(
 ) -> tuple[BenchmarkedReport, list[Fill]]:
     """:func:`run_backtest` plus every fill the simulated broker made, in
     fill order — for tests that look at trades rather than the equity
-    curve (e.g. the trade-level runs test)."""
+    curve (e.g. the trade-level runs test). The report's ``timing`` also
+    counts what comes after the engine: the trade ledger and the benchmark."""
+    with measure() as clock, timed("reporting"):  # the engine times its own parts
+        report, fills = _priced_backtest(strategy, dataset, window, lake, benchmark)
+    return replace(report, timing=clock.split()), fills
+
+
+def _priced_backtest(
+    strategy: Strategy,
+    dataset: Any,
+    window: tuple[date | datetime, date | datetime],
+    lake: Any,
+    benchmark: str | None,
+) -> tuple[BenchmarkedReport, list[Fill]]:
     broker = lab_broker(dataset)
     lake = lake if lake is not None else dataset.lake
     config = backtest_config(dataset, window)
-    report = Backtester(strategies=[strategy], broker=broker, lake=lake, config=config).run()
+    backtester = Backtester(strategies=[strategy], broker=broker, lake=lake, config=config)
+    report = backtester.run()
     fills = broker.fills
     report = with_trades(
         report,
         fills,
-        _trade_bars(lake, config, sorted({f.ticker for f in fills})),
+        trade_bars(lake, config, sorted({f.ticker for f in fills}), backtester.money),
         reference_price=broker.reference_price,
     )
     spec = (
@@ -141,16 +160,21 @@ def run_backtest_with_fills(
         universe=config.universe,
         interval=config.interval,
         initial_value=report.equity_curve[0] if report.equity_curve else 1.0,
+        currency=report.currency,
     )
     return with_benchmark(report, curve), list(fills)
 
 
-def _trade_bars(lake: Any, config: BacktestConfig, tickers: list[str]) -> pd.DataFrame | None:
+@timed("reading")
+def trade_bars(
+    lake: Any, config: BacktestConfig, tickers: list[str], money: AccountMoney
+) -> pd.DataFrame | None:
     """High/low/close of the traded tickers over the backtest window, for
-    MAE/MFE and open-lot marks; one query, skipped when nothing traded."""
+    MAE/MFE and open-lot marks, in the money the fills are in; one query,
+    skipped when nothing traded."""
     if not tickers:
         return None
-    return lake.sql(
+    bars = lake.sql(
         f"""
         SELECT ticker, timestamp, high, low, close
           FROM {bars_relation(lake, tickers, config.interval)}
@@ -159,3 +183,4 @@ def _trade_bars(lake: Any, config: BacktestConfig, tickers: list[str]) -> pd.Dat
         """,
         [tickers, config.interval.code, day_start(config.start), day_end(config.end)],
     )
+    return money.bars_in_account(bars)

@@ -68,6 +68,7 @@ from stonks.production.quit_rule import QuitRuleSettings
 from stonks.production.rules.settings import RuleSettings
 from stonks.production.sample_check_settings import SampleCheckSettings
 from stonks.quotas.settings import QuotaSettings
+from stonks.raw_trades.settings import RawTradeSettings
 from stonks.records.settings import RecordsSettings
 from stonks.retention.settings import RetentionSettings
 from stonks.sandbox.settings import SandboxSettings
@@ -81,6 +82,7 @@ from stonks.store.bars import BarBackend
 from stonks.streaming.settings import StreamingSettings
 from stonks.tax.settings import TaxConfig
 from stonks.telegram.settings import TelegramConfig
+from stonks.today.settings import TodaySettings
 from stonks.values.settings import StudioSettings
 
 #: The shipped config, relative to the working folder. Callers that need the
@@ -201,12 +203,32 @@ class EdgarSourceConfig(BaseModel):
     licence: SourceLicence = "commercial"
 
 
+class EuropeanFilingsConfig(BaseModel):
+    """The free index of European yearly reports (``stonks ingest europe``,
+    REQ-LEAD-HIST-14). No key. The index asks a client that reads it
+    routinely to name a contact in its user agent, for example ``"stonks
+    jane@example.com"``. It is optional and not a secret."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_agent: str = ""
+    base_url: str = "https://filings.xbrl.org"
+    timeout_seconds: float = Field(default=120.0, gt=0.0)
+    max_retries: int = Field(default=3, ge=0, le=10)
+    min_request_interval_seconds: float = Field(default=1.0, ge=0.5)
+    #: The largest answer taken. One year's index lists every report of it.
+    max_answer_mb: int = Field(default=256, ge=1, le=2048)
+    #: Its terms put no limit on how the data is used.
+    licence: SourceLicence = "commercial"
+
+
 class SourcesConfig(BaseModel):
     eodhd: EodhdSourceConfig = EodhdSourceConfig()
     yahoo: YahooSourceConfig = YahooSourceConfig()
     defillama: DefiLlamaSourceConfig = DefiLlamaSourceConfig()
     ibkr_borrow: IbkrBorrowSourceConfig = IbkrBorrowSourceConfig()
     edgar: EdgarSourceConfig = EdgarSourceConfig()
+    european_filings: EuropeanFilingsConfig = EuropeanFilingsConfig()
     #: ``[sources.guard]``: size limits every source applies to vendor
     #: answers (REQ-DATA-SRC-14).
     guard: AnswerGuardConfig = AnswerGuardConfig()
@@ -611,7 +633,7 @@ class ProductionConfig(BaseModel):
     # history against a second source (REQ-LEAD-HIST-13). Off by default.
     sample_check: SampleCheckSettings = SampleCheckSettings()
     # ``[production.options]``: live options at a real broker (roadmap
-    # 17.8). Off by default.
+    # 17.8). Off in each portfolio until its trader sets a level.
     options: OptionsLiveSettings = OptionsLiveSettings()
     # ``[production.intraday_pnl]``: live marks and intraday P&L snapshots
     # of the engine's books (roadmap 21.3.3). Off by default.
@@ -1001,9 +1023,9 @@ class LabSettings(BaseModel):
     fairness: LabFairnessSettings = LabFairnessSettings()
     #: ``[lab.lockbox]``: the final holdout window (owner LAB2).
     lockbox: LockboxSettings = LockboxSettings()
-    #: A lab run, sweep, Studio lab run or verify that ran at least this many
-    #: minutes tells the person who started it when it ends (web push or
-    #: Telegram, by their settings; REQ-LAB-PROG-11). 0 turns it off.
+    #: A job that ran at least this many minutes tells the person who
+    #: started it when it ends (web push or Telegram, by their settings;
+    #: REQ-LAB-PROG-11, REQ-LAB-PROG-14). 0 turns it off.
     finish_notice_minutes: float = Field(default=2.0, ge=0, le=1440)
 
 
@@ -1043,6 +1065,18 @@ class IngestConfig(BaseModel):
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(extra="ignore")
+
+    @model_validator(mode="after")
+    def _public_files_stay_apart(self) -> Settings:
+        """REQ-LEAD-PUB-3: public files never sit in a folder this app
+        serves, or Stonks itself would answer for them without sign-in."""
+        folder = self.records.publish.folder.strip()
+        if folder:
+            served = self.api.ui_dist.resolve()
+            public = Path(folder).expanduser().resolve()
+            if public == served or served in public.parents or public in served.parents:
+                raise ValueError("[records.publish] folder must be apart from the console's files")
+        return self
 
     @model_validator(mode="before")
     @classmethod
@@ -1111,9 +1145,13 @@ class Settings(BaseSettings):
     forecast: ForecastRuntimeSettings = Field(default_factory=ForecastRuntimeSettings)
     # ``[streaming]``: live price streams (roadmap 21.1). Off by default.
     streaming: StreamingSettings = Field(default_factory=StreamingSettings)
+    # ``[raw_trades]``: raw trades and quotes of a few chosen tickers
+    # (REQ-LEAD-TICK-1). Off by default.
+    raw_trades: RawTradeSettings = Field(default_factory=RawTradeSettings)
     # ``[screener]``: candidate cap, job threshold and result cache (roadmap 20.11).
     screener: ScreenerSettings = Field(default_factory=ScreenerSettings)
-    # ``[records]``: outside timestamps of sealed records (REQ-LEAD-SEAL-4).
+    # ``[records]``: outside timestamps of sealed records (REQ-LEAD-SEAL-4)
+    # and where the public files of one go (REQ-LEAD-PUB-3).
     records: RecordsSettings = Field(default_factory=RecordsSettings)
     # ``[calendar_push]``: write calendar events to Google Calendar
     # (REQ-UNIV-CAL-24). The client secret is env only.
@@ -1122,6 +1160,9 @@ class Settings(BaseSettings):
     engine: EngineSettings = Field(default_factory=EngineSettings)
     # ``[breadth]``: the market breadth card on Today (roadmap 23.14).
     breadth: BreadthSettings = Field(default_factory=BreadthSettings)
+    # ``[today]``: moves, exchanges, index charts and headlines on Today
+    # (REQ-UX-TODAY-12 to 15).
+    today: TodaySettings = Field(default_factory=TodaySettings)
     # ``[tax]``: estimated tax rates per jurisdiction (roadmap 23.5).
     tax: TaxConfig = TaxConfig()
     # ``[deploy]``: automatic deploys on the home PC and the restart drain
@@ -1333,6 +1374,11 @@ def _overlay_env(data: dict) -> None:
     if executor is not None and executor.strip():
         lab = data.setdefault("lab", {})
         lab.setdefault("offload", {})["executor"] = executor.strip()
+    reserve = os.environ.get("STONKS_LAB_MEMORY_RESERVE_GB")
+    if reserve is not None and reserve.strip():
+        # the lab worker's container holds no app and no OS to keep memory for
+        lab = data.setdefault("lab", {})
+        lab.setdefault("parallel", {})["memory_reserve_gb"] = reserve.strip()
 
     deploy_home = os.environ.get("STONKS_DEPLOY_HOME")
     if deploy_home is not None and deploy_home.strip():
@@ -1360,6 +1406,14 @@ def _overlay_env(data: dict) -> None:
         data.setdefault("lake", {})["path"] = str(base / "lake.duckdb")
         data.setdefault("state", {})["path"] = str(base / "state.sqlite")
         data.setdefault("registry", {})["artifacts_dir"] = str(base / "artifacts")
+        # raw ticks may need a larger drive, so a folder of your own stays
+        raw = data.setdefault("raw_trades", {})
+        if raw.get("dir", _SHIPPED_RAW_TRADES_DIR) == _SHIPPED_RAW_TRADES_DIR:
+            raw["dir"] = str(base / "raw_trades")
+
+
+#: ``[raw_trades] dir`` as shipped: ``STONKS_DATA_DIR`` moves it, a changed one stays.
+_SHIPPED_RAW_TRADES_DIR = "data/raw_trades"
 
 
 #: ``[assistant]`` keys an env var sets (docs/assistant.md), so the owner

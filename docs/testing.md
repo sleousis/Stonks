@@ -75,7 +75,7 @@ flowchart LR
 - An admin and a trader are enrolled with known TOTP secrets. Tests compute codes with `pyotp`.
 - The trader has a paper book with its own cash. The admin has the default book.
 - Four active buy and hold strategies, one per ticker, so a tick limited to one ticker places one order. One shadow strategy per viewport waits for the promote journey.
-- `stonks serve` runs on a free localhost port with the built console. `tests/e2e/serve.py` swaps every data source for the canned one, so nothing reaches a vendor. The broker is the simulated one. The fake connection provider is enabled.
+- `stonks serve` runs on a free localhost port with the built console. `tests/e2e/serve.py` swaps every data source for the canned one, so nothing reaches a vendor. The broker is the simulated one. The fake connection providers `fake` and `fake_trading` are enabled.
 - The assistant is on, but its model is `tests/e2e/fake_assistant.py`: a keyword model that reads the portfolio, asks for the kill switch, or greets. No model server runs.
 
 To click around the same stack by hand:
@@ -113,6 +113,7 @@ Every journey runs twice, on a desktop (1280 by 800) and on a phone (375 by 812)
 | Backup | Back up now finishes and shows in the backup list |
 | Tenant isolation | The trader gets 404 for the admin's book and sees only their own value and orders |
 | Data pages | An admin starts an update, reads the backfill and the universes with 44px controls, and finds a price the checks set aside. A trader reads which buy our data held back, why, and for which portfolio |
+| Broker route on a phone | `test_journeys_broker_route_phone.py`, at 360 px in English and Greek: a refused key says why, a good key connects, its account gets a portfolio, the first order is approved, an order the broker refused shows the plain reason, and Stop trading stops it and Resume starts it again. The broker is the test trading provider |
 | Phone rules | `test_phone_rules.py` opens every page at 360 and 430 px wide, and the money and research pages again with something on them: a waiting ticket, an order with errors, a halt, screen results, calendar tables, a payoff. None scrolls sideways, every control is at least 44 x 44 px, and nothing shows only on hover. The measurements are in `tests/e2e/phone_rules.py`, proven on planted faults |
 | Empty install | On its own stack with nothing loaded, the Data page and the setup guide say so and name the one step: an admin adds a key and loads prices, anyone else asks an admin |
 | No broker | On its own stack with no broker, no connection and a Telegram bot whose sends land in a file: a Studio draft is tested, put on trial, approved with the override and followed in Alerts only, Telegram is linked and kept for signals only, and after a trading run the signal is in the feed and in Telegram while no order or fill exists ([without-a-broker.md](without-a-broker.md)) |
@@ -152,7 +153,8 @@ A test also keeps its trace when only the final check failed, the one for consol
 
 A journey that fails by chance blocks every pull request. Before you run it again, read the trace and find out why.
 
-- A CI runner shares its CPU and disk between three stacks. A time in milliseconds is a measurement there, not a limit. Compare it with something measured on the same runner, record it, and warn when it misses the product's goal. `test_chat_perf.py` shows how.
+- A CI runner shares its CPU and disk between three stacks. A time in milliseconds is a measurement there, not a limit. Compare it with something measured on the same runner, record it, and warn when it misses the product's goal. `test_chat_perf.py` and `test_auth_timings.py` show how.
+- The console draws a change a frame after the press. Wait for what is drawn (`expect(...)`) before you read a value, press again or type over a field the page fills in.
 - The second factor goes stale after 15 seconds on this stack. After any admin action wait with `answer_step_up_if_asked`, which gives a fresh code when the console asks.
 - A control that does nothing, a page that jumps or a read that comes back 401 is usually the app's fault. Fix it there and add a spec.
 - A test that drains the app uses the `no_trading_due` fixture, because a drain is refused shortly before a trading run by the real clock.

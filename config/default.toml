@@ -348,6 +348,7 @@ max_reject_rate = 0.02             # a clean session rejects under 2%
 week_sessions = 5
 drill_max_age_days = 30            # gates 2 and 3: a passing kill switch drill this recent
 rehearsal_max_age_days = 90        # gate 2: each rehearsal (re-auth, restart, disconnect, outage) this recent
+order_check_max_age_days = 7       # gate 2 at an exchange with no test account: each order type checked this recent
 downtime_drill_max_age_days = 365  # gates 2 and 3: a passing time-off drill this recent
 min_window_uptime = 0.95           # gates past the read-only stage: share of submit windows with the gateway up
 warn_yearly_cost_share = 0.01      # before live_small: warn when the amount's yearly costs pass 1%
@@ -362,6 +363,14 @@ cost_schedule = "ibkr_tiered"      # the commission schedule of that estimate
 enabled = true
 fills = 20                         # newest filled real-money orders measured
 band_bps = 5.0                     # bps of traded value that are still fine
+
+[production.live.return_gap_alert]
+# Tell a portfolio's owner when the part of the gap between its real result
+# and its replayed test that no cause explains passes limit_pct of its value
+# over a run of sessions. An alarm only, trading goes on (REQ-LEAD-GAP-11).
+enabled = true
+sessions = 20                      # sessions added up
+limit_pct = 0.5                    # percent of the value at the start of the run
 
 [production.live.reconcile]
 # The end-of-day check's cash and statement comparisons (roadmap 19.15).
@@ -380,11 +389,13 @@ dividend_lag_days = 45             # ex-date to payment
 flow_lag_days = 5
 
 [production.options]
-# Live options at IBKR (roadmap 17.8). Off. An option order opens only
-# when this is true, the portfolio is at live_small or higher and its
-# owner set an options approval level. Closes always go out. Needs the
-# OPRA market data add-on at IBKR (docs/release-1.0.md).
-live = false
+# Live options at IBKR (roadmap 17.8). Every portfolio starts with options
+# off: an option order opens only when the portfolio is at live_small or
+# higher and its own trader set an options approval level. "live" is the
+# admin's switch for the whole install and can only turn them off: false
+# stops every option open. Closes always go out. Needs the OPRA market
+# data add-on at IBKR (docs/release-1.0.md).
+live = true
 collar_share = 0.0                 # limit at the mid (1.0: at the touch), never market
 max_spread_pct = 0.5               # no order on a wider quote
 auto_approve_closes = false        # every option order waits for a person
@@ -503,6 +514,25 @@ half_spread_bps = 5.0
 fee_bps = 1.0
 fee_min = 1.0
 
+[backtest.costs.market_taxes]
+# Taxes markets take when shares are bought, such as UK stamp duty
+# (REQ-LAB-DATA-21). The rates with their dates, exemptions and official
+# sources are in src/stonks/backtest/market_taxes/. The country of the company
+# decides, read from its ISIN. Backtests, paper books and the cost shown on an
+# order use the same rates. false: charge none.
+enabled = true
+# Shares that pay none, where the data cannot tell, such as shares on AIM.
+# exempt = ["ABC.LSE"]
+
+[backtest.costs.conversion]
+# Changing money for a share that trades in another currency than the book's,
+# on the way in and on the way out (REQ-LAB-DATA-15). The figures are the ones
+# a live book plans its conversions with. The least commission is in the book's
+# currency and takes at most 1% of the trade. All 0: free.
+commission_bps = 0.2
+commission_min = 2.0
+spread_bps = 1.0
+
 # Rates of the commission schedules and regulatory fees. The values below are
 # the defaults. Check them against the sources before trusting a figure.
 # [backtest.costs.commissions.ibkr_fixed]
@@ -583,9 +613,9 @@ embargo_bars = 0
 # result. `--no-preflight` / `--strict` and the API fields override these.
 preflight = true
 strict_preflight = false           # true: every warning is an error
-# A lab run, sweep, Studio lab run or verify that ran at least this many
-# minutes tells the person who started it when it ends, on the channels they
-# chose (web push, Telegram). 0 turns the notice off.
+# A job (a lab run, a backtest, a data update and so on) that ran at least
+# this many minutes tells the person who started it when it ends, on the
+# channels they chose (web push, Telegram). 0 turns the notice off.
 finish_notice_minutes = 2
 # A run warns when its strategy class was already scored this many times on
 # the same validation window, which has then become in-sample (P7). 0 = off.
@@ -613,11 +643,13 @@ matrix = false                     # also run the train x test matrix (--wf-matr
 max_workers = 0
 # BLAS/OpenMP threads per worker (the pool is the parallelism).
 blas_threads = 1
-# Memory cap: the peak memory of one worker in GB. Above 0 a pool starts at
-# most (machine memory - memory_reserve_gb) / worker_memory_gb workers (at
-# least one). 0 turns the cap off. See docs/operations.md for measured sizes.
-worker_memory_gb = 0.0
+# Memory cap: the peak memory of one worker in GB. A pool starts at most
+# (machine memory - memory_reserve_gb) / worker_memory_gb workers (at least
+# one). In the app the workers must also fit the [jobs] memory limit, which
+# counts them. 0 turns the cap off. See docs/operations.md for measured sizes.
+worker_memory_gb = 2.0
 # Memory left for the app, the OS and the parent process, in GB.
+# Env: STONKS_LAB_MEMORY_RESERVE_GB.
 memory_reserve_gb = 8.0
 
 [lab.offload]
@@ -654,6 +686,9 @@ snapshot_max_gb = 50
 # any job starts: tickers and window per run or backtest, strategies and
 # tickers per sweep.
 max_tickers = 1000
+# A rank test, or a run or backtest of a strategy that ranks its whole
+# universe, on daily bars only (owner LEAD8).
+max_ranking_tickers = 5000
 max_window_years_daily = 30
 max_window_years_intraday = 2
 max_sweep_strategies = 50
@@ -677,6 +712,9 @@ months = 12
 # computes every time. A panel is dropped as soon as the data it read changes.
 cache = "parquet"
 # cache_dir = "data/factor_panels"  # omit: factor_panels next to the lake file
+# Price tables of whole universes kept for the next rank test (0 keeps none).
+# One takes about 0.6 GB for 3,000 names over 15 years.
+market_panels = 2
 # Factor values on a date run inside the request up to values_job_tickers
 # names and request_seconds seconds. Anything bigger runs as a job.
 values_job_tickers = 1000
@@ -743,6 +781,17 @@ timeout_seconds = 10.0
 retry_minutes = 60
 due_hours = 24
 
+[records.publish]
+# Where the public files of a published record go (docs/public-records.md).
+# This only names the place. Publishing stays off until an admin records a
+# passed legal check and turns the switch on, and then each record waits
+# for its own owner. The folder host writes static files into `folder`,
+# which a web host apart from Stonks serves at `base_url`. The address must
+# be https and must not carry an account's name (never *.github.io).
+host = "folder"
+folder = ""
+base_url = ""
+
 [screener]
 # Screens at scale (roadmap 20.11, docs/universes.md#screener). A screen whose
 # rule keeps more than max_candidates fails with a message on how to narrow it.
@@ -775,11 +824,14 @@ timeout_seconds = 10.0
 
 [streaming]
 # Live price streams into 1m bars (roadmap 21.1, docs/design/intraday.md).
-# Off by default. Run with `python -m stonks.streaming run`. The EODHD key
-# comes from EODHD_API_KEY, never from here.
-enabled = false
+# On by default and run by `stonks serve`, which picks the symbols itself:
+# the key holder's open orders, holdings, intraday portfolios, price alerts
+# and watchlists. A key without the live stream gives end-of-day prices.
+# The switch is also an admin setting in the console. The EODHD key comes
+# from EODHD_API_KEY, never from here.
+enabled = true
 source = "eodhd"          # eodhd | ibkr | replay
-tickers = []
+tickers = []              # streamed besides the ones picked by the app
 calendar = "XNYS"         # the startup gap, and tickers whose exchange has no known calendar
 bar_mode = "auto"         # auto | trades | quotes
 accept_delayed_quotes = false  # bars from delayed quotes (IBKR paper), kept out of the lake
@@ -788,7 +840,7 @@ delayed_backfill_seconds = 300  # REST backfill of the minutes delayed bars leav
 stale_after_seconds = 60  # a feed silent this long while its market is open is reconnected
 backfill = true           # fill gaps from the REST intraday ingest
 backfill_source = "eodhd"
-max_symbols = 50          # subscribe at most this many, refuse and log the rest
+max_symbols = 50          # subscriptions the key allows. With [streaming.eodhd] quotes a stock takes two
 quality = true            # [ingest.quality] checks on streamed bars, rejects to quarantined_bars
 future_tolerance_seconds = 5  # a tick stamped further ahead of the clock is dropped and counted
 # How long a failed bar write waits before the next try. The bars stay buffered.
@@ -797,7 +849,7 @@ write_retry = { initial_seconds = 5, multiplier = 2, max_seconds = 60, jitter = 
 # hours after the gap it is tried. The status counts the gap as open until filled.
 refill_retry = { initial_seconds = 120, multiplier = 2, max_seconds = 900, jitter = 0 }
 refill_retry_hours = 8
-run_in_app = false        # run inside `stonks serve`, writing through the lake_write lane
+run_in_app = true         # false: `python -m stonks.streaming run` owns the lake instead
 
 [streaming.record]
 # Save every stream event to Parquet, one folder per UTC day. A full disk
@@ -806,21 +858,34 @@ enabled = false
 dir = "data/streams"
 retain_days = 30          # remove day folders older than this (0 keeps all)
 
+[raw_trades]
+# Raw trades and quotes of a few chosen tickers, for fills in intraday
+# backtests and for charts of seconds (docs/raw-trades.md). Off by default. All
+# four can be changed in the console: System, Settings, Intraday.
+keep = false              # keep what the live stream sends for `tickers`
+tickers = []              # at most 20
+max_days = 90             # a new day pushes out the oldest
+max_gb = 50               # the oldest days go first
+dir = "data/raw_trades"
+history_source = "eodhd"  # where past trades come from
+
 [engine]
-# The intraday engine process (roadmap 21.2.5, docs/design/intraday.md).
-# Off by default: the engine_start and engine_stop jobs skip. Run it by hand
-# with `python -m stonks.engine run` or replay a recording with `replay`.
-# Books are listed as [[engine.books]] (id, portfolio_id, strategies,
+# The intraday engine (roadmap 21.2.5, docs/design/intraday.md). On by
+# default, and it only runs on days with an intraday portfolio: people set
+# theirs up in the console, on their own paper portfolios. Inside `stonks
+# serve` it runs on a thread of the app. Without the app, run it with
+# `python -m stonks.engine run`, or replay a recording with `replay`.
+# More books can be listed as [[engine.books]] (id, portfolio_id, strategies,
 # broker = "simulated" | "ibkr", initial_cash, sessions, tickers). A book on
 # a portfolio the daily trading run also trades must name its tickers: the
 # engine owns those and the daily run never trades them (ADV10). A book on a
 # real-money portfolio refuses [streaming] accept_delayed_quotes (ADV5).
-# A book on a US margin account under the pattern day trader threshold
-# ([production.risk.rules.account_rules] pdt_equity_threshold) is refused when
-# the engine is turned on and when it starts.
+# A margin account that falls under the old day trading count and holds less
+# than [production.risk.rules.account_rules] pdt_equity_threshold is refused
+# when the engine is turned on and when it starts.
 # The switch is also an admin setting in the console (Intraday and options).
-enabled = false
-run_in_app = false                 # run inside `stonks serve`: reads the lake through the app, writes bars through the lake_write lane
+enabled = true
+run_in_app = true                  # false: `python -m stonks.engine run` runs it instead, in its own process
 halt_feed = true                   # live books read exchange halts from the broker (ADV8)
 interval = "1m"
 calendar = "XNYS"
@@ -859,7 +924,8 @@ default_requests_per_second = 5.0
 bulk = false                       # one bulk call per exchange and day (paid plans)
 bulk_max_days = 5
 bulk_min_tickers = 20
-prefetch_window = 64               # fetches kept ahead of the writer
+prefetch_window = 64               # tickers fetched ahead of the writer
+prefetch_bars = 500000             # bars fetched ahead of the writer (bounds memory)
 settle_days = 14                   # empty recent answers are asked again
 overlap_bars = 5                   # stored bars re-read to notice new splits and dividends
 adjustment_tolerance = 0.0005      # adj_close/close drift that triggers a full re-fetch
@@ -978,6 +1044,7 @@ market_cap = 10
 insiders = 10
 macro = 10
 bulk_day = 100     # one exchange's bars for one day
+ticks = 1          # one window of trade by trade history (the vendor's pages disagree)
 user = 0           # the account's own usage
 
 [sources.yahoo]
@@ -1015,6 +1082,15 @@ licence = "commercial"                 # public records
 user_agent = ""
 min_request_interval_seconds = 0.125   # the SEC allows 10 requests a second
 forms = ["8-K", "8-K/A", "10-Q", "10-K", "10-K/A"]
+
+[sources.european_filings]
+# Yearly reports of EU and UK companies for `stonks ingest europe`, from
+# the free index filings.xbrl.org (REQ-LEAD-HIST-14). No key. It is not
+# complete, and Germany and Ireland are missing. If you read it often, the
+# index asks you to name a contact here, e.g. "stonks jane@example.com".
+licence = "commercial"                 # its terms put no limit on use
+user_agent = ""
+min_request_interval_seconds = 1.0
 
 [sources.guard]
 # Size limits every source applies to vendor answers (REQ-DATA-SRC-14). An
@@ -1394,7 +1470,7 @@ max_trials = 200                  # tuning trials per session
 max_proposals = 10                # proposals per session, rejected ones too
 max_cpu_seconds = 3600.0          # lab wall time x lab workers per session
 max_budget_per_proposal = 50      # tuning trials per proposal
-survival_tests = ["oos", "deflated_sharpe", "pbo"]
+survival_tests = ["oos", "lookahead", "deflated_sharpe", "pbo"]
 min_hypothesis_chars = 40
 min_premortem_chars = 20
 
@@ -1415,6 +1491,24 @@ lookback_days = 400
 wait_seconds = 1.0                # the route answers within this, with the last value (P49)
 fresh_seconds = 900               # served without a new measurement; an ingest makes it stale
 first_run_seconds = 20            # what the card says a first run takes before one is timed
+
+[today]
+# The markets part of Today: what moved, exchanges, index charts and
+# headlines (REQ-UX-TODAY-12 to 15). Display only, from stored data.
+max_held = 5                      # rows of "What moved" for things you hold
+max_watched = 3                   # and for things you only watch
+usual_days = 20                   # sessions that say what a usual day looks like
+max_gap_days = 7                  # a last close this far behind the newest one has stopped
+max_exchanges = 6
+default_exchanges = ["US", "LSE", "XETRA"]  # shown to a person who follows nothing yet
+max_indices = 4                   # index charts drawn, of the person's own exchanges first
+index_sessions = 63               # closes in one chart (about three months)
+max_headlines = 12
+headlines_per_ticker = 3          # before others get a turn
+headline_days = 5
+# Your own list replaces the built-in one. The first ticker with stored bars
+# is drawn, and a fund is always named as a stand-in for the index.
+# indices = [{ name = "S&P 500", exchange = "US", tickers = ["GSPC.INDX", "SPY.US"] }]
 
 # Estimated tax rates for the pre-trade tax preview and the tax owed this
 # year (roadmap 23.5). A guide, not tax advice: set the rates that apply to
@@ -1465,6 +1559,21 @@ enabled = false
 person_seconds = 120.0
 # Write with the model that is loaded when it is one of the assistant's
 # models, so a briefing starts no model switch (CHAT-MODEL-28).
+use_loaded_model = true
+
+[assistant.tasks]
+# Questions people save and repeat on a schedule (docs/assistant.md, "Tasks").
+# Each runs as a read-only chat turn of its own, one at a time.
+enabled = true
+max_per_person = 10
+# A run that could not start this long after its time is missed. The person
+# hears it once a day, and it is not caught up later.
+late_minutes = 60.0
+# The longest one run may take, its wait for the model included.
+run_minutes = 10.0
+# Runs kept per task for its history.
+keep_runs = 30
+# Answer with the loaded model, as for briefings (CHAT-MODEL-28).
 use_loaded_model = true
 
 [platform]
@@ -1561,6 +1670,8 @@ lab_job_days = 180                # finished lab jobs with their results; the tr
 quarantine_days = 730
 ingest_run_days = 730
 option_quote_days = 0             # days of option quotes kept; 0 keeps every day
+scheduled_run_days = 120          # the scheduler's run records (at least 100, a quarter and a margin)
+skipped_run_days = 7              # those of a job that fires all day and had nothing to do (7 to 90)
 dormant_months = 24
 dormant_grace_days = 30
 

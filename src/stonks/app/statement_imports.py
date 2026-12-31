@@ -43,6 +43,10 @@ them like any synced account.
 - The imports live on one connection per person (provider ``csv``) that
   never syncs. The target is a broker portfolio: an existing one linked to
   that connection, or a new one made on the first import.
+- **Deposits of a synced account** (REQ-LEAD-CASH-5). A portfolio a broker
+  sync fills also takes a statement, for its deposits and withdrawals only,
+  and only those the synced cash bears out. The sync stays the source of
+  its trades and holdings, which are never rebuilt from a file.
 
 Reading your imports needs ``data.read``. Preview, import and undo need
 ``portfolio.manage``.
@@ -70,7 +74,7 @@ from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
-from stonks.connections.activity_match import CSV_PROVIDER, activity_key, synced_keys
+from stonks.connections.activity_match import CSV_PROVIDER, already_synced
 from stonks.connections.base import Activity
 from stonks.connections.outside_trades import ACTIVITY_ID_BASE
 from stonks.connections.statement_csv import (
@@ -490,12 +494,17 @@ class StatementImportService:
         reading = self._read(body, scope.user_id)
         with self._ctx.state() as state:
             if body.portfolio_id is not None:
-                self._target(state, scope, body.portfolio_id)
+                _, _, by_sync = self._target(state, scope, body.portfolio_id)
+                if by_sync:
+                    self._flows_only(state, scope, body.portfolio_id, reading)
             if reading.kind == "holdings":
                 known = self._known_holdings(state, scope.user_id)
             else:
                 known = self._known(state, scope.user_id)
-            synced = synced_keys(state, scope.user_id) if reading.kind != "holdings" else set()
+            synced: set[str] = set()
+            if reading.kind != "holdings":
+                rows = [r.activity for r in reading.rows if r.activity is not None]
+                synced = already_synced(state, scope.user_id, rows)
             preview = _preview(
                 read_headers(body.content), reading, known, self._clock().date(), synced
             )
@@ -522,7 +531,9 @@ class StatementImportService:
                 )
             connection_id = self._connection(state, scope, now)
             if body.portfolio_id is not None:
-                portfolio_id, account_id = self._target(state, scope, body.portfolio_id)
+                portfolio_id, account_id, by_sync = self._target(state, scope, body.portfolio_id)
+                if by_sync:
+                    self._flows_only(state, scope, portfolio_id, reading)
             else:
                 portfolio_id, account_id = self._new_portfolio(
                     state, scope, connection_id, body.new_portfolio or "", body.currency, now
@@ -559,12 +570,12 @@ class StatementImportService:
     ) -> int:
         holders = self._known_by_import(state, target.user_id)
         known = set(holders)
-        synced = synced_keys(state, target.user_id)
         new = [r.activity for r in reading.rows if r.activity is not None]
+        synced = already_synced(state, target.user_id, new)
         fresh: list[Activity] = []
         held_by: list[str] = []
         for a in new:
-            if a.provider_activity_id not in known and activity_key(a) not in synced:
+            if a.provider_activity_id not in known and a.provider_activity_id not in synced:
                 known.add(a.provider_activity_id)
                 fresh.append(a)
             elif a.provider_activity_id in holders:
@@ -920,19 +931,72 @@ class StatementImportService:
         )
         return connection_id
 
+    def _flows_only(
+        self, state: SqliteState, scope: Scope, portfolio_id: str, reading: _Reading
+    ) -> None:
+        """Keep the deposits and withdrawals the synced cash bears out, and
+        say why each other row is left out. A file a person made up cannot
+        name money the broker never showed."""
+        from stonks.insights.flows import lake_fx_loader
+        from stonks.insights.unconfirmed import explained, unexplained_moves
+
+        if reading.kind == "holdings":
+            raise ValidationError(
+                "this portfolio's holdings come from your broker's sync. Import an account"
+                " statement with its deposits instead"
+            )
+        loader = lake_fx_loader(self._ctx.lake)
+        currency = str(
+            state.sql("SELECT base_currency FROM portfolios WHERE id = ?", [portfolio_id])[0][0]
+        ).upper()
+        known = self._known(state, scope.user_id)
+        activities = [r.activity for r in reading.rows if r.activity is not None]
+        synced = already_synced(state, scope.user_id, activities)
+        flows: list[tuple[int, date, float]] = []
+        for i, row in enumerate(reading.rows):
+            a = row.activity
+            if a is None or a.provider_activity_id in known or a.provider_activity_id in synced:
+                continue
+            if a.kind not in ("deposit", "withdrawal"):
+                reading.rows[i] = ParsedRow(row.line, None, "your broker's sync brings this row")
+                continue
+            if a.amount is None or a.trade_date is None:
+                continue
+            signed = abs(a.amount) if a.kind == "deposit" else -abs(a.amount)
+            code = (a.currency or currency).upper()
+            if code != currency:
+                rate = loader([code, currency]).rate(code, currency, a.trade_date)
+                if rate is None:
+                    reading.rows[i] = ParsedRow(row.line, None, f"no exchange rate for {code}")
+                    continue
+                signed *= rate
+            flows.append((i, a.trade_date, signed))
+        moves = unexplained_moves(state, portfolio_id, fx_loader=loader)
+        seen = explained(moves, [(day, amount) for _, day, amount in flows])
+        for n, (i, _, _) in enumerate(flows):
+            if n not in seen:
+                reading.rows[i] = ParsedRow(
+                    reading.rows[i].line,
+                    None,
+                    "the cash your broker's sync shows did not move by this amount near this day",
+                )
+
     @staticmethod
-    def _target(state: SqliteState, scope: Scope, portfolio_id: str) -> tuple[str, str]:
+    def _target(state: SqliteState, scope: Scope, portfolio_id: str) -> tuple[str, str, bool]:
+        """The portfolio, its account, and whether a broker sync fills it."""
         portfolio = _writable(state, scope, portfolio_id)
         rows = state.sql(
             "SELECT p.external_account_id, c.provider FROM portfolios p"
             " LEFT JOIN broker_connections c ON c.id = p.broker_connection_id WHERE p.id = ?",
             [portfolio.id],
         )
-        if not rows or rows[0]["provider"] != CSV_PROVIDER:
+        if not rows or rows[0]["provider"] is None:
             raise ValidationError(
-                "import into a portfolio made by an earlier CSV import, or name a new one"
+                "import into a portfolio made by an earlier CSV import or linked to your broker,"
+                " or name a new one"
             )
-        return portfolio.id, str(rows[0]["external_account_id"])
+        by_sync = rows[0]["provider"] != CSV_PROVIDER
+        return portfolio.id, str(rows[0]["external_account_id"]), by_sync
 
     @staticmethod
     def _new_portfolio(
@@ -1180,7 +1244,7 @@ def _preview(
         a = r.activity
         if a is None:
             status: RowStatus = "skipped"
-        elif a.provider_activity_id in known or activity_key(a) in synced:
+        elif a.provider_activity_id in known or a.provider_activity_id in synced:
             status = "duplicate"
         else:
             status = "new"
@@ -1271,7 +1335,14 @@ def _rebuild_holdings(state: SqliteState, portfolio_id: str, now: datetime) -> N
     activities dated after it build on it. Without one, every activity
     counts from zero. Each position is its net quantity at its last known
     price, and the cash is what the amounts leave. A CSV portfolio has no
-    other snapshots."""
+    other snapshots. The snapshots of a portfolio a broker sync fills are the
+    broker's own and are never touched."""
+    if not state.sql(
+        "SELECT 1 FROM portfolios p JOIN broker_connections c ON c.id = p.broker_connection_id"
+        " WHERE p.id = ? AND c.provider = ?",
+        [portfolio_id, CSV_PROVIDER],
+    ):
+        return
     base = state.sql(
         "SELECT id, as_of FROM statement_imports WHERE portfolio_id = ? AND kind = 'holdings'"
         " AND undone_at IS NULL ORDER BY as_of DESC, created_at DESC, id DESC LIMIT 1",

@@ -8,15 +8,17 @@ import inspect
 import json
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import fields, is_dataclass
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Literal, get_args, get_origin, get_type_hints
 
+import pandas as pd
 import requests
 from pydantic import BaseModel
 
 from stonks.core.discovery import discover_classes
 from stonks.core.interval import Interval
+from stonks.ingest.filing_schemas import CorporateFilingRow
 from stonks.ingest.metadata_bundle import METADATA_PARTS
 from stonks.ingest.sources.base import DataSource, UnsupportedCapabilityError
 
@@ -60,6 +62,15 @@ DEFAULTS: dict[str, Any] = {
     "tickers": None,
     "countries": None,
     "forms": None,
+    "filing": CorporateFilingRow(
+        accession_number="0000320193-26-000001",
+        ticker="AAPL.US",
+        issuer_cik="0000320193",
+        form="10-K",
+        filing_date=date(2026, 1, 30),
+        known_at=datetime(2026, 1, 30, 21),
+        url="https://www.sec.gov/Archives/edgar/data/320193/000032019326000001/a10-k.htm",
+    ),
 }
 
 
@@ -123,12 +134,16 @@ def serves(source_id: str, method: str) -> bool:
 
 
 def _is_single(answer: Any) -> bool:
-    return answer is None or isinstance(answer, BaseModel) or is_dataclass(answer)
+    return (
+        answer is None or isinstance(answer, BaseModel | str | pd.DataFrame) or is_dataclass(answer)
+    )
 
 
 def rows_of(answer: Any) -> Iterator[Any]:
     """Every row (or plain value) in ``answer``, looking inside bundles."""
-    if isinstance(answer, BaseModel):
+    if isinstance(answer, pd.DataFrame):
+        yield from answer.to_dict("records")
+    elif isinstance(answer, BaseModel):
         yield answer
         for value in vars(answer).values():
             if isinstance(value, list | tuple | BaseModel):
@@ -146,7 +161,8 @@ def rows_of(answer: Any) -> Iterator[Any]:
 
 def declared_row(method: str) -> Any:
     """The row type the seam promises (``Iterable[X]`` gives ``X``)."""
-    hint = get_type_hints(getattr(DataSource, method))["return"]
+    # the seam imports pandas for type checkers only
+    hint = get_type_hints(getattr(DataSource, method), localns={"pd": pd})["return"]
     if get_origin(hint) is None:
         return hint
     args = [a for a in get_args(hint) if a is not type(None)]
