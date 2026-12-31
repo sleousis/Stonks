@@ -4,6 +4,9 @@ manifest needs its registered media type."""
 
 from __future__ import annotations
 
+import gzip
+
+import pytest
 from fastapi.testclient import TestClient
 
 from stonks.api import create_app
@@ -113,3 +116,92 @@ def test_a_bundle_of_an_older_build_is_missing_not_the_console_page(settings, se
             assert c.get(path).status_code == 404, path
         # every other unknown path is a page of the console
         assert c.get("/chunky").status_code == 200
+
+
+BUNDLE = "chunk-AB12cd_-.js"
+
+
+def _packed(settings, tmp_path):
+    """A build with the ``.br`` files web/scripts/pack-brotli.mjs writes. The
+    test client cannot unpack Brotli, so the bytes are a marker."""
+    app = _bundles(settings, tmp_path)
+    (settings.api.ui_dist / f"{BUNDLE}.br").write_bytes(b"packed with brotli")
+    return app
+
+
+def _raw(client: TestClient, path: str, **headers: str):
+    """The answer with its body as sent, not unpacked."""
+    with client.stream(
+        "GET", path, headers={k.replace("_", "-"): v for k, v in headers.items()}
+    ) as resp:
+        return resp, b"".join(resp.iter_raw())
+
+
+@pytest.mark.parametrize(
+    ("accept", "sent"),
+    [
+        ("gzip, deflate, br, zstd", "br"),  # today's browsers
+        ("br", "br"),
+        ("BR", "br"),
+        ("*", "br"),
+        ("gzip", "gzip"),
+        ("gzip, br;q=0", "gzip"),
+        ("*;q=0.1, br;q=0", "gzip"),
+        ("br;q=0.2, gzip;q=0.8", "gzip"),  # the client's own order wins
+        ("br;q=0.5", "br"),  # not "q=0"
+        ("br; q=0.000, gzip; q=0", None),
+        ("br;q=nonsense", None),
+        ("identity", None),
+        ("", None),
+    ],
+)
+def test_the_smallest_encoding_the_client_takes_is_sent(settings, seeded, tmp_path, accept, sent):
+    with TestClient(_packed(settings, tmp_path), client=LOOPBACK) as c:
+        plain = (settings.api.ui_dist / BUNDLE).read_bytes()
+        resp, body = _raw(c, f"/{BUNDLE}", Accept_Encoding=accept)
+    assert resp.status_code == 200
+    assert resp.headers.get("content-encoding") == sent
+    assert resp.headers["vary"] == "Accept-Encoding"
+    assert resp.headers["cache-control"] == "public, max-age=31536000, immutable"
+    assert resp.headers["content-type"].startswith(("text/javascript", "application/javascript"))
+    assert int(resp.headers["content-length"]) == len(body)
+    if sent == "br":
+        assert body == b"packed with brotli"
+    elif sent == "gzip":
+        assert gzip.decompress(body) == plain
+    else:
+        assert body == plain
+
+
+def test_each_encoding_has_its_own_etag_and_its_own_304(settings, seeded, tmp_path):
+    with TestClient(_packed(settings, tmp_path), client=LOOPBACK) as c:
+        tags = {}
+        for enc in ("br", "gzip", "identity"):
+            resp, _ = _raw(c, f"/{BUNDLE}", Accept_Encoding=enc)
+            tags[enc] = resp.headers["etag"]
+        assert len(set(tags.values())) == 3
+        for enc, tag in tags.items():
+            # Exact, weakened by a proxy, one of several, or any at all.
+            for sent in (tag, f"W/{tag}", f'"other", {tag}', "*"):
+                resp, body = _raw(c, f"/{BUNDLE}", Accept_Encoding=enc, If_None_Match=sent)
+                assert (resp.status_code, body) == (304, b""), (enc, sent)
+                assert resp.headers["etag"] == tag
+                assert resp.headers["vary"] == "Accept-Encoding"
+        # A tag of another encoding is not this answer.
+        resp, body = _raw(c, f"/{BUNDLE}", Accept_Encoding="br", If_None_Match=tags["gzip"])
+        assert resp.status_code == 200 and body
+
+
+def test_fonts_keep_for_a_year_and_icons_do_not(settings, seeded, tmp_path):
+    app = _bundles(settings, tmp_path)
+    dist = settings.api.ui_dist
+    for path in ("fonts/archivo-text-latin.woff2", "fonts/ARCHIVO-OFL.txt", "icons/icon-192.png"):
+        (dist / path).parent.mkdir(exist_ok=True)
+        (dist / path).write_bytes(b"x")
+    with TestClient(app, client=LOOPBACK) as c:
+        font = c.get("/fonts/archivo-text-latin.woff2")
+        assert font.headers["cache-control"] == "public, max-age=31536000, immutable"
+        for path in ("/fonts/ARCHIVO-OFL.txt", "/icons/icon-192.png"):
+            assert "immutable" not in c.get(path).headers.get("cache-control", ""), path
+        # A missing font is not the console page kept for a year.
+        assert "immutable" not in c.get("/fonts/gone.woff2").headers.get("cache-control", "")
