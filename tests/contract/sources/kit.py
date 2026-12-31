@@ -169,6 +169,12 @@ def declared_row(method: str) -> Any:
     return args[0]
 
 
+def may_be_none(method: str) -> bool:
+    """Whether the seam itself says ``None`` when the source lists nothing."""
+    hint = get_type_hints(getattr(DataSource, method), localns={"pd": pd})["return"]
+    return type(None) in get_args(hint)
+
+
 # ---- an offline HTTP session --------------------------------------------------------
 
 #: Answers a URL and its parameters: a body, or ``None`` for a 404.
