@@ -16,7 +16,8 @@ Rules, on adjusted daily closes:
 4. **Book.** On the last session of each month in ``rebalance_months``
    ``decide`` sets equal weights inside each leg: ``gross / 2`` per leg
    when both exist (a dollar-neutral spread), else the one leg at ``gross``
-   (capped at 1.0 for a long-only book). Other days hold.
+   (capped at 1.0 for a long-only book). The scores of that session stand
+   until the next one, so other days hold.
 
 Universe: the ``universe`` param, or every daily-bar ticker in the lake. A
 ticker ranks only with ``formation_bars + 1`` bars of history and a fresh
@@ -27,24 +28,22 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
+from datetime import date
 from typing import Any, ClassVar
 
 from stonks.core.interval import Interval
 from stonks.core.params import ParameterSpec
 from stonks.core.types import Features, Order, Portfolio
-from stonks.features.momentum import is_quarter_rebalance_day, trailing_return_skip
+from stonks.features.momentum import trailing_return_skip
 from stonks.portfolio.orders import orders_from_targets
-from stonks.strategies._common import LakeBarCaches, is_fresh
-from stonks.strategies.base import BaseStrategy
+from stonks.strategies._common import is_fresh
 from stonks.strategies.examples._cross_section import (
-    CrossSectionMemo,
-    lake_universe,
-    parse_universe,
+    _MonthEndStrategy,
+    rebalance_months_spec,
     session_cutoff,
+    universe_spec,
 )
 
-_MONTHLY = "1,2,3,4,5,6,7,8,9,10,11,12"
-_REBALANCE_MONTHS = [_MONTHLY, "3,6,9,12", "2,5,8,11"]
 _EPS = 1e-9
 #: Smallest score magnitude, so a winner or loser always keeps its sign.
 MIN_SCORE = 1e-6
@@ -63,7 +62,7 @@ def select_legs(returns: Mapping[str, float], quantile: float) -> tuple[list[str
     return winners, losers
 
 
-class LongShortMomentum(BaseStrategy):
+class LongShortMomentum(_MonthEndStrategy):
     id = "ls_momentum"
     title = "Long-short momentum"
     summary = "Buys the past year's winners and, where shorting is allowed, sells the losers short."
@@ -87,8 +86,6 @@ class LongShortMomentum(BaseStrategy):
         super().__init__(params)
         if int(self.params["skip_bars"]) >= int(self.params["formation_bars"]):
             raise ValueError("skip_bars must be shorter than formation_bars")
-        self._bar_caches = LakeBarCaches()
-        self._memo = CrossSectionMemo()
 
     def param_metadata(self) -> dict[str, int]:
         return {"required_history_bars": int(self.params["formation_bars"]) + 1}
@@ -125,22 +122,8 @@ class LongShortMomentum(BaseStrategy):
                 tunable=False,
                 description="Gross exposure of the book; a long-only book caps it at 1.0.",
             ),
-            ParameterSpec(
-                name="rebalance_months",
-                kind="categorical",
-                default=_MONTHLY,
-                bounds=_REBALANCE_MONTHS,
-                tunable=False,
-                description="Months whose last session rebalances the book.",
-            ),
-            ParameterSpec(
-                name="universe",
-                kind="categorical",
-                default="",
-                bounds=None,
-                tunable=False,
-                description="Comma-separated tickers ranked together; empty = the lake's.",
-            ),
+            rebalance_months_spec(),
+            universe_spec(),
         ]
 
     # ---- signals -----------------------------------------------------------------
@@ -168,26 +151,13 @@ class LongShortMomentum(BaseStrategy):
         r = self._momentum(ticker, as_of, lake) if lake is not None else None
         return Features(values={} if r is None or not math.isfinite(r) else {"momentum": r})
 
-    def estimate_return(self, ticker: str, as_of: Any, lake: Any) -> float | None:
-        if lake is None:
-            return None
-        day, _ = session_cutoff(as_of)
-        scores = self._memo.get(
-            lake, day, lambda: self.score_universe(self._universe(lake), as_of, lake)
-        )
-        return scores.get(ticker)
-
-    def decide(
+    def _rebalance(
         self,
         my_picks: Sequence[tuple[float, str]],
         portfolio: Portfolio,
         prices: Mapping[str, float],
-        as_of: Any,
+        day: date,
     ) -> list[Order]:
-        day, _ = session_cutoff(as_of)
-        months = [int(m) for m in str(self.params["rebalance_months"]).split(",")]
-        if not is_quarter_rebalance_day(day, months, portfolio.last_decided):
-            return []
         shorts = self.supports_short
         longs = [t for r, t in my_picks if r > 0]
         losers = [t for r, t in my_picks if r < 0] if shorts else []
@@ -208,12 +178,6 @@ class LongShortMomentum(BaseStrategy):
         )
 
     # ---- internals ---------------------------------------------------------------
-
-    def _universe(self, lake: Any) -> list[str]:
-        explicit = parse_universe(str(self.params["universe"]))
-        if explicit:
-            return explicit
-        return self._memo.universe(lake, lambda: lake_universe(lake, self.applicable_asset_classes))
 
     def _momentum(self, ticker: str, as_of: Any, lake: Any) -> float | None:
         formation, skip = int(self.params["formation_bars"]), int(self.params["skip_bars"])

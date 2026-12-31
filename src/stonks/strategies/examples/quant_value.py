@@ -25,8 +25,8 @@
 (Greenblatt): the ``n`` lowest rank sums of EBIT/TEV and return on capital.
 
 All modes rebalance on the last session of the ``rebalance_months`` (annual
-by default, or semi-annual) and hold in between. Selected names get
-``estimate_return = 1.0``.
+by default, or semi-annual). Selected names get ``estimate_return = 1.0``,
+which stands until the next rebalance.
 
 Point in time: statements come through :class:`FundamentalsReader`, so a
 row is visible only from its filing date (``period_end +
@@ -50,19 +50,14 @@ import numpy as np
 import pandas as pd
 
 from stonks.core.params import ParameterSpec
-from stonks.core.types import Features, Order, Portfolio
+from stonks.core.types import Features
 from stonks.features import fundamentals as fx
-from stonks.features.momentum import is_quarter_rebalance_day
-from stonks.portfolio.base import ConstructionInput, get_constructor
 from stonks.strategies._common import as_datetime
 from stonks.strategies._fundamentals import FUNDAMENTAL_TABLES, FundamentalsReader, is_intraday
-from stonks.strategies.base import BaseStrategy
 from stonks.strategies.examples._cross_section import (
-    CrossSectionMemo,
-    lake_universe,
-    orders_from_constructor,
-    parse_universe,
-    session_cutoff,
+    _MonthEndStrategy,
+    rebalance_months_spec,
+    universe_spec,
 )
 
 MODES = ("quant_value", "piotroski", "magic_formula")
@@ -222,7 +217,7 @@ def select_magic_formula(metrics: Mapping[str, Mapping[str, Any]], *, n: int) ->
 # ---- strategy ------------------------------------------------------------------------------
 
 
-class QuantValue(BaseStrategy):
+class QuantValue(_MonthEndStrategy):
     id = "quant_value"
     title = "Deep value"
     summary = (
@@ -258,8 +253,8 @@ class QuantValue(BaseStrategy):
         self._pit = FundamentalsReader(
             missing_filing_lag_days=int(self.params["missing_filing_lag_days"]),
             max_statement_age_days=int(self.params["max_statement_age_days"]),
+            bar_caches=self._bar_caches,
         )
-        self._memo = CrossSectionMemo()
         self._annual: weakref.WeakKeyDictionary[Any, dict[tuple, Any]]
         self._annual = weakref.WeakKeyDictionary()
 
@@ -333,13 +328,10 @@ class QuantValue(BaseStrategy):
                 bounds=(5, 9),
                 description="piotroski: lowest F-score held.",
             ),
-            ParameterSpec(
-                name="rebalance_months",
-                kind="categorical",
-                default="6",
-                bounds=_REBALANCE_MONTHS,
-                tunable=False,
-                description="Months whose last session rebalances (one = annual, two = semi-annual).",
+            rebalance_months_spec(
+                "6",
+                _REBALANCE_MONTHS,
+                "Months whose last session rebalances (one = annual, two = semi-annual).",
             ),
             ParameterSpec(
                 name="excluded_sectors",
@@ -349,14 +341,7 @@ class QuantValue(BaseStrategy):
                 tunable=False,
                 description="Comma-separated sectors never held (case-insensitive).",
             ),
-            ParameterSpec(
-                name="universe",
-                kind="categorical",
-                default="",
-                bounds=None,
-                tunable=False,
-                description="Comma-separated tickers ranked together; empty = the lake's.",
-            ),
+            universe_spec(),
             ParameterSpec(
                 name="missing_filing_lag_days",
                 kind="int",
@@ -406,40 +391,7 @@ class QuantValue(BaseStrategy):
             )
         return dict.fromkeys(kept, 1.0)
 
-    def estimate_return(self, ticker: str, as_of: Any, lake: Any) -> float | None:
-        if lake is None:
-            return None
-        day, _ = session_cutoff(as_of)
-        selected = self._memo.get(
-            lake, day, lambda: self.score_universe(self._universe(lake), as_of, lake)
-        )
-        return selected.get(ticker)
-
-    def decide(
-        self,
-        my_picks: Sequence[tuple[float, str]],
-        portfolio: Portfolio,
-        prices: Mapping[str, float],
-        as_of: Any,
-    ) -> list[Order]:
-        day, _ = session_cutoff(as_of)
-        months = [int(m) for m in str(self.params["rebalance_months"]).split(",")]
-        if not is_quarter_rebalance_day(day, months, portfolio.last_decided):
-            return []
-        signals = {t: 1.0 for r, t in my_picks if r > 0}
-        inp = ConstructionInput(
-            signals={self.id: signals}, portfolio=portfolio, prices=prices, as_of=day
-        )
-        constructor = get_constructor("equal_weight_top_n", n=max(1, len(signals)))
-        return orders_from_constructor(constructor, inp, strategy_id=self.id)
-
     # ---- universe ---------------------------------------------------------------------
-
-    def _universe(self, lake: Any) -> list[str]:
-        explicit = parse_universe(str(self.params["universe"]))
-        if explicit:
-            return explicit
-        return self._memo.universe(lake, lambda: lake_universe(lake, self.applicable_asset_classes))
 
     def _drop_excluded_sectors(self, tickers: list[str], lake: Any) -> list[str]:
         excluded = {

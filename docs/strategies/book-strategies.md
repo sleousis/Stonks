@@ -50,8 +50,10 @@ two momentum strategies read split- and dividend-adjusted daily bars, and
    information discreteness `ID = sign(r) * (%neg days - %pos days)` over the
    same window (Da, Gurun & Warachka).
 4. Equal weight through the `equal_weight_top_n` constructor.
-5. Rebalance on the last session of February, May, August and November;
-   hold on every other day.
+5. Rebalance on the last session of February, May, August and November.
+   The ranking of that session stands until the next one, so a portfolio
+   that sizes from the scores also changes names only then. A name that
+   stops trading in between loses its score.
 
 | param | default | notes |
 |---|---|---|
@@ -60,7 +62,7 @@ two momentum strategies read split- and dividend-adjusted daily bars, and
 | `top_pct` | 0.10 | rounded up, at least one name |
 | `id_keep_pct` | 0.5 | rounded up, at least one name |
 | `absolute_momentum` | false | also require `r > 0` |
-| `rebalance_months` | `2,5,8,11` | or `1,4,7,10`, `3,6,9,12`, monthly |
+| `rebalance_months` | `2,5,8,11` | or `1,4,7,10`, `3,6,9,12`, `6,12`, `12`, monthly |
 | `universe` | `""` | the lake's tickers |
 
 Metadata: `alpha_family = "trend"`, `label_horizon_bars = 63`,
@@ -169,7 +171,8 @@ up, turnover up). `mode = "magic_formula"`: the `n` lowest rank sums of
 EBIT/TEV and ROC `= EBIT / (net PP&E + CA - CL)`.
 
 Every mode trades on the last session of `rebalance_months` (annual; a pair
-such as `6,12` is semi-annual) and holds in between.
+such as `6,12` is semi-annual). The names picked on that session stand
+until the next one, also in a portfolio that sizes from the scores.
 
 | param | default | notes |
 |---|---|---|
