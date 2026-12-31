@@ -66,16 +66,18 @@ import json
 import math
 import threading
 import time
-from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from functools import partial
 from types import MappingProxyType
 from typing import Any, ClassVar, Literal
 
 import numpy as np
 import pandas as pd
 import requests
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.clock import today as utc_today
@@ -87,6 +89,7 @@ from stonks.ingest.calendar_schemas import DividendEventRow, EarningsEventRow, E
 from stonks.ingest.ensure_settings import EodhdCallCosts
 from stonks.ingest.key_refusals import key_fingerprint
 from stonks.ingest.metadata_bundle import (
+    COMPANY_PARTS,
     METADATA_PARTS,
     CompanyData,
     CompanyPart,
@@ -942,6 +945,52 @@ def _log_parse_drops(parser: str, ticker: str, kept: int, dropped: int) -> None:
         )
 
 
+class _SideRows[Row: BaseModel]:
+    """Builds the rows of one side list of a company. A row the schema
+    refuses is dropped and counted (:func:`_log_parse_drops`), so one odd
+    value never costs the company its other data. Statements stay strict."""
+
+    def __init__(self, row_class: type[Row], ticker: str, parser: str | None = None) -> None:
+        self._class = row_class
+        self._parser = parser or row_class.__name__
+        self._ticker = ticker
+        self._kept = 0
+        self._dropped = 0
+
+    def row(self, **values: Any) -> Row | None:
+        try:
+            row = self._class(ticker=self._ticker, **values)
+        except ValidationError:
+            return self.drop()
+        self._kept += 1
+        return row
+
+    def drop(self) -> None:
+        self._dropped += 1
+
+    def log(self) -> None:
+        _log_parse_drops(self._parser, self._ticker, self._kept, self._dropped)
+
+
+def _side_row[Row: BaseModel](row_class: type[Row], ticker: str, **values: Any) -> Row | None:
+    """A side row a company has one of (``None``: the schema refuses it)."""
+    rows = _SideRows(row_class, ticker)
+    row = rows.row(**values)
+    rows.log()
+    return row
+
+
+def _profile_row(ticker: str, **values: Any) -> TickerProfile:
+    """The profile without the values the schema refuses. They are logged and
+    left empty, so what is stored for them stays."""
+    try:
+        return TickerProfile(id=ticker, **values)
+    except ValidationError as exc:
+        odd = {str(e["loc"][0]) for e in exc.errors() if e.get("loc")}
+        _PARSER_LOG.warning("eodhd.profile.odd_values", ticker=ticker, fields=sorted(odd))
+        return TickerProfile(id=ticker, **{k: v for k, v in values.items() if k not in odd})
+
+
 def _parse_date(value: Any) -> date | None:
     if isinstance(value, date):
         return value
@@ -957,14 +1006,22 @@ def _coerce_optional_float(value: Any) -> float | None:
     if value is None or value == "None" or value == "":
         return None
     try:
-        return float(value)
+        number = float(value)
     except (TypeError, ValueError):
         return None
+    return number if math.isfinite(number) else None
 
 
 def _coerce_optional_int(value: Any) -> int | None:
     v = _coerce_optional_float(value)
     return int(v) if v is not None else None
+
+
+def _coerce_optional_bool(value: Any) -> bool | None:
+    """``None`` when the vendor gives no flag, which is not a no."""
+    if isinstance(value, bool | int):
+        return bool(value)
+    return {"true": True, "1": True, "false": False, "0": False}.get(str(value).strip().lower())
 
 
 def _str_tuple(value: Any) -> tuple[str, ...]:
@@ -1012,8 +1069,8 @@ def parse_profile_from_fundamentals(ticker: str, payload: Any) -> TickerProfile 
     general = payload.get("General") or {}
     address_data = general.get("AddressData") or {}
 
-    return TickerProfile(
-        id=ticker,
+    return _profile_row(
+        ticker,
         exchange=general.get("Exchange"),
         currency=general.get("CurrencyCode"),
         name=general.get("Name"),
@@ -1025,9 +1082,9 @@ def parse_profile_from_fundamentals(ticker: str, payload: Any) -> TickerProfile 
         gic_industry=general.get("GicIndustry"),
         gic_sub_industry=general.get("GicSubIndustry"),
         ipo_date=_parse_date(general.get("IPODate")),
-        is_delisted=bool(general.get("IsDelisted", False)),
+        is_delisted=_coerce_optional_bool(general.get("IsDelisted")),
         delisted_date=_parse_date(general.get("DelistedDate")),
-        is_bank=bool(general.get("IsBank", False)),
+        is_bank=_coerce_optional_bool(general.get("IsBank")),
         fiscal_year_end=general.get("FiscalYearEnd"),
         security_type=_normalize_security_type(general.get("Type")),
         cusip=general.get("CUSIP"),
@@ -1076,8 +1133,9 @@ def parse_ticker_snapshot_from_fundamentals(
     if all(v is None for v in (beta, short_percent, percent_insiders, percent_institutions)):
         return None
 
-    return TickerSnapshotRow(
-        ticker=ticker,
+    return _side_row(
+        TickerSnapshotRow,
+        ticker,
         snapshot_date=snapshot_date,
         beta=beta,
         short_percent=short_percent,
@@ -1103,14 +1161,14 @@ def parse_earnings_announcements_from_fundamentals(
 
 
 def _iter_earnings_announcements(ticker: str, history: dict) -> Iterator[EarningsAnnouncementRow]:
+    side = _SideRows(EarningsAnnouncementRow, ticker)
     for period_key, row in history.items():
         if not isinstance(row, dict):
             continue
         period_end = _parse_date(row.get("date") or period_key)
         if period_end is None:
             continue
-        yield EarningsAnnouncementRow(
-            ticker=ticker,
+        built = side.row(
             period_end=period_end,
             report_date=_parse_date(row.get("reportDate")),
             before_after_market=_BEFORE_AFTER_MARKET_MAP.get(row.get("beforeAfterMarket") or ""),
@@ -1120,6 +1178,9 @@ def _iter_earnings_announcements(ticker: str, history: dict) -> Iterator[Earning
             eps_difference=_coerce_optional_float(row.get("epsDifference")),
             surprise_percent=_coerce_optional_float(row.get("surprisePercent")),
         )
+        if built is not None:
+            yield built
+    side.log()
 
 
 def parse_analyst_forecasts_from_fundamentals(
@@ -1137,6 +1198,7 @@ def parse_analyst_forecasts_from_fundamentals(
 
 
 def _iter_analyst_forecasts(ticker: str, trend: dict) -> Iterator[AnalystForecastRow]:
+    side = _SideRows(AnalystForecastRow, ticker)
     for period_key, row in trend.items():
         if not isinstance(row, dict):
             continue
@@ -1144,8 +1206,12 @@ def _iter_analyst_forecasts(ticker: str, trend: dict) -> Iterator[AnalystForecas
         if period_end is None:
             continue
         period_relative = _PERIOD_RELATIVE_MAP.get(row.get("period") or "")
-        yield AnalystForecastRow(
-            ticker=ticker,
+        if period_relative is None:
+            # part of the row's key: without it the row cannot be stored
+            _log_unknown_vendor_value("eodhd.forecasts.unknown_period", row.get("period"))
+            side.drop()
+            continue
+        built = side.row(
             period_end=period_end,
             period_relative=period_relative,
             growth=_coerce_optional_float(row.get("growth")),
@@ -1175,6 +1241,9 @@ def _iter_analyst_forecasts(ticker: str, trend: dict) -> Iterator[AnalystForecas
             eps_revisions_down_7d=_coerce_optional_int(row.get("epsRevisionsDownLast7days")),
             eps_revisions_down_30d=_coerce_optional_int(row.get("epsRevisionsDownLast30days")),
         )
+        if built is not None:
+            yield built
+    side.log()
 
 
 def parse_analyst_ratings_from_fundamentals(
@@ -1191,8 +1260,9 @@ def parse_analyst_ratings_from_fundamentals(
     ratings = payload.get("AnalystRatings")
     if not isinstance(ratings, dict):
         return None
-    return AnalystRatingsRow(
-        ticker=ticker,
+    return _side_row(
+        AnalystRatingsRow,
+        ticker,
         snapshot_date=as_of or utc_today(SYSTEM_CLOCK),
         target_price=_coerce_optional_float(ratings.get("TargetPrice")),
         strong_buy=_coerce_optional_int(ratings.get("StrongBuy")) or 0,
@@ -1218,6 +1288,7 @@ def parse_holders_from_fundamentals(ticker: str, payload: Any) -> Iterator[Insti
 
 
 def _iter_holders(ticker: str, holders: dict) -> Iterator[InstitutionalHolderRow]:
+    side = _SideRows(InstitutionalHolderRow, ticker)
     for vendor_kind, canonical_kind in (("Institutions", "institution"), ("Funds", "fund")):
         bucket = holders.get(vendor_kind)
         if not isinstance(bucket, dict):
@@ -1229,8 +1300,7 @@ def _iter_holders(ticker: str, holders: dict) -> Iterator[InstitutionalHolderRow
             snapshot_date = _parse_date(entry.get("date"))
             if not name or snapshot_date is None:
                 continue
-            yield InstitutionalHolderRow(
-                ticker=ticker,
+            row = side.row(
                 holder_kind=canonical_kind,  # type: ignore[arg-type]
                 name=name,
                 snapshot_date=snapshot_date,
@@ -1240,6 +1310,9 @@ def _iter_holders(ticker: str, holders: dict) -> Iterator[InstitutionalHolderRow
                 change_shares=_coerce_optional_int(entry.get("change")),
                 change_pct=_coerce_optional_float(entry.get("change_p")),
             )
+            if row is not None:
+                yield row
+    side.log()
 
 
 def parse_esg_from_fundamentals(
@@ -1254,8 +1327,9 @@ def parse_esg_from_fundamentals(
     rating_date = _parse_date(esg.get("RatingDate"))
     if rating_date is None:
         return (None, [])
-    snapshot = EsgSnapshotRow(
-        ticker=ticker,
+    snapshot = _side_row(
+        EsgSnapshotRow,
+        ticker,
         rating_date=rating_date,
         total_esg=_coerce_optional_float(esg.get("TotalEsg") or esg.get("TotalESG")),
         total_esg_percentile=_coerce_optional_float(esg.get("TotalEsgPercentile")),
@@ -1269,6 +1343,7 @@ def parse_esg_from_fundamentals(
     )
     activities_raw = esg.get("ActivitiesInvolvement")
     activities: list[EsgActivityRow] = []
+    side = _SideRows(EsgActivityRow, ticker)
     if isinstance(activities_raw, dict):
         for entry in activities_raw.values():
             if not isinstance(entry, dict):
@@ -1283,14 +1358,14 @@ def parse_esg_from_fundamentals(
                 # the row rather than store an unnormalized string — keeps
                 # the schema's Literal["yes","no"] honest.
                 continue
-            activities.append(
-                EsgActivityRow(
-                    ticker=ticker,
-                    rating_date=rating_date,
-                    activity=str(activity),
-                    involvement=canonical_involvement,
-                )
+            row = side.row(
+                rating_date=rating_date,
+                activity=str(activity),
+                involvement=canonical_involvement,
             )
+            if row is not None:
+                activities.append(row)
+    side.log()
     return (snapshot, activities)
 
 
@@ -1301,6 +1376,7 @@ def parse_cross_listings_from_fundamentals(ticker: str, payload: Any) -> Iterato
     listings = (payload.get("General") or {}).get("Listings")
     if not isinstance(listings, dict):
         return iter(())
+    side = _SideRows(CrossListingRow, ticker)
     for entry in listings.values():
         if not isinstance(entry, dict):
             continue
@@ -1308,12 +1384,14 @@ def parse_cross_listings_from_fundamentals(ticker: str, payload: Any) -> Iterato
         code = entry.get("Code")
         if not exchange or not code:
             continue
-        yield CrossListingRow(
-            ticker=ticker,
+        row = side.row(
             exchange=exchange,
             exchange_code=code,
             name=entry.get("Name"),
         )
+        if row is not None:
+            yield row
+    side.log()
 
 
 def parse_officers_from_fundamentals(ticker: str, payload: Any) -> Iterator[OfficerRow]:
@@ -1323,18 +1401,21 @@ def parse_officers_from_fundamentals(ticker: str, payload: Any) -> Iterator[Offi
     officers = (payload.get("General") or {}).get("Officers")
     if not isinstance(officers, dict):
         return iter(())
+    side = _SideRows(OfficerRow, ticker)
     for entry in officers.values():
         if not isinstance(entry, dict):
             continue
         name = entry.get("Name")
         if not name:
             continue
-        yield OfficerRow(
-            ticker=ticker,
+        row = side.row(
             name=name,
             title=entry.get("Title"),
             year_born=_coerce_optional_int(entry.get("YearBorn")),
         )
+        if row is not None:
+            yield row
+    side.log()
 
 
 def _country_code(raw: Any) -> str | None:
@@ -1354,7 +1435,7 @@ def parse_fund_holdings_from_fundamentals(
     fraction, ``Country`` an ISO alpha-2 code. The list is dated
     ``General.UpdatedAt`` but never after ``today``. A stock (no
     ``ETF_Data``) or a text error returns no rows. Rows without a positive
-    weight are dropped."""
+    weight, or with a value the schema refuses, are dropped."""
     today = today or datetime.now(UTC).date()
     if not isinstance(payload, dict):
         return []
@@ -1375,18 +1456,21 @@ def parse_fund_holdings_from_fundamentals(
         if pct is None or pct <= 0:
             dropped += 1
             continue
-        rows.append(
-            FundHoldingRow(
-                fund=fund,
-                holding=str(key),
-                as_of=as_of,
-                weight=pct / 100.0,
-                name=item.get("Name") or None,
-                sector=item.get("Sector") or None,
-                country=_country_code(item.get("Country")),
-                source=EodhdDataSource.source_id,
+        try:
+            rows.append(
+                FundHoldingRow(
+                    fund=fund,
+                    holding=str(key),
+                    as_of=as_of,
+                    weight=pct / 100.0,
+                    name=item.get("Name") or None,
+                    sector=item.get("Sector") or None,
+                    country=_country_code(item.get("Country")),
+                    source=EodhdDataSource.source_id,
+                )
             )
-        )
+        except ValidationError:
+            dropped += 1
     _log_parse_drops("parse_fund_holdings_from_fundamentals", fund, len(rows), dropped)
     return rows
 
@@ -1413,6 +1497,7 @@ def _iter_shares_outstanding(ticker: str, shares_blob: dict) -> Iterator[SharesO
     # Keyed by date: annual is read first so a quarterly entry for the same
     # date overwrites it (quarterly is the finer-grained, fresher series).
     by_date: dict[date, SharesOutstandingRow] = {}
+    side = _SideRows(SharesOutstandingRow, ticker)
     for frequency_key in ("annual", "quarterly"):
         periods = shares_blob.get(frequency_key) or {}
         if not isinstance(periods, dict):
@@ -1424,7 +1509,10 @@ def _iter_shares_outstanding(ticker: str, shares_blob: dict) -> Iterator[SharesO
             shares = _coerce_optional_float(period_entry.get("shares"))
             if d is None or shares is None or shares < 0:
                 continue
-            by_date[d] = SharesOutstandingRow(ticker=ticker, date=d, shares=shares)
+            row = side.row(date=d, shares=shares)
+            if row is not None:
+                by_date[d] = row
+    side.log()
     return iter(by_date.values())
 
 
@@ -1436,7 +1524,8 @@ def parse_employee_count_snapshot(
     count = _coerce_optional_int((payload.get("General") or {}).get("FullTimeEmployees"))
     if count is None:
         return None
-    return EmployeeCountRow(ticker=ticker, date=as_of or utc_today(SYSTEM_CLOCK), count=count)
+    day = as_of or utc_today(SYSTEM_CLOCK)
+    return _side_row(EmployeeCountRow, ticker, date=day, count=count)
 
 
 def parse_dividends_response(ticker: str, payload: Any) -> Iterator[DividendRow]:
@@ -1479,17 +1568,16 @@ def parse_news_response(ticker: str, payload: Any) -> Iterator[NewsArticleRow]:
     _check_free_tier(payload)
     if not isinstance(payload, list):
         return
-    kept = 0
-    dropped = 0
+    side = _SideRows(NewsArticleRow, ticker, "parse_news_response")
     try:
         for row in payload:
             if not isinstance(row, dict):
-                dropped += 1
+                side.drop()
                 continue
             published_at = _parse_datetime(row.get("date"))
             title = row.get("title")
             if published_at is None or not title:
-                dropped += 1
+                side.drop()
                 continue
             sentiment_polarity: float | None = None
             sentiment_pos: float | None = None
@@ -1503,9 +1591,7 @@ def parse_news_response(ticker: str, payload: Any) -> Iterator[NewsArticleRow]:
                 sentiment_neu = _coerce_optional_float(sent_obj.get("neu"))
             elif isinstance(sent_obj, (int, float)):
                 sentiment_polarity = float(sent_obj)
-            kept += 1
-            yield NewsArticleRow(
-                ticker=ticker,
+            article = side.row(
                 published_at=published_at,
                 title=title,
                 url=row.get("link"),
@@ -1522,8 +1608,10 @@ def parse_news_response(ticker: str, payload: Any) -> Iterator[NewsArticleRow]:
                 sentiment_neg=sentiment_neg,
                 sentiment_neu=sentiment_neu,
             )
+            if article is not None:
+                yield article
     finally:
-        _log_parse_drops("parse_news_response", ticker, kept, dropped)
+        side.log()
 
 
 def parse_insider_response(ticker: str, payload: Any) -> Iterator[InsiderTransactionRow]:
@@ -1544,6 +1632,7 @@ def parse_insider_response(ticker: str, payload: Any) -> Iterator[InsiderTransac
     _check_free_tier(payload)
     if not isinstance(payload, list):
         return iter(())
+    side = _SideRows(InsiderTransactionRow, ticker)
     for row in payload:
         if not isinstance(row, dict):
             continue
@@ -1555,8 +1644,7 @@ def parse_insider_response(ticker: str, payload: Any) -> Iterator[InsiderTransac
         value = (shares * price) if shares is not None and price is not None else None
         ad_raw = row.get("transactionAcquiredDisposed")
         acquired_disposed = ad_raw if ad_raw in ("A", "D") else None
-        yield InsiderTransactionRow(
-            ticker=ticker,
+        built = side.row(
             transaction_date=tx_date,
             filing_date=_parse_date(row.get("reportDate")),
             owner_name=row.get("ownerName"),
@@ -1571,6 +1659,9 @@ def parse_insider_response(ticker: str, payload: Any) -> Iterator[InsiderTransac
             post_transaction_amount=_coerce_optional_float(row.get("postTransactionAmount")),
             sec_link=row.get("link") or row.get("secLink"),
         )
+        if built is not None:
+            yield built
+    side.log()
 
 
 def parse_sentiments_response(ticker: str, payload: Any) -> Iterator[NewsSentimentRow]:
@@ -1582,18 +1673,21 @@ def parse_sentiments_response(ticker: str, payload: Any) -> Iterator[NewsSentime
         rows = payload
     else:
         return iter(())
+    side = _SideRows(NewsSentimentRow, ticker)
     for row in rows or []:
         if not isinstance(row, dict):
             continue
         d = _parse_date(row.get("date"))
         if d is None:
             continue
-        yield NewsSentimentRow(
-            ticker=ticker,
+        built = side.row(
             date=d,
             sentiment=_coerce_optional_float(row.get("normalized")),
             article_count=_coerce_optional_int(row.get("count")),
         )
+        if built is not None:
+            yield built
+    side.log()
 
 
 def parse_splits_response(ticker: str, payload: Any) -> Iterator[StockSplitRow]:
@@ -1647,6 +1741,7 @@ def parse_market_cap_response(ticker: str, payload: Any) -> Iterator[MarketCapRo
         rows = payload
     else:
         return iter(())
+    side = _SideRows(MarketCapRow, ticker)
     for row in rows:
         if not isinstance(row, dict):
             continue
@@ -1654,7 +1749,10 @@ def parse_market_cap_response(ticker: str, payload: Any) -> Iterator[MarketCapRo
         mcap = _coerce_optional_float(row.get("value"))
         if d is None or mcap is None or mcap < 0:
             continue
-        yield MarketCapRow(ticker=ticker, date=d, market_cap=mcap)
+        built = side.row(date=d, market_cap=mcap)
+        if built is not None:
+            yield built
+    side.log()
 
 
 def parse_exchanges_response(payload: Any) -> Iterator[ExchangeInfo]:
@@ -2108,21 +2206,99 @@ def _profile_parts(ticker: str, fundamentals: Any) -> dict[str, Any]:
 
 # Equity ``fetch_metadata`` fans out to seven endpoints concurrently.
 _METADATA_WORKERS = 7
-#: The part each of those endpoints fills.
-_METADATA_ENDPOINTS: dict[str, CompanyPart] = {
-    "fundamentals": "profile",
-    "dividends": "dividends",
-    "splits": "splits",
-    "market_cap": "market_cap",
-    "news": "news",
-    "insider": "insiders",
-    "sentiments": "sentiment",
+#: The most rows one insider answer holds. There is no way to page further.
+_INSIDERS_LIMIT = 1000
+
+
+def _by_symbol(source: EodhdDataSource, ticker: str) -> dict[str, str]:
+    return {"fmt": "json", "s": ticker}
+
+
+def _news_params(source: EodhdDataSource, ticker: str) -> dict[str, str]:
+    limit = source._news_limit
+    return _by_symbol(source, ticker) | ({} if limit is None else {"limit": str(limit)})
+
+
+def _insider_params(source: EodhdDataSource, ticker: str) -> dict[str, str]:
+    # without a start the endpoint answers the last year only
+    return {
+        "fmt": "json",
+        "code": ticker,
+        "from": "1990-01-01",
+        "limit": str(_INSIDERS_LIMIT),
+    }
+
+
+@dataclass(frozen=True)
+class _PartEndpoint:
+    """How one part of a company's data is asked for and read."""
+
+    name: str
+    path: str
+    parse: Callable[[str, Any], dict[str, Any]]
+    params: Callable[[EodhdDataSource, str], dict[str, str]] = lambda source, ticker: {
+        "fmt": "json"
+    }
+    #: An answer with this many rows is probably cut (``None``: no limit).
+    limit: int | None = None
+
+    def ask(self, source: EodhdDataSource, ticker: str) -> Any:
+        return source._get_json(self.path.format(ticker=ticker), self.params(source, ticker))
+
+    def read(self, ticker: str, payload: Any) -> dict[str, Any]:
+        """The :class:`MetadataBundle` fields ``payload`` fills."""
+        if self.limit is not None and isinstance(payload, list) and len(payload) >= self.limit:
+            _PARSER_LOG.warning(
+                "eodhd.answer_full", endpoint=self.name, ticker=ticker, rows=len(payload)
+            )
+        return self.parse(ticker, payload)
+
+
+def _rows_into(
+    field: str, parse: Callable[[str, Any], Iterable[Any]]
+) -> Callable[[str, Any], dict[str, Any]]:
+    return lambda ticker, payload: {field: tuple(parse(ticker, payload))}
+
+
+#: Every metadata part, for :meth:`EodhdDataSource.fetch_metadata_parts` and
+#: :meth:`EodhdDataSource.fetch_company_data` alike.
+_PART_ENDPOINTS: dict[CompanyPart, _PartEndpoint] = {
+    "profile": _PartEndpoint("fundamentals", "/fundamentals/{ticker}", _profile_parts),
+    "dividends": _PartEndpoint(
+        "dividends", "/div/{ticker}", _rows_into("dividends", parse_dividends_response)
+    ),
+    "splits": _PartEndpoint(
+        "splits", "/splits/{ticker}", _rows_into("splits", parse_splits_response)
+    ),
+    "market_cap": _PartEndpoint(
+        "market_cap",
+        "/historical-market-cap/{ticker}",
+        _rows_into("market_cap_history", parse_market_cap_response),
+    ),
+    "news": _PartEndpoint("news", "/news", _rows_into("news", parse_news_response), _news_params),
+    "sentiment": _PartEndpoint(
+        "sentiments",
+        "/sentiments",
+        _rows_into("news_sentiment", parse_sentiments_response),
+        _by_symbol,
+    ),
+    "insiders": _PartEndpoint(
+        "insider",
+        "/insider-transactions",
+        _rows_into("insider_transactions", parse_insider_response),
+        _insider_params,
+        limit=_INSIDERS_LIMIT,
+    ),
 }
+#: Parts whose gap matters for any reason, the plan too: a held position
+#: waits for its split, so it must not read as "there are none".
+_ALWAYS_NAMED: frozenset[CompanyPart] = frozenset({"dividends", "splits"})
 
 
 class EodhdDataSource(DataSource):
     source_id = "eodhd"
     statement_terms = "owner_plan"
+    serves_parts = frozenset(COMPANY_PARTS)
 
     def __init__(
         self,
@@ -2561,10 +2737,11 @@ class EodhdDataSource(DataSource):
         decode), the whole fetch raises ``EodhdAllEndpointsFailedError``
         rather than returning an empty bundle that looks like a successful
         free-tier user — that's the difference between "vendor said no
-        data" and "we couldn't reach the vendor at all." Splits or dividends
-        that could not be read, for any reason, are named in
-        ``failed_parts``: a held position waits for them, so it must not
-        read as "there are none".
+        data" and "we couldn't reach the vendor at all." A part that could
+        not be read is named in ``failed_parts``, so it does not read as
+        "there are none". One the plan lacks or the vendor has nothing for
+        (a 404) is not named, except splits and dividends: a held position
+        waits for them.
 
         The single ``/fundamentals`` payload contributes the lion's share —
         profile, ticker_snapshot, holders, earnings_announcements,
@@ -2581,22 +2758,7 @@ class EodhdDataSource(DataSource):
             if "profile" not in parts:
                 return MetadataBundle()
             return self._fetch_metadata_non_equity(ticker)
-        jobs = {
-            "fundamentals": lambda: self._get_json(f"/fundamentals/{ticker}"),
-            "dividends": lambda: self._get_json(f"/div/{ticker}", {"fmt": "json"}),
-            "splits": lambda: self._get_json(f"/splits/{ticker}", {"fmt": "json"}),
-            "market_cap": lambda: self._get_json(
-                f"/historical-market-cap/{ticker}",
-                {"fmt": "json"},
-            ),
-            "news": lambda: self._get_json("/news", self._news_params(ticker)),
-            "insider": lambda: self._get_json(
-                "/insider-transactions",
-                {"fmt": "json", "code": ticker},
-            ),
-            "sentiments": lambda: self._get_json("/sentiments", {"fmt": "json", "s": ticker}),
-        }
-        jobs = {name: fn for name, fn in jobs.items() if _METADATA_ENDPOINTS[name] in parts}
+        jobs = {part: e for part, e in _PART_ENDPOINTS.items() if part in parts}
         if not jobs:
             return MetadataBundle()
 
@@ -2606,11 +2768,16 @@ class EodhdDataSource(DataSource):
         errors: dict[str, str] = {}
         pool = self._metadata_executor()
         futures = {
-            name: pool.submit(self._try, fn, endpoint=name, ticker=ticker, errors=errors)
-            for name, fn in jobs.items()
+            part: pool.submit(
+                self._try,
+                partial(e.ask, self, ticker),
+                endpoint=e.name,
+                ticker=ticker,
+                errors=errors,
+            )
+            for part, e in jobs.items()
         }
-        results: dict[str, Any] = dict.fromkeys(_METADATA_ENDPOINTS)
-        results.update({name: fut.result() for name, fut in futures.items()})
+        results = {part: future.result() for part, future in futures.items()}
 
         kinds = list(errors.values())
         if len(kinds) == len(jobs) and "free_tier" not in kinds:
@@ -2622,44 +2789,17 @@ class EodhdDataSource(DataSource):
             )
 
         bundle_parts: dict[str, Any] = {
-            "failed_parts": tuple(p for p in ("dividends", "splits") if p in errors)
+            "failed_parts": tuple(
+                part
+                for part, e in jobs.items()
+                if errors.get(e.name) in ("outage", "refused")
+                or (part in _ALWAYS_NAMED and e.name in errors)
+            )
         }
-        fundamentals = results["fundamentals"]
-        if fundamentals is not None:
-            bundle_parts.update(_profile_parts(ticker, fundamentals))
-
-        if results["dividends"] is not None:
-            bundle_parts["dividends"] = tuple(
-                parse_dividends_response(ticker, results["dividends"])
-            )
-        if results["splits"] is not None:
-            bundle_parts["splits"] = tuple(parse_splits_response(ticker, results["splits"]))
-        if results["market_cap"] is not None:
-            bundle_parts["market_cap_history"] = tuple(
-                parse_market_cap_response(ticker, results["market_cap"])
-            )
-        if results["news"] is not None:
-            bundle_parts["news"] = tuple(parse_news_response(ticker, results["news"]))
-        if results["insider"] is not None:
-            bundle_parts["insider_transactions"] = tuple(
-                parse_insider_response(ticker, results["insider"])
-            )
-        if results["sentiments"] is not None:
-            bundle_parts["news_sentiment"] = tuple(
-                parse_sentiments_response(ticker, results["sentiments"])
-            )
-
+        for part, e in jobs.items():
+            if results[part] is not None:
+                bundle_parts.update(e.read(ticker, results[part]))
         return MetadataBundle(**bundle_parts)
-
-    def _news_params(self, ticker: str) -> dict[str, str]:
-        params = {"fmt": "json", "s": ticker}
-        if self._news_limit is not None:
-            params["limit"] = str(self._news_limit)
-        return params
-
-    #: The insider endpoint answers the last year unless told a start.
-    _INSIDERS_SINCE = "1990-01-01"
-    _INSIDERS_LIMIT = 1000
 
     def fetch_company_data(self, ticker: str, parts: Collection[CompanyPart]) -> CompanyData:
         """Only the ``parts`` asked for, one request each, in this thread.
@@ -2687,32 +2827,9 @@ class EodhdDataSource(DataSource):
                 statements = parse_financial_statements_response(ticker, payload)
             if "fund_holdings" in wanted:
                 holdings = tuple(parse_fund_holdings_from_fundamentals(ticker, payload))
-        if "dividends" in wanted:
-            data = self._get_json(f"/div/{ticker}")
-            bundle_parts["dividends"] = tuple(parse_dividends_response(ticker, data))
-        if "splits" in wanted:
-            data = self._get_json(f"/splits/{ticker}")
-            bundle_parts["splits"] = tuple(parse_splits_response(ticker, data))
-        if "market_cap" in wanted:
-            data = self._get_json(f"/historical-market-cap/{ticker}")
-            bundle_parts["market_cap_history"] = tuple(parse_market_cap_response(ticker, data))
-        if "news" in wanted:
-            data = self._get_json("/news", self._news_params(ticker))
-            bundle_parts["news"] = tuple(parse_news_response(ticker, data))
-        if "sentiment" in wanted:
-            data = self._get_json("/sentiments", {"fmt": "json", "s": ticker})
-            bundle_parts["news_sentiment"] = tuple(parse_sentiments_response(ticker, data))
-        if "insiders" in wanted:
-            data = self._get_json(
-                "/insider-transactions",
-                {
-                    "fmt": "json",
-                    "code": ticker,
-                    "from": self._INSIDERS_SINCE,
-                    "limit": str(self._INSIDERS_LIMIT),
-                },
-            )
-            bundle_parts["insider_transactions"] = tuple(parse_insider_response(ticker, data))
+        for part, endpoint in _PART_ENDPOINTS.items():
+            if part in wanted and part != "profile":
+                bundle_parts.update(endpoint.read(ticker, endpoint.ask(self, ticker)))
         return CompanyData(
             metadata=MetadataBundle(**bundle_parts), statements=statements, fund_holdings=holdings
         )
@@ -2823,7 +2940,9 @@ class EodhdDataSource(DataSource):
             )
             return None
         except (requests.RequestException, json.JSONDecodeError, EodhdErrorAnswer) as exc:
-            errors[endpoint] = "outage" if is_transient(exc) else "refused"
+            errors[endpoint] = (
+                "outage" if is_transient(exc) else "not_found" if _not_found(exc) else "refused"
+            )
             self._log.warning(
                 "eodhd.metadata.skipped_error",
                 ticker=ticker,
@@ -2906,6 +3025,11 @@ class EodhdDataSource(DataSource):
                 raise EodhdFreeTierError(said)
             raise EodhdErrorAnswer(f"{_endpoint_of(url)} answered with an error: {said}")
         return payload
+
+
+def _not_found(exc: Exception) -> bool:
+    response = getattr(exc, "response", None)
+    return response is not None and response.status_code == 404
 
 
 def _all_failed(kinds: Collection[str]) -> type[EodhdAllEndpointsFailedError]:

@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 import re
 import time
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -125,6 +125,12 @@ CREATE TABLE {name} (
 """
 _BAR_BACKEND_KEY = "bars_backend"
 _INSTRUMENT_IDS = "instrument_ids"
+#: How a later profile changes ``instruments.exchange``: a code that is only
+#: the ticker's own suffix fills a gap, any other one replaces what is stored.
+_VENUE_RULE = """CASE
+    WHEN upper(CAST(EXCLUDED.exchange AS VARCHAR)) = upper(string_split(EXCLUDED.id, '.')[-1])
+    THEN COALESCE(instruments.exchange, CAST(EXCLUDED.exchange AS VARCHAR))
+    ELSE COALESCE(CAST(EXCLUDED.exchange AS VARCHAR), instruments.exchange) END"""
 _MIGRATE_HINT = (
     "run `python -m stonks.store.bars_migrate` (or DuckDBLake.migrate_bars_to_parquet / "
     "migrate_bars_to_duckdb) to move the bars first"
@@ -3269,7 +3275,9 @@ class DuckDBLake:
         """Profiles arrive from several sources of differing richness (EODHD
         carries ISIN/CIK/IPO date, Yahoo doesn't), so a NULL or absent field
         from a later source keeps the earlier source's value instead of
-        clearing it. Real values still overwrite.
+        clearing it. Real values still overwrite. An ``exchange`` that only
+        repeats the ticker's suffix (``US``) says no more than the ticker,
+        so it fills a gap and never replaces a listing venue (``NASDAQ``).
 
         A sector that changes is also kept in ``instrument_sector_versions``
         (migration 022), stamped ``known_at`` (now, in naive UTC, by
@@ -3346,7 +3354,13 @@ class DuckDBLake:
             frame = frame.assign(
                 sector=frame["sector"].mask(late), gic_sector=frame["gic_sector"].mask(late)
             )
-        self._upsert(frame, table="instruments", cols=self._INSTRUMENT_PROFILE_COLS, pk=("id",))
+        self._upsert(
+            frame,
+            table="instruments",
+            cols=self._INSTRUMENT_PROFILE_COLS,
+            pk=("id",),
+            updates={"exchange": _VENUE_RULE},
+        )
         labelled = (
             "(SELECT id AS ticker, sector, gic_sector FROM instruments"
             " WHERE sector IS NOT NULL OR gic_sector IS NOT NULL)"
@@ -3972,6 +3986,7 @@ class DuckDBLake:
         pk: tuple[str, ...],
         natural_key_sql: str | None = None,
         nulls_overwrite: bool = False,
+        updates: Mapping[str, str] | None = None,
     ) -> int:
         """Upsert ``cols`` keyed on ``pk``. A real value overwrites the
         stored one. A NULL does not: a source that leaves a field out knows
@@ -3986,6 +4001,8 @@ class DuckDBLake:
         (used where ``pk`` columns are nullable and a plain unique index
         would treat NULLs as distinct); ``pk`` still drives in-batch
         dedup and which columns are left alone on UPDATE.
+
+        ``updates`` gives a column its own SQL for the UPDATE.
         """
         if df.empty:
             return 0
@@ -3994,12 +4011,13 @@ class DuckDBLake:
             # The cast lets a column that is NULL in the whole frame (a DOUBLE
             # to DuckDB) meet a DATE or a VARCHAR.
             types = self._column_types(table)
-            action = "DO UPDATE SET " + ", ".join(
-                f"{c} = EXCLUDED.{c}"
+            rules = {
+                c: f"EXCLUDED.{c}"
                 if nulls_overwrite
-                else f"{c} = COALESCE(CAST(EXCLUDED.{c} AS {types[c]}), {table}.{c})"
+                else f"COALESCE(CAST(EXCLUDED.{c} AS {types[c]}), {table}.{c})"
                 for c in non_pk
-            )
+            } | dict(updates or {})
+            action = "DO UPDATE SET " + ", ".join(f"{c} = {rule}" for c, rule in rules.items())
         else:
             action = "DO NOTHING"
         insert_cols = ", ".join(cols)

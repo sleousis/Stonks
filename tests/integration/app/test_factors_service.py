@@ -15,6 +15,7 @@ from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError, ValidationError
 from stonks.app.factors import (
     ExpressionCheckRequest,
+    FactorBenchRequest,
     FactorService,
     FactorTearSheetRequest,
     FactorValuesRequest,
@@ -479,3 +480,86 @@ def test_a_rank_test_takes_as_many_names_as_the_limit_says(settings, service):
         service.rank_test_size(
             request.model_copy(update={"interval": "1h", "start": date(2025, 11, 1)})
         )
+
+
+# ---- the factor bench (REQ-UNIV-FAC-21) ------------------------------------------------
+
+
+def _bench(**changes) -> FactorBenchRequest:
+    base = {
+        "factors": "classic,ROC5", "universe_id": "fac", "horizon": 5,
+        "start": date(2025, 9, 1), "end": date(2026, 3, 31),
+    }  # fmt: skip
+    return FactorBenchRequest.model_validate(base | changes)
+
+
+def test_a_bench_shows_horizons_years_and_the_configured_costs(service):
+    result = service.bench(_bench())
+    assert result.status == "ok" and result.horizons == [1, 5, 21, 63]
+    row = next(r for r in result.rows if r.factor_id == "ROC5")
+    assert [y.year for y in row.years] == [2025, 2026]
+    one_way = service._ctx.settings.backtest.costs.one_way_cost_bps("equity")
+    assert row.costs is not None and row.costs.one_way_bps == pytest.approx(one_way)
+    assert result.run_id and result.n_trials_family == 7
+
+
+@pytest.mark.lockbox
+def test_a_bench_stops_the_day_before_the_lockbox(service, monkeypatch):
+    monkeypatch.setattr("stonks.app.lab_lockbox.LabLockbox.start", lambda self: date(2026, 2, 2))
+    result = service.bench(_bench())
+    assert result.window[1] == "2026-02-01" and result.lockbox_start == "2026-02-02"
+    same = service.bench(_bench(end=date(2026, 2, 1), record=False))
+    assert [r.score for r in same.rows] == pytest.approx(
+        [r.score for r in result.rows], nan_ok=True
+    )
+    assert same.lockbox_start is None
+    with pytest.raises(ValidationError, match="lockbox"):
+        service.bench(_bench(start=date(2026, 2, 10)))
+
+
+def test_a_cancelled_bench_counts_nothing(service, monkeypatch):
+    job = _Job()
+    original = factors_module.factor_bench
+
+    def cancelled_on_the_way(*args, **kwargs):
+        result = original(*args, **kwargs)
+        job.cancelled = True
+        return result
+
+    monkeypatch.setattr(factors_module, "factor_bench", cancelled_on_the_way)
+    recorded: list = []
+    monkeypatch.setattr(service, "_record_bench", lambda *a: recorded.append(a))
+    with pytest.raises(Cancelled):
+        service.bench(_bench(), job=job)
+    assert recorded == [] and job.callbacks == []
+
+
+def test_a_universe_without_members_yet_says_so(service):
+    """A new universe is empty until its first update. It does exist, so
+    the answer is what to do, never that it is gone."""
+    from stonks.universes.base import UniverseDefinition
+    from stonks.universes.store import UniverseStore
+
+    with service._ctx.lake() as lake:
+        UniverseStore(lake).save(
+            UniverseDefinition(id="fresh", kind="list", name="Fresh", spec={"tickers": TICKERS})
+        )
+    with pytest.raises(ValidationError, match="no members yet"):
+        service.bench(_bench(universe_id="fresh"))
+    with pytest.raises(NotFoundError, match="no universe"):
+        service.bench(_bench(universe_id="nope"))
+
+
+def test_a_bench_that_cannot_be_counted_says_so(service, monkeypatch):
+    def broken(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(factors_module, "record_bench", broken)
+    result = service.bench(_bench())
+    assert result.status == "ok" and result.rows and result.run_id is None
+
+
+def test_a_bench_refuses_too_many_factors(service, monkeypatch):
+    monkeypatch.setattr(factors_module, "MAX_BENCH_FACTORS", 6)
+    with pytest.raises(ValidationError, match="more than one bench takes"):
+        service.bench(_bench())

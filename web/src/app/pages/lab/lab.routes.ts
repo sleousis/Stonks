@@ -46,6 +46,12 @@ export default [
     loadComponent: () => import('./factors/factors.page').then((m) => m.FactorsPage),
   },
   {
+    // Before :factorId, which would take "bench" as a factor.
+    path: 'factors/bench',
+    title: msg('Compare factors'),
+    loadComponent: () => import('./factors/bench/factor-bench.page').then((m) => m.FactorBenchPage),
+  },
+  {
     path: 'factors/:factorId',
     title: msg('Lab factor'),
     loadComponent: () => import('./factors/factor-detail.page').then((m) => m.FactorDetailPage),

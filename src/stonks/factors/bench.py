@@ -15,6 +15,20 @@ tests at once), and each factor gets a label:
 For a published factor the bench also reports the IC after publication, so
 decay is visible next to the verdict.
 
+Next to its label each factor carries what a person needs to judge it. These
+figures are turned by the factor's direction, so above 0 means it worked as
+it claims:
+
+- its score at other horizons and in each calendar year at the main one;
+- with a cost model, what the best less the worst fifth earned a year before
+  and after costs, the tear sheet's own figure
+  (:class:`~stonks.factors.tearsheet.SpreadAfterCosts`);
+- the factors most like it (:mod:`stonks.factors.likeness`), and the groups
+  of factors that make the same bet.
+
+Only the main horizon is tested and labelled. The others are there to read.
+A factor that cannot be computed is ``n/a`` with a note, and the rest go on.
+
 Every factor benched is one trial in the trial ledger (:mod:`stonks.lab.trials`),
 all in the research family ``factor_bench``, so the count of factors ever
 looked at survives across runs and later tests can deflate for it.
@@ -27,26 +41,45 @@ from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any, Literal
 
+import numpy as np
 import pandas as pd
 
+from stonks.backtest.costs import CostModelSettings
+from stonks.core.cancel import checkpoint
+from stonks.core.progress import step
 from stonks.factors.base import Factor
 from stonks.factors.engine import PanelRequest
+from stonks.factors.likeness import alike_groups, likeness_dates, likeness_matrix, rank_rows
 from stonks.factors.panels import FactorEngine
 from stonks.factors.tearsheet import (
     TearSheetOptions,
     _clean,
+    _common_asset_class,
     _hac_lags,
     _horizon_summary,
     _label_panels,
     _periods,
+    _spread_after_costs,
     data_evidence,
 )
+from stonks.features.volatility import periods_per_year
 from stonks.lab.signal_eval import MIN_UNIVERSE
 from stonks.lab.trials import LabRunSpec, TrialLedger, TrialRecord
 from stonks.logging import get_logger
 from stonks.stats.multiple_testing import benjamini_hochberg
 
-__all__ = ["BENCH_FAMILY", "BenchResult", "BenchRow", "factor_bench", "record_bench"]
+__all__ = [
+    "BENCH_FAMILY",
+    "BenchCosts",
+    "BenchGroup",
+    "BenchHorizon",
+    "BenchNear",
+    "BenchResult",
+    "BenchRow",
+    "BenchYear",
+    "factor_bench",
+    "record_bench",
+]
 
 _log = get_logger("stonks.factors.bench")
 
@@ -55,6 +88,58 @@ BENCH_FAMILY = "factor_bench"
 BENCH_CLASS = "stonks.factors.bench:FactorBench"
 
 Label = Literal["alive", "reversed", "dead", "n/a"]
+#: The order people read the labels in.
+LABELS: tuple[Label, ...] = ("alive", "reversed", "dead", "n/a")
+#: How many of the most alike factors each row names.
+_NEAREST = 3
+_NOT_COMPUTED = "This factor could not be computed on these names."
+
+
+@dataclass(frozen=True)
+class BenchHorizon:
+    """The score this many bars ahead, turned by the factor's direction."""
+
+    horizon: int
+    n_dates: int
+    score: float
+    t_stat: float
+
+
+@dataclass(frozen=True)
+class BenchYear:
+    """The score of one calendar year at the main horizon."""
+
+    year: int
+    n_dates: int
+    score: float
+
+
+@dataclass(frozen=True)
+class BenchCosts:
+    """The best less the worst fifth of the names, held ``every_bars`` bars
+    at a time, as yearly returns before and after costs."""
+
+    gross_annual: float
+    costs_annual: float
+    net_annual: float
+    net_t: float
+    #: Half spread plus fees of one small trade, in bps of its notional.
+    one_way_bps: float
+
+
+@dataclass(frozen=True)
+class BenchNear:
+    factor_id: str
+    #: From -1 (ranks the names the other way round) to 1 (the same way).
+    likeness: float
+
+
+@dataclass(frozen=True)
+class BenchGroup:
+    """Factors that make the same bet, under the best of them."""
+
+    lead: str
+    members: list[BenchNear]
 
 
 @dataclass(frozen=True)
@@ -73,6 +158,18 @@ class BenchRow:
     #: Years in which delisted names had a value more than 10 points less
     #: often than active ones (REQ-LEAD-HIST-3).
     delisted_gap_years: list[int] = field(default_factory=list)
+    #: ``mean_ic`` turned by the direction: above 0 it worked as it claims.
+    score: float = math.nan
+    description: str = ""
+    kind: str = ""
+    horizons: list[BenchHorizon] = field(default_factory=list)
+    years: list[BenchYear] = field(default_factory=list)
+    #: ``None`` without a cost model or with too few periods.
+    costs: BenchCosts | None = None
+    #: The factors most like it, the most alike (or opposite) first.
+    nearest: list[BenchNear] = field(default_factory=list)
+    #: Why there is no score, for a factor that could not be computed.
+    note: str = ""
 
 
 @dataclass(frozen=True)
@@ -86,6 +183,12 @@ class BenchResult:
     #: The false discovery rate.
     q: float
     rows: list[BenchRow] = field(default_factory=list)
+    #: Every horizon scored, the main one included.
+    horizons: list[int] = field(default_factory=list)
+    #: The factors that make the same bet.
+    groups: list[BenchGroup] = field(default_factory=list)
+    #: On how many dates the factors were compared with each other.
+    likeness_dates: int = 0
     status: str = "ok"
     note: str = ""
     #: The trial-ledger run, once recorded.
@@ -95,9 +198,11 @@ class BenchResult:
     #: How point in time the statements and estimates the factors read are,
     #: per year (REQ-LEAD-HIST-2 and -4, ``EvidenceReport.to_dict``).
     evidence: dict[str, Any] = field(default_factory=dict)
+    #: The lockbox's first day when the window was cut to end before it.
+    lockbox_start: str | None = None
 
     def counts(self) -> dict[str, int]:
-        out = {"alive": 0, "reversed": 0, "dead": 0, "n/a": 0}
+        out: dict[str, int] = dict.fromkeys(LABELS, 0)
         for row in self.rows:
             out[row.label] += 1
         return out
@@ -147,27 +252,44 @@ def label_rows(
     return rows
 
 
+@dataclass(frozen=True)
+class _Scored:
+    """One factor's figures before the labels, which need every factor."""
+
+    n_dates: int = 0
+    mean_ic: float = math.nan
+    t_stat: float = math.nan
+    post_publication: float | None = None
+    extras: dict[str, Any] = field(default_factory=dict)
+
+
 def factor_bench(
     factors: Sequence[Factor],
     lake: Any,
     request: PanelRequest,
     *,
     horizon: int = 21,
+    horizons: Sequence[int] = (),
     every_bars: int = 5,
     q: float = 0.1,
     min_names: int = 5,
     engine: FactorEngine | None = None,
+    costs: CostModelSettings | None = None,
 ) -> BenchResult:
-    """Score ``factors`` over ``request`` and label each (module doc)."""
+    """Score ``factors`` over ``request`` and label each (module doc).
+    ``horizon`` is the one tested, ``horizons`` more to show beside it."""
     if not 0 < q < 1:
         raise ValueError("q must be between 0 and 1")
-    opts = TearSheetOptions(horizons=(horizon,), every_bars=every_bars, min_names=min_names)
+    opts = TearSheetOptions(
+        horizons=(*horizons, horizon), every_bars=every_bars, min_names=min_names
+    )
     base: dict[str, Any] = {
         "window": (request.start.isoformat(), request.end.isoformat()),
         "interval": request.interval.code,
         "universe_id": request.universe_id,
         "n_tickers": len(request.universe),
         "horizon": horizon,
+        "horizons": list(opts.horizons),
         "every_bars": every_bars,
         "q": q,
     }
@@ -175,35 +297,149 @@ def factor_bench(
         note = f"needs at least {MIN_UNIVERSE} tickers, got {len(request.universe)}"
         return BenchResult(**base, status="n/a", note=note)
     engine = engine or FactorEngine(lake)
-    labels = _label_panels(lake, request, sorted({horizon, every_bars}))
+    with step("prices", "Reading prices", weight=1):
+        labels = _label_panels(lake, request, sorted({*opts.horizons, every_bars}))
     sampled = pd.DatetimeIndex(labels[every_bars].index[::every_bars])
     if sampled.empty:
         return BenchResult(**base, status="n/a", note="no bars in the window")
-    fwd = labels[horizon].reindex(sampled)
-    lags = _hac_lags(horizon, every_bars)
-    stats: list[tuple[Factor, int, float, float, float | None]] = []
-    gaps: dict[str, list[int]] = {}
-    for factor in factors:
+    ahead = {h: panel.reindex(sampled) for h, panel in labels.items()}
+    asset_class = _common_asset_class(lake, request)
+    bars_year = periods_per_year(asset_class, request.interval)
+    compared = likeness_dates(len(sampled), len(factors), len(request.universe))
+
+    def score(factor: Factor) -> tuple[_Scored, np.ndarray]:
         scores = engine.panel(factor, request, dates=sampled).reindex(
             index=sampled, columns=list(request.universe)
         )
         _, by_year = data_evidence(
-            factor, lake, request, scores, sectors=False, report=False, present=fwd.notna()
+            factor,
+            lake,
+            request,
+            scores,
+            sectors=False,
+            report=False,
+            present=ahead[horizon].notna(),
         )
-        gaps[factor.id] = [int(c["year"]) for c in by_year if c.get("warn")]
-        summary, ic = _horizon_summary(horizon, scores, fwd, opts)
-        post = next(
-            (
-                p.mean_ic
-                for p in _periods(factor, scores, fwd, ic, opts, lags)
-                if p.period == "post_publication"
+        turn = factor.direction
+        summaries, ic = [], pd.Series(dtype=float)
+        for h in opts.horizons:
+            summary, by_date = _horizon_summary(h, scores, ahead[h], opts)
+            summaries.append(summary)
+            if h == horizon:
+                ic = by_date
+        main = summaries[opts.horizons.index(horizon)]
+        lags = _hac_lags(horizon, every_bars)
+        periods = _periods(factor, scores, ahead[horizon], ic, opts, lags)
+        post = next((p.mean_ic for p in periods if p.period == "post_publication"), None)
+        net = (
+            _spread_after_costs(
+                scores, ahead[every_bars], opts, turn, costs, asset_class, bars_year
+            )
+            if costs is not None
+            else None
+        )
+        extras = {
+            "delisted_gap_years": [int(c["year"]) for c in by_year if c.get("warn")],
+            "horizons": [
+                BenchHorizon(s.horizon, s.n_dates, s.mean_ic * turn, s.t_stat_hac * turn)
+                for s in summaries
+            ],
+            "years": _by_year(ic, turn),
+            "costs": None
+            if net is None
+            else BenchCosts(
+                gross_annual=net.gross_mean * net.periods_per_year,
+                costs_annual=net.costs_mean * net.periods_per_year,
+                net_annual=net.net_annual,
+                net_t=net.net_t,
+                one_way_bps=net.one_way_bps,
             ),
-            None,
+        }
+        found = _Scored(main.n_dates, main.mean_ic, main.t_stat_hac, post, extras)
+        return found, rank_rows(scores.to_numpy(float)[compared], turn)
+
+    scored: list[_Scored] = []
+    ranks: list[np.ndarray] = []
+    with step(
+        "factors", "Scoring the factors", total=len(factors), unit="factor", weight=8
+    ) as progress:
+        for factor in factors:
+            checkpoint()
+            progress.detail(factor.id[:80])
+            try:
+                found, rank = score(factor)
+            except Exception as exc:
+                checkpoint()  # a cancel cuts the running query short
+                _log.warning("factor.bench.factor_failed", factor=factor.id, error=str(exc))
+                found = _Scored(extras={"note": _NOT_COMPUTED})
+                rank = np.full((len(compared), len(request.universe)), np.nan, np.float32)
+            scored.append(found)
+            ranks.append(rank)
+            progress.advance()
+    checkpoint()  # an interrupted read may look like missing data
+    rows = [
+        replace(
+            row,
+            score=row.mean_ic * factor.direction,
+            description=factor.description,
+            kind=factor.kind,
+            **found.extras,
         )
-        stats.append((factor, summary.n_dates, summary.mean_ic, summary.t_stat_hac, post))
-        _log.debug("factor.bench.scored", factor=factor.id, ic=summary.mean_ic)
-    rows = [replace(r, delisted_gap_years=gaps.get(r.factor_id, [])) for r in label_rows(stats, q)]
-    return BenchResult(**base, rows=rows, evidence=_bench_evidence(factors, lake, request))
+        for row, factor, found in zip(
+            label_rows(
+                [
+                    (f, s.n_dates, s.mean_ic, s.t_stat, s.post_publication)
+                    for f, s in zip(factors, scored, strict=True)
+                ],
+                q,
+            ),
+            factors,
+            scored,
+            strict=True,
+        )
+    ]
+    with step("likeness", "Comparing the factors", weight=1):
+        rows, groups = _alike(rows, likeness_matrix(ranks, min_names=min_names))
+    return BenchResult(
+        **base,
+        rows=rows,
+        groups=groups,
+        likeness_dates=len(compared),
+        evidence=_bench_evidence(factors, lake, request),
+    )
+
+
+def _by_year(ic: pd.Series, turn: int) -> list[BenchYear]:
+    known = ic.dropna()
+    years = pd.DatetimeIndex(known.index).year
+    return [
+        BenchYear(year, len(one), float(one.mean()) * turn)
+        for year in sorted({int(y) for y in years})
+        if len(one := known[years == year])
+    ]
+
+
+def _alike(rows: list[BenchRow], likeness: np.ndarray) -> tuple[list[BenchRow], list[BenchGroup]]:
+    """Each row with the factors most like it, and the groups that make the
+    same bet, the best factor of each leading."""
+
+    def near(i: int, j: int) -> BenchNear:
+        return BenchNear(rows[j].factor_id, float(likeness[i, j]))
+
+    out = []
+    for i, row in enumerate(rows):
+        others = [j for j in range(len(rows)) if j != i and math.isfinite(likeness[i, j])]
+        others.sort(key=lambda j: -abs(likeness[i, j]))
+        out.append(replace(row, nearest=[near(i, j) for j in others[:_NEAREST]]))
+    best = sorted(
+        (i for i, row in enumerate(rows) if row.label != "n/a"),
+        key=lambda i: (LABELS.index(rows[i].label), -abs(rows[i].t_stat_hac)),
+    )
+    groups = [
+        BenchGroup(rows[lead].factor_id, [near(lead, j) for j in members])
+        for lead, members in alike_groups(best, likeness)
+    ]
+    return out, groups
 
 
 def _bench_evidence(factors: Sequence[Factor], lake: Any, request: PanelRequest) -> dict[str, Any]:
@@ -221,7 +457,9 @@ def _bench_evidence(factors: Sequence[Factor], lake: Any, request: PanelRequest)
     return report.to_dict()
 
 
-def record_bench(ledger: TrialLedger, result: BenchResult) -> BenchResult:
+def record_bench(
+    ledger: TrialLedger, result: BenchResult, *, job_id: str | None = None
+) -> BenchResult:
     """Count every benched factor as one trial in the ``factor_bench``
     family. The score is the IC turned by the factor's direction."""
     spec = LabRunSpec(
@@ -238,12 +476,13 @@ def record_bench(ledger: TrialLedger, result: BenchResult) -> BenchResult:
             "q": result.q,
         },
         family=BENCH_FAMILY,
+        job_id=job_id,
     )
     trials = [
         TrialRecord(
             trial_index=i,
             params={"factor": row.factor_id, "label": row.label},
-            score=row.mean_ic * row.direction,
+            score=row.score,
             n_bars=row.n_dates,
         )
         for i, row in enumerate(result.rows)

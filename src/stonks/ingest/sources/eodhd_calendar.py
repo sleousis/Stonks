@@ -43,6 +43,7 @@ from stonks.ingest.sources.eodhd import (
     _log_unknown_vendor_value,
     _parse_date,
 )
+from stonks.ingest.sources.paging import Page, PageLimitError, read_pages
 
 #: Tickers per ``/calendar/earnings`` request (keeps the URL short).
 EARNINGS_SYMBOLS_PER_CALL = 50
@@ -207,18 +208,14 @@ def fetch_earnings(
 
 
 def _dividend_pages(get: Getter, params: dict[str, str]) -> list[DividendEventRow]:
-    out: list[DividendEventRow] = []
-    offset = 0
-    while True:
+    def page(offset: int) -> Page[DividendEventRow]:
         payload = get(
             "/calendar/dividends",
             {**params, "page[limit]": str(PAGE_LIMIT), "page[offset]": str(offset)},
         )
-        page = list(parse_dividend_calendar(payload))
-        out.extend(page)
-        if len(_dividend_items(payload)) < PAGE_LIMIT:
-            return out
-        offset += PAGE_LIMIT
+        return Page(rows=list(parse_dividend_calendar(payload)), items=_dividend_items(payload))
+
+    return list(read_pages(page, what="the dividend calendar", limit=PAGE_LIMIT))
 
 
 def fetch_dividends(
@@ -256,18 +253,42 @@ def fetch_economic(
     targets: list[str | None] = [c.strip().upper() for c in countries] if countries else [None]
     for country in targets:
         for lo, hi in _windows(start, end):
-            params = {"from": lo.isoformat(), "to": hi.isoformat(), "fmt": "json"}
-            if country:
-                params["country"] = country
-            offset = 0
-            while offset <= ECONOMIC_MAX_OFFSET:
-                payload = get(
-                    "/economic-events",
-                    {**params, "limit": str(PAGE_LIMIT), "offset": str(offset)},
-                )
-                page = list(parse_economic_events(payload))
-                out.extend(page)
-                if not isinstance(payload, list) or len(payload) < PAGE_LIMIT:
-                    break
-                offset += PAGE_LIMIT
+            out.extend(_economic_events(get, lo, hi, country))
     return out
+
+
+def _economic_events(
+    get: Getter, start: date, end: date, country: str | None
+) -> list[EconomicEventRow]:
+    """The events of ``start`` to ``end``. The endpoint gives out only its
+    first pages, so days with more events than that are asked for in halves."""
+    params = {"from": start.isoformat(), "to": end.isoformat(), "fmt": "json"}
+    if country:
+        params["country"] = country
+
+    def page(offset: int) -> Page[EconomicEventRow]:
+        payload = get(
+            "/economic-events", {**params, "limit": str(PAGE_LIMIT), "offset": str(offset)}
+        )
+        return Page(
+            rows=list(parse_economic_events(payload)),
+            items=payload if isinstance(payload, list) else (),
+        )
+
+    try:
+        return list(
+            read_pages(
+                page,
+                what=f"economic events from {start} to {end}",
+                limit=PAGE_LIMIT,
+                max_pages=ECONOMIC_MAX_OFFSET // PAGE_LIMIT + 1,
+            )
+        )
+    except PageLimitError:
+        if start >= end:
+            raise
+    middle = start + (end - start) // 2
+    return [
+        *_economic_events(get, start, middle, country),
+        *_economic_events(get, middle + timedelta(days=1), end, country),
+    ]
