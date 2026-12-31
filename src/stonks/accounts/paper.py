@@ -37,7 +37,11 @@ def paper_days_of(
 ) -> dict[str, int]:
     """Completed paper days (see the module doc) of each subscription id in
     ``since``. Its value is the subscription's ``paper_since``: only runs
-    started after that ISO timestamp count (``None``: every run)."""
+    started after that ISO timestamp count (``None``: every run).
+
+    A follow only ever trades in its own portfolio or the paper account
+    beside it, so only their runs are read: a run of any other portfolio
+    costs nothing here."""
     if not since:
         return {}
     today = today or datetime.now(UTC).date()
@@ -45,10 +49,14 @@ def paper_days_of(
     marks = ", ".join("?" for _ in _COUNTED)
     rows = state.sql(
         f"WITH subs(id, since) AS (VALUES {subs}),"
-        " runs AS (SELECT s.id, r.as_of, r.status, r.risk_breached, r.halted"
-        "  FROM portfolio_runs r, json_each(r.paper_subscriptions_json) j"
-        "  JOIN subs s ON s.id = j.value"
-        "  WHERE s.since IS NULL OR r.started_at > s.since),"
+        " books AS (SELECT s.id, s.since, p.id AS book FROM subs s"
+        "  JOIN subscriptions f ON f.id = s.id"
+        "  JOIN portfolios p ON p.id = f.portfolio_id OR p.paper_of = f.portfolio_id),"
+        # CROSS JOIN keeps the order, so the runs come from the portfolio index
+        " runs AS (SELECT b.id, r.as_of, r.status, r.risk_breached, r.halted"
+        "  FROM books b CROSS JOIN portfolio_runs r ON r.portfolio_id = b.book"
+        "  CROSS JOIN json_each(r.paper_subscriptions_json) j ON j.value = b.id"
+        "  WHERE b.since IS NULL OR r.started_at > b.since),"
         " breach AS (SELECT id, MAX(as_of) AS as_of FROM runs WHERE risk_breached = 1 GROUP BY id)"
         " SELECT r.id, COUNT(DISTINCT r.as_of) AS n FROM runs r"
         " LEFT JOIN breach b ON b.id = r.id"
