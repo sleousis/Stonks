@@ -12,7 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from tools import api_load, bench_api, benchmark, load_target
+from stonks.store.state import SqliteState
+from tools import api_load, bench_aged, bench_api, benchmark, load_target
 
 
 def test_percentile_interpolates():
@@ -97,7 +98,7 @@ def test_timed_leaves_the_warm_up_out():
 
 def test_failed_reads_stop_the_benchmark(monkeypatch):
     @contextlib.contextmanager
-    def no_server(env=None):
+    def no_server(env=None, *, aged=False):
         yield type("S", (), {"base_url": "http://unused"})()
 
     monkeypatch.setattr(bench_api, "seeded_server", no_server)
@@ -519,3 +520,30 @@ def test_the_startup_section_times_fresh_imports_and_their_memory():
     assert case["seconds"] > 0
     assert case["heavy"] == []
     assert out["over_budget"] == []
+
+
+def test_the_aged_section_times_the_reads_of_an_old_state(tmp_path):
+    out = bench_aged.bench_aged(
+        samples=1,
+        keep=tmp_path,
+        tick_runs=30,
+        summary_bytes=1_000,
+        job_runs=400,
+        notifications=2_000,
+        audit_rows=500,
+    )
+    assert set(out["aged_seconds"]) == set(out["new_seconds"]) == set(bench_aged.HOT_READS)
+    assert out["clean_up"]["removed"] == 100 and out["clean_up"]["writes"] == 2
+    with SqliteState(tmp_path / "state.sqlite") as state:
+        assert state.sql("SELECT COUNT(*) AS n FROM tick_runs")[0]["n"] == 30
+        [newest] = state.sql("SELECT started_at, summary_json FROM tick_runs WHERE id = 'aged_30'")
+        assert len(json.loads(newest["summary_json"])["pad"]) == 1_000
+        assert state.sql("SELECT COUNT(*) AS n FROM alerts")[0]["n"] == 1_900
+    args = benchmark.build_parser().parse_args(["reads", "--aged"])
+    assert args.aged and benchmark.build_parser().parse_args(["aged"]).section == "aged"
+
+
+def test_the_aged_section_warns_over_budget_and_never_fails(monkeypatch, capsys):
+    monkeypatch.setattr(bench_aged, "bench_aged", lambda: {"over_budget": ["a slow read"]})
+    assert benchmark.main(["aged"]) == 0
+    assert "warning: a slow read" in capsys.readouterr().err

@@ -35,6 +35,8 @@ uv run python -m tools.benchmark swing                # investments_swing, class
 uv run python -m tools.benchmark tick-full            # 20 strategies, 50 portfolios, 500 tickers
 uv run python -m tools.benchmark tick-reads           # signal phase of 20 strategies on 100 tickers, with a read counter
 uv run python -m tools.benchmark reads --clients 20   # reads by 20 signed-in people
+uv run python -m tools.benchmark reads --aged        # the same on a state file with a year of use in it
+uv run python -m tools.benchmark aged                 # the reads behind Today on a year-old state, and the daily clean-up (warns only)
 uv run python -m tools.benchmark books                # every books page's read with 5,000 fills, against 2 s (warns only)
 uv run python -m tools.benchmark books-large          # journal, tax and behaviour reads with 50,000 fills, against 5 s (warns only)
 uv run python -m tools.benchmark password             # one password hash, against 0.2 to 0.5 s (warns only)
@@ -66,6 +68,10 @@ Machine: AMD Ryzen 9 9950X (16 cores, 32 threads), 31 GB RAM, Windows 11, Python
 So 5,000 tickers over 20 years (100,000 ticker-years) take about 1.2 GB in Parquet or 2.3 GB in DuckDB. Hourly bars have about 7 rows per trading day, so expect about 7 times more per ticker-year (estimate).
 
 The state DB grows by 2 to 4 KB per strategy per tick, plus about 2 KB per extra portfolio. 20 portfolios following 5 strategies added about 70 KB per tick, under 20 MB a year.
+
+### A year of use
+
+A state file gains about 750 trading runs, 130,000 scheduler runs and tens of thousands of notifications a year. `tools.benchmark aged` writes that into a fresh state (338 MB) in about 4 seconds, then times the reads behind Today, the schedule and the audit log. Every read takes under 20 ms on it, against a budget of 100 ms. The daily clean-up of 2,500 old notifications holds the file for at most 0.09 s at a time. Measured on 2026-12-31 on a busy machine.
 
 ### Engine decision step
 

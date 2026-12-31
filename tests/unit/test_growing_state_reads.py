@@ -17,19 +17,15 @@ from typing import Any
 import pytest
 
 from stonks.accounts.default_book import _system_ended
-from stonks.accounts.scope import Scope
 from stonks.app.context import AppContext
-from stonks.app.data_holds import _dropped_buys
 from stonks.app.halts import _sources
-from stonks.app.schedule import outside_trading_runs
-from stonks.app.strategy_figures import FigureReader
-from stonks.app.ticks import TickService
 from stonks.auth.service import AuthService
 from stonks.config import Settings
 from stonks.notify.retention import prune_notifications
 from stonks.notify.settings import OutboxSettings
 from stonks.ops.backup_health import _last_failure
 from stonks.store.state import SqliteState
+from tools.bench_aged import RUN_READS
 
 NOW = datetime(2026, 12, 25, 12, 0, tzinfo=UTC)
 
@@ -170,32 +166,12 @@ def ctx(db, tmp_path):
     context.close()
 
 
-def _tick_service(ctx) -> TickService:
-    runner = SimpleNamespace(register=lambda *a, **kw: None)
-    return TickService(ctx, orders=None, runner=runner)  # type: ignore[arg-type]
-
-
-RUN_READERS: dict[str, Callable[[Any, SqliteState], Any]] = {
-    "the trading runs page": lambda ctx, s: _tick_service(ctx).list(
-        Scope.service("system"), limit=10, offset=0
-    ),
-    "the trading runs of one status": lambda ctx, s: _tick_service(ctx).list(
-        Scope.service("system"), status="ok", limit=10, offset=0
-    ),
-    "the schedule on Today": lambda ctx, s: outside_trading_runs(s, job_name="tick", limit=1),
-    "the held orders on Today": lambda ctx, s: _dropped_buys(s, set()),
-    "why a strategy's figures are old": lambda ctx, s: FigureReader._read_runs(
-        SimpleNamespace(_runs=None, _read_halt=lambda: None, _state=s)  # type: ignore[arg-type]
-    ),
-}
-
-
-@pytest.mark.parametrize("name", RUN_READERS)
+@pytest.mark.parametrize("name", RUN_READS)
 def test_the_newest_trading_runs_are_read_without_sorting_every_run(db, ctx, monkeypatch, name):
     """Each row carries its summary, so a sort moves all of them."""
     found = [
         plan
-        for plan in plans(db, monkeypatch, {"tick_runs"}, lambda s: RUN_READERS[name](ctx, s))
+        for plan in plans(db, monkeypatch, {"tick_runs"}, lambda s: RUN_READS[name](ctx, s))
         if "ORDER BY" in plan
     ]
     assert found

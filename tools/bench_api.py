@@ -41,8 +41,11 @@ THINK_SECONDS = 1.0
 
 
 @contextmanager
-def seeded_server(env: Mapping[str, str | None] | None = None) -> Iterator[Stack]:
-    """The seeded e2e stack with its server running, gone afterwards."""
+def seeded_server(
+    env: Mapping[str, str | None] | None = None, *, aged: bool = False
+) -> Iterator[Stack]:
+    """The seeded e2e stack with its server running, gone afterwards.
+    ``aged``: with a year of use in its state file."""
     from tests.e2e.stack import build_stack, start_server, stop_server
     from tools.benchmark import workdir
 
@@ -51,11 +54,21 @@ def seeded_server(env: Mapping[str, str | None] | None = None) -> Iterator[Stack
         stack = build_stack(
             root / "stack", env={"STONKS_AUTH_STEP_UP_MINUTES": "60", **(env or {})}
         )
+        if aged:
+            _age(stack)
         start_server(stack)
         try:
             yield stack
         finally:
             stop_server(stack)
+
+
+def _age(stack: Stack) -> None:
+    from stonks.store.state import SqliteState
+    from tools.bench_aged import seed_aged_state
+
+    with SqliteState(stack.data_dir / "state.sqlite") as state:
+        seed_aged_state(state, datetime.now(UTC))
 
 
 def sign_in(stack: Stack, user_id: str) -> dict[str, str]:
@@ -105,10 +118,15 @@ def add_trader(stack: Stack, name: str) -> tuple[str, str]:
 
 
 def bench_reads(
-    clients: int = 20, seconds: float = 30.0, *, think_seconds: float = THINK_SECONDS
+    clients: int = 20,
+    seconds: float = 30.0,
+    *,
+    think_seconds: float = THINK_SECONDS,
+    aged: bool = False,
 ) -> dict[str, Any]:
-    """Read latency with ``clients`` signed-in people at once."""
-    with seeded_server() as stack:
+    """Read latency with ``clients`` signed-in people at once, on a new
+    install or on one with a year of use (``aged``)."""
+    with seeded_server(aged=aged) as stack:
         people = [sign_in(stack, add_trader(stack, f"reader{i}")[0]) for i in range(clients)]
         # The first read of each page pays for imports and caches.
         run_load(stack.base_url, people=people, clients=1, seconds=1.0, think_seconds=0.0)
@@ -121,7 +139,7 @@ def bench_reads(
         )
     if load.errors:
         raise RuntimeError(f"{load.errors} of {load.requests} reads failed")
-    return {"clients": clients, "think_seconds": think_seconds, **asdict(load)}
+    return {"clients": clients, "think_seconds": think_seconds, "aged": aged, **asdict(load)}
 
 
 # ---- actions (REQ-QUAL-PERF-2) --------------------------------------------------------

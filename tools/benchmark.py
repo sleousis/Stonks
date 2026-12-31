@@ -2961,6 +2961,7 @@ SECTIONS = (
     "engine",
     "books-tick",
     "startup",
+    "aged",
 )
 
 
@@ -3000,6 +3001,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--seconds", type=float, default=15.0, help="api: seconds per load")
     parser.add_argument(
         "--clients", type=int, default=None, help="api (4) and reads (20): concurrent clients"
+    )
+    parser.add_argument(
+        "--aged", action="store_true", help="reads: on a state file with a year of use in it"
     )
     parser.add_argument("--positions", type=int, default=100, help="risk, preview: positions")
     parser.add_argument(
@@ -3113,7 +3117,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if "reads" in wanted:
         from tools.bench_api import bench_reads
 
-        report["reads"] = bench_reads(args.clients or 20, args.seconds)
+        report["reads"] = bench_reads(args.clients or 20, args.seconds, aged=args.aged)
     if "actions" in wanted:
         from tools.bench_api import bench_actions
 
@@ -3142,6 +3146,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"over the {report['books_tick']['bar']:.0%} bar",
                 file=sys.stderr,
             )
+    if "aged" in wanted:
+        from tools.bench_aged import bench_aged
+
+        report["aged"] = bench_aged()
+        for warning in report["aged"]["over_budget"]:
+            print(f"warning: {warning}", file=sys.stderr)
     if "startup" in wanted:
         report["startup"] = bench_startup()
         for warning in report["startup"]["over_budget"]:
