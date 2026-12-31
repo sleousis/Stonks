@@ -284,11 +284,11 @@ def test_a_risk_breach_restarts_the_paper_count(state, alice, portfolios, subs):
 def test_auto_requires_twenty_paper_days(state, alice, portfolios, subs):
     pf = _live(state, portfolios, alice)
     sub = subs.subscribe(alice, strategy_id="s_active", portfolio_id=pf.id, mode=Mode.PAPER)
-    seed_paper_days(state, sub.id, MIN_PAPER_DAYS_FOR_AUTO - 1)
+    seed_paper_days(state, sub.id, MIN_PAPER_DAYS_FOR_AUTO - 1, portfolio_id=pf.id)
     with pytest.raises(AutoGateRefused) as err:
         subs.set_mode(alice, sub.id, Mode.AUTO)
     assert any("paper" in r for r in err.value.reasons)
-    seed_paper_days(state, sub.id, 1, start=date(2026, 2, 1))
+    seed_paper_days(state, sub.id, 1, start=date(2026, 2, 1), portfolio_id=pf.id)
     on = subs.set_mode(alice, sub.id, Mode.AUTO)
     assert on.mode is Mode.AUTO
     assert on.auto_enabled_by == alice.actor
@@ -307,7 +307,7 @@ def test_auto_gate_lists_every_failed_check(alice, portfolios, subs):
 def test_leaving_paper_for_notify_restarts_the_count(state, alice, portfolios, subs):
     pf = _live(state, portfolios, alice)
     sub = subs.subscribe(alice, strategy_id="s_active", portfolio_id=pf.id, mode=Mode.PAPER)
-    seed_paper_days(state, sub.id, MIN_PAPER_DAYS_FOR_AUTO)
+    seed_paper_days(state, sub.id, MIN_PAPER_DAYS_FOR_AUTO, portfolio_id=pf.id)
     subs.set_mode(alice, sub.id, Mode.NOTIFY)
     assert subs.get(alice, sub.id).paper_days_completed == 0
     back = subs.set_mode(alice, sub.id, Mode.PAPER)
@@ -319,7 +319,7 @@ def test_leaving_paper_for_notify_restarts_the_count(state, alice, portfolios, s
 def test_auto_back_to_paper_clears_auto_fields(state, alice, portfolios, subs):
     pf = _live(state, portfolios, alice)
     sub = subs.subscribe(alice, strategy_id="s_active", portfolio_id=pf.id, mode=Mode.PAPER)
-    seed_paper_days(state, sub.id, MIN_PAPER_DAYS_FOR_AUTO)
+    seed_paper_days(state, sub.id, MIN_PAPER_DAYS_FOR_AUTO, portfolio_id=pf.id)
     subs.set_mode(alice, sub.id, Mode.AUTO)
     back = subs.set_mode(alice, sub.id, Mode.PAPER)
     assert back.mode is Mode.PAPER
@@ -419,7 +419,7 @@ def test_book_for_portfolio_merges_risk_and_skips_non_trading_subscriptions(
 def test_auto_needs_a_healthy_connection_that_can_trade(state, alice, portfolios, subs):
     pf = portfolios.create(alice, name="Live", kind="broker")
     sub = subs.subscribe(alice, strategy_id="s_active", portfolio_id=pf.id, mode=Mode.PAPER)
-    seed_paper_days(state, sub.id, MIN_PAPER_DAYS_FOR_AUTO)
+    seed_paper_days(state, sub.id, MIN_PAPER_DAYS_FOR_AUTO, portfolio_id=pf.id)
     assert subs.auto_blockers(alice, sub.id) == [
         "the portfolio is not linked to a broker connection"
     ]
@@ -438,7 +438,7 @@ def test_auto_is_refused_at_trading_212_with_its_terms(state, alice, portfolios,
     never trades on its own, and the reason names its terms."""
     pf = portfolios.create(alice, name="T212", kind="broker")
     sub = subs.subscribe(alice, strategy_id="s_active", portfolio_id=pf.id, mode=Mode.PAPER)
-    seed_paper_days(state, sub.id, MIN_PAPER_DAYS_FOR_AUTO)
+    seed_paper_days(state, sub.id, MIN_PAPER_DAYS_FOR_AUTO, portfolio_id=pf.id)
     con = link_connection(state, pf.id, provider="fake_trading")
     state.execute(
         "INSERT INTO broker_accounts (connection_id, external_account_id, name, institution,"
@@ -457,7 +457,7 @@ def test_auto_is_refused_while_a_halt_is_in_force(state, alice, portfolios, subs
 
     pf = _live(state, portfolios, alice)
     sub = subs.subscribe(alice, strategy_id="s_active", portfolio_id=pf.id, mode=Mode.PAPER)
-    seed_paper_days(state, sub.id, MIN_PAPER_DAYS_FOR_AUTO)
+    seed_paper_days(state, sub.id, MIN_PAPER_DAYS_FOR_AUTO, portfolio_id=pf.id)
     assert subs.auto_blockers(alice, sub.id) == []
     trip_halt(state, "kill", reason="stop", actor=alice.actor, scope="user", user_id=alice.user_id)
     [blocker] = subs.auto_blockers(alice, sub.id)
@@ -477,7 +477,7 @@ def test_sub13_the_halt_check_reads_today_from_the_app_clock(state, alice, portf
     then = FixedClock(datetime(2026, 3, 19, 15, tzinfo=UTC))
     subs = SubscriptionRepository(state, clock=then)
     sub = subs.subscribe(alice, strategy_id="s_active", portfolio_id=pf.id, mode=Mode.PAPER)
-    seed_paper_days(state, sub.id, MIN_PAPER_DAYS_FOR_AUTO)
+    seed_paper_days(state, sub.id, MIN_PAPER_DAYS_FOR_AUTO, portfolio_id=pf.id)
     # a kill switch in force on 19 March only (it expires on the 20th)
     trip_halt(
         state,

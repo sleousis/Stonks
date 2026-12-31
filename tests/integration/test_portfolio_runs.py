@@ -3,10 +3,30 @@ count of the auto gate read from it (decision 2026-09-26)."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 
-from stonks.accounts.paper import paper_days_completed
+import pytest
+
+from stonks.accounts.paper import paper_days_completed, paper_days_of
 from stonks.production.portfolio_runs import PortfolioRun, list_runs, record_run
+
+
+@pytest.fixture(autouse=True)
+def _follows(state):
+    """Two follows of the default portfolio: only a real one has a count."""
+    for sid in ("a", "b"):
+        state.execute(
+            "INSERT INTO strategies (id, class_path, params_json, status, created_at, updated_at)"
+            " VALUES (?, 'x.Y', '{}', 'active', 'x', 'x')",
+            [sid],
+        )
+        state.execute(
+            "INSERT INTO subscriptions (id, user_id, strategy_id, portfolio_id, mode, created_at,"
+            " updated_at) SELECT ?, owner_id, ?, id, 'paper', 'x', 'x' FROM portfolios"
+            " WHERE id = 'pf_default'",
+            [f"sub_{sid}", sid],
+        )
 
 
 def _run(day: int, *, subs=("sub_a",), status="ok", breached=False, tick=None, **kw):
@@ -76,3 +96,38 @@ def test_be27_weekend_future_and_fully_halted_runs_are_not_paper_days(state):
     )
     record_run(state, future)
     assert paper_days_completed(state, "sub_a") == 2
+
+
+# ---- which runs the count reads ---------------------------------------------------------------
+
+
+def _books(state):
+    """``pf_default`` with its paper account, and a portfolio beside them."""
+    for pid, parent in (("pf_default_paper", "pf_default"), ("pf_other", None)):
+        state.execute(
+            "INSERT INTO portfolios (id, owner_id, name, kind, initial_cash, created_at, paper_of)"
+            " SELECT ?, owner_id, ?, 'simulated', 1000, 'x', ? FROM portfolios"
+            " WHERE id = 'pf_default'",
+            [pid, pid, parent],
+        )
+
+
+def test_the_count_opens_only_the_runs_of_the_follows_own_books(state):
+    """Its portfolio and the paper account beside it. A run of any other
+    portfolio is never read, so the count stays quick on a big install."""
+    _books(state)
+    record_run(state, _run(2))
+    record_run(state, replace(_run(5), portfolio_id="pf_default_paper"))
+    record_run(state, replace(_run(6), portfolio_id="pf_other", paper_subscriptions=("sub_x",)))
+    state.execute(
+        "UPDATE portfolio_runs SET paper_subscriptions_json = '[broken'"
+        " WHERE portfolio_id = 'pf_other'"
+    )
+    assert paper_days_completed(state, "sub_a") == 2
+    assert paper_days_of(state, {"sub_a": None, "sub_b": None}) == {"sub_a": 2, "sub_b": 0}
+
+
+def test_a_follow_with_no_portfolio_has_no_paper_days(state):
+    state.execute("UPDATE subscriptions SET mode = 'notify', portfolio_id = NULL")
+    record_run(state, _run(2, subs=("sub_x",)))
+    assert paper_days_completed(state, "sub_a") == 0

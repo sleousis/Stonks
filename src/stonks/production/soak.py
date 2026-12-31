@@ -30,6 +30,7 @@ from typing import Any
 
 from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.progress import counted
+from stonks.production.tca import decision_price_sql
 from stonks.store.state import SqliteState
 
 __all__ = ["DriftSummary", "ModelComparison", "SlippageStats", "SoakReport", "soak_report"]
@@ -166,12 +167,13 @@ def _fills_by_key(
 
 
 def _slippage(state: SqliteState, portfolio_id: str, start: str, end: str) -> SlippageStats:
+    decision = decision_price_sql(state)
     rows = state.sql(
-        "SELECT o.side, o.decision_price, SUM(f.quantity) AS qty,"
+        f"SELECT o.side, {decision} AS decision_price, SUM(f.quantity) AS qty,"
         " SUM(f.quantity * f.price) AS notional FROM orders o"
         " JOIN fills f ON f.order_client_id = o.client_id"
         f" WHERE o.portfolio_id = ? AND {_ORDER_DAY} BETWEEN ? AND ?"
-        " AND o.decision_price IS NOT NULL AND o.decision_price > 0"
+        f" AND ({decision}) > 0"
         " GROUP BY o.client_id",
         [portfolio_id, start, end],
     )

@@ -4050,7 +4050,6 @@
   "No system alerts": "Δεν υπάρχουν ειδοποιήσεις συστήματος",
   "No system checks": "Κανένας έλεγχος συστήματος",
   "No tag": "Χωρίς ετικέτα",
-  "no check against the broker yet": "δεν έγινε ακόμα έλεγχος με τον χρηματιστή",
   "it needs two orders with a cost estimate first": "χρειάζεται πρώτα δύο εντολές με εκτίμηση κόστους",
   "No term matches \"{query}\". Try a shorter word.": "Κανένας όρος δεν ταιριάζει με «{query}». Δοκιμάστε μια πιο σύντομη λέξη.",
   "No test book days yet. Both get a value after the next trading run.": "Καμία ημέρα δοκιμαστικού βιβλίου ακόμη. Και τα δύο παίρνουν αξία μετά τον επόμενο κύκλο συναλλαγών.",

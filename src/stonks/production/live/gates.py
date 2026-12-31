@@ -22,9 +22,9 @@ allocation (owner decision).
 
 **Gate reports.** :func:`gate_report` checks what a promotion to the next
 stage needs (design section 1), always computed at that moment. A check
-whose data does not exist yet (no reconcile reports before 19.5, no
-drills before 19.11) is ``unavailable``: shown, logged in the report, and
-not blocking.
+that says nothing about the portfolio itself (IBKR paper did not simulate
+the opening auction) is ``unavailable``: shown, logged in the report, and
+not blocking. A stay with no reconcile report blocks.
 """
 
 from __future__ import annotations
@@ -738,8 +738,6 @@ def _gate_broker_paper(g: GateInput) -> list[GateCheck]:
     cleanly against it, and nothing was sent."""
     metrics, facts, settings = g.metrics, g.facts, g.settings
     need = settings.min_gateway_readonly_sessions
-    known = int(metrics["drift_sessions_known"])
-    sessions = int(metrics["sessions"])
     sent = int(metrics["orders_sent"])
     return [
         GateCheck(
@@ -751,15 +749,7 @@ def _gate_broker_paper(g: GateInput) -> list[GateCheck]:
         ),
         _sessions(metrics, need),
         _clean(metrics, need),
-        GateCheck(
-            "reconciliation",
-            sessions > 0 and known >= sessions,
-            f"reconciled {known} of {counted(sessions, 'session')} against the gateway"
-            if sessions
-            else "no session reconciled against the gateway yet",
-            value=known,
-            required=max(sessions, 1),
-        ),
+        _reconciled(metrics),
         GateCheck(
             "read_only_kept",
             sent == 0,
@@ -921,7 +911,7 @@ def _gate_live_small(g: GateInput) -> list[GateCheck]:
         _auction_path(g) if facts.route.test_account else _order_checks(g),
         _sessions(metrics, settings.min_broker_paper_sessions),
         _clean(metrics, settings.broker_paper_clean_sessions),
-        _drift_known(metrics),
+        _reconciled(metrics),
         GateCheck(
             "allocation_set",
             facts.allocation_set,
@@ -1069,7 +1059,7 @@ def _gate_live_scale(g: GateInput) -> list[GateCheck]:
     return [
         _sessions(metrics, settings.min_live_small_sessions),
         _clean(metrics, settings.live_small_clean_sessions),
-        _drift_known(metrics),
+        _reconciled(metrics),
         GateCheck(
             "filled_orders",
             fills >= settings.min_live_fills,
@@ -1129,20 +1119,18 @@ def _clean(metrics: Mapping[str, Any], need: int) -> GateCheck:
     )
 
 
-def _drift_known(metrics: Mapping[str, Any]) -> GateCheck:
-    known = int(metrics["drift_sessions_known"])
-    if known == 0:
-        return GateCheck(
-            "reconciliation",
-            None,
-            "no check against the broker yet",
-        )
+def _reconciled(metrics: Mapping[str, Any]) -> GateCheck:
+    """Every session of the stage was compared with the broker. No report
+    at all means nobody looked, so it blocks like a missed session."""
+    known, sessions = int(metrics["drift_sessions_known"]), int(metrics["sessions"])
     return GateCheck(
         "reconciliation",
-        known >= int(metrics["sessions"]),
-        f"reconciled {known} of {counted(metrics['sessions'], 'session')}",
+        sessions > 0 and known >= sessions,
+        f"reconciled {known} of {counted(sessions, 'session')} against the gateway"
+        if sessions
+        else "no session reconciled against the gateway yet",
         value=known,
-        required=metrics["sessions"],
+        required=max(sessions, 1),
     )
 
 

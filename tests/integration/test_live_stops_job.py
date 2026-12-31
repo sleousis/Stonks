@@ -15,8 +15,9 @@ from stonks.accounts import PortfolioRepository, Scope
 from stonks.config import Settings
 from stonks.execution.order_state import mark_unknown
 from stonks.production.halts import trip_halt
-from stonks.production.live.stops import live_books_of, sync_live_books
+from stonks.production.live.stops import LiveBook, live_books_of, sync_live_books
 from stonks.production.risk import RiskPolicy
+from stonks.production.rules._stop_settings import ProtectiveStopSettings
 from stonks.production.rules.settings import RuleSettings
 from stonks.production.tick import load_tick_plan, run_tick
 from stonks.scheduling.api_backend import API_ACTIONS
@@ -122,3 +123,96 @@ def test_an_unknown_order_blocks_the_sync(world):
     mark_unknown(world.state, row["client_id"], "submit timed out")
     assert _sync(world)[world.live] == {"skipped": "orders_unreconciled"}
     assert world.book.resting == {}
+
+
+def test_a_stop_the_broker_cancelled_overnight_is_placed_again(world):
+    """The ledger still shows it as working until the job asks the broker."""
+    _tick_without_stops(world)
+    _sync(world)
+    [cid] = world.book.resting
+    world.book.resting.clear()
+    world.book.orders[cid] = replace(world.book.orders[cid], status="cancelled", state="cancelled")
+    assert _sync(world)[world.live]["placed"] == 1
+    assert list(world.book.resting) == [f"{cid}:2"]
+
+
+# ---- the stop a person attached to their own entry -----------------------------------
+
+
+PF, ENTRY = "pf_default", "mo_1"
+
+
+def _manual_entry(state) -> None:
+    """A filled manual buy of 40 shares with a stop price of 170."""
+    at = "2026-03-17T19:00:00+00:00"
+    state.execute(
+        "INSERT INTO orders (client_id, ticker, side, quantity, order_type, limit_price, status,"
+        " state, origin, portfolio_id, decided_at, decision_context_json, created_at, updated_at)"
+        " VALUES (?, 'UP.US', 'buy', 40, 'limit', 190, 'filled', 'filled', 'manual', ?, ?,"
+        " '{\"stop_price\": 170.0}', ?, ?)",
+        [ENTRY, PF, at, at, at],
+    )
+    state.execute(
+        "INSERT INTO fills (order_client_id, ticker, quantity, price, fee, filled_at,"
+        " portfolio_id) VALUES (?, 'UP.US', 40, 190, 0, ?, ?)",
+        [ENTRY, at, PF],
+    )
+
+
+def _manual_sync(state, lake, broker):
+    book = LiveBook(PF, settings_for=lambda _sid: ProtectiveStopSettings(), enabled=False)
+    return sync_live_books(state, lake, [book], lambda _pid: broker, as_of=DAY2)
+
+
+def test_a_manual_stop_the_broker_refused_overnight_is_placed_again(state, lake_trending):
+    """The broker took the stop and refused it later. Only the reconcile at
+    the start of the job says so, and nothing else places it again."""
+    from tests.unit.test_manual_orders import WorkingBroker
+
+    _manual_entry(state)
+    broker = WorkingBroker()
+    broker.portfolio.positions["UP.US"] = 40.0
+    first = f"{ENTRY}:stop"
+    assert _manual_sync(state, lake_trending, broker)[PF]["manual_placed"] == 1
+    broker.orders[first] = replace(broker.orders[first], status="rejected", state="rejected")
+
+    assert _manual_sync(state, lake_trending, broker)[PF]["manual_placed"] == 1
+    assert broker.orders[f"{first}:2"].status == "pending"
+    # and it is left alone while it works
+    assert _manual_sync(state, lake_trending, broker)[PF]["manual_placed"] == 0
+
+
+def test_a_manual_stop_the_person_cancelled_stays_cancelled(state, lake_trending):
+    from tests.unit.test_manual_orders import WorkingBroker
+
+    _manual_entry(state)
+    broker = WorkingBroker()
+    broker.portfolio.positions["UP.US"] = 40.0
+    _manual_sync(state, lake_trending, broker)
+    first = f"{ENTRY}:stop"
+    broker.orders[first] = replace(broker.orders[first], status="cancelled", state="cancelled")
+    assert _manual_sync(state, lake_trending, broker)[PF]["manual_placed"] == 0
+    assert _manual_sync(state, lake_trending, broker) == {}  # nothing left to do
+    assert list(broker.orders) == [first]
+
+
+def test_the_job_runs_for_a_manual_entry_that_waits_for_its_stop(tmp_path, monkeypatch):
+    """No strategy uses stops and none works yet: the person's own does."""
+    import stonks.production.live.stops as stops_module
+
+    settings = Settings(state={"path": tmp_path / "state.sqlite"},
+                        lake={"path": tmp_path / "lake.duckdb"}, notify={"backends": []})  # fmt: skip
+    with SqliteState(settings.state.path) as state:
+        state.migrate()
+        _manual_entry(state)
+    book = LiveBook(PF, settings_for=lambda _sid: ProtectiveStopSettings(), enabled=False)
+    asked = []
+
+    def sync(_state, _lake, books, _open_broker, **_kw):
+        asked.extend(b.portfolio_id for b in books)
+        return {PF: {"placed": 0}}
+
+    monkeypatch.setattr(stops_module, "live_books_of", lambda plan, settings: [book])
+    monkeypatch.setattr(stops_module, "sync_live_books", sync)
+    assert LOCAL_ACTIONS.get("live_stops")(_ctx(settings)).status == "succeeded"
+    assert asked == [PF]

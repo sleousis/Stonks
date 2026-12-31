@@ -55,10 +55,10 @@ def tick(world, as_of, settings=SETTINGS_ON):
     return result
 
 
-def morning(world, as_of, *, lake="open"):
+def morning(world, as_of, *, lake="open", settings=SETTINGS_ON):
     """The ``live_stops`` job half an hour after the open of ``as_of``."""
-    plan = load_tick_plan(world.state, SETTINGS_ON, traders=world.traders, dry_run=True)
-    books = live_books_of(plan, SETTINGS_ON)
+    plan = load_tick_plan(world.state, settings, traders=world.traders, dry_run=True)
+    books = live_books_of(plan, settings)
     account = {b.portfolio_id: _account(world, b.portfolio_id) for b in books}
     result = sync_live_books(
         world.state,

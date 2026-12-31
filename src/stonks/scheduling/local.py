@@ -1266,11 +1266,13 @@ def live_stops_action(ctx: RunContext) -> JobOutcome:
     """Place, resize and cancel the protective stops of every live book
     after the opening auction (roadmap 19.10), so an entry that filled this
     morning is protected before the evening tick. Skips while no live book
-    turns stops on and none has a working stop. The lake is opened read
-    only for the ATR and for stock splits. While another process holds it,
-    stops are priced with ``fallback_pct`` instead, and a position the ledger
-    does not explain keeps the stop it has."""
+    turns stops on, none has a working stop and no manual entry waits for
+    its own. The lake is opened read only for the ATR and for stock splits.
+    While another process holds it, stops are priced with ``fallback_pct``
+    instead, and a position the ledger does not explain keeps the stop it
+    has."""
     from stonks.production.live.stops import live_books_of, stops_recorded, sync_live_books
+    from stonks.production.manual_stops import awaiting_manual_stops
     from stonks.production.settings_builder import (
         build_tick_settings,
         connection_traders,
@@ -1291,7 +1293,10 @@ def live_stops_action(ctx: RunContext) -> JobOutcome:
             "SELECT COUNT(*) AS n FROM orders WHERE protective = 1"
             " AND status IN ('pending', 'partially_filled')"
         )[0]["n"]
-        if not any(b.enabled for b in books) and not working:
+        wanted = working or any(
+            b.enabled or awaiting_manual_stops(state, b.portfolio_id) for b in books
+        )
+        if not wanted:
             return JobOutcome("skipped", {"reason": "no_live_stops"})
         with contextlib.ExitStack() as stack:
             lake = _read_lake(ctx, stack)
@@ -1443,8 +1448,9 @@ def live_margin_action(ctx: RunContext) -> JobOutcome:
     unread = sorted(r.portfolio_id for r in results if r.check is None)
     thin = sorted(pid for pid, level in levels.items() if level in ("reduce", "call"))
     detail = {"levels": levels, "unread": unread}
-    # each thin account alerted its owner on its own
-    return JobOutcome("failed" if thin or unread else "succeeded", detail, alerted=bool(thin))
+    # each thin account alerted its owner on its own, an unread one nobody
+    alerted = bool(thin) and not unread
+    return JobOutcome("failed" if thin or unread else "succeeded", detail, alerted=alerted)
 
 
 @register_action("live_reconcile")
@@ -1484,9 +1490,17 @@ def live_reconcile_action(ctx: RunContext) -> JobOutcome:
         state.close()
     statuses = {r.report.portfolio_id: r.status for r in results}
     bad = sorted(pid for pid, st in statuses.items() if st in ("drift", "outage", "fault"))
-    detail = {"kind": kind, "statuses": statuses, "reports": [r.report.id for r in results]}
-    # each check alerted its owner on its own
-    return JobOutcome("failed" if bad else "succeeded", detail, alerted=bool(bad))
+    not_run = {r.report.portfolio_id: r.report.detail for r in results if not r.stored}
+    detail = {
+        "kind": kind,
+        "statuses": statuses,
+        "reports": [r.report.id for r in results if r.stored],
+    }
+    if not_run:
+        detail["errors"] = not_run
+    # each check alerted its owner on its own, one that never ran nobody
+    alerted = bool(bad) and not not_run
+    return JobOutcome("failed" if bad else "succeeded", detail, alerted=alerted)
 
 
 def _stamp_fee_rates(ctx: RunContext, state: Any) -> None:

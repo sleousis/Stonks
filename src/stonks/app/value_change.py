@@ -58,6 +58,7 @@ from stonks.insights.value_change import (
 )
 from stonks.production.ledger import ledger_filter
 from stonks.production.pnl import DEFAULT_MAX_GAP_DAYS, load_pnl
+from stonks.production.tca import arrival_price_sql
 from stonks.store.corporate_actions import LakeCorporateActions, new_events
 from stonks.store.fills import AS_TRADED
 
@@ -488,7 +489,8 @@ def _trades(state: Any, portfolio_id: str) -> list[_Trade]:
             arrival=None if r["arrival"] is None else float(r["arrival"]),
         )
         for r in state.sql(
-            f"SELECT f.ticker, {AS_TRADED}, f.arrival_price * f.split_factor AS arrival,"
+            f"SELECT f.ticker, {AS_TRADED},"
+            f" ({arrival_price_sql(state)}) * f.split_factor AS arrival,"
             " f.fee, f.fee_currency, f.fee_fx_rate, f.filled_at, o.side"
             " FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
             " WHERE COALESCE(f.portfolio_id, o.portfolio_id) = ? ORDER BY f.filled_at, f.id",

@@ -92,6 +92,15 @@ def test_run_checks_a_portfolio_through_its_gateway(runner, workdir, monkeypatch
     assert down.exit_code == 1 and "outage" in down.output
 
 
+def test_run_says_when_the_gateway_was_refused(runner, workdir):
+    """The gateway names another owner than its portfolio has."""
+    path = workdir / "config" / "default.toml"
+    path.write_text(CONFIG + '\nowner = "usr_somebody_else"\n')
+    out = runner.invoke(app, ["reconcile", "run", "--portfolio", "pf_default"])
+    assert out.exit_code == 1, out.output
+    assert "fault" in out.output and "did not run" in out.output
+
+
 def test_run_refuses_an_unlisted_portfolio_and_a_bad_kind(runner, workdir):
     out = runner.invoke(app, ["reconcile", "run", "--portfolio", "pf_other"])
     assert out.exit_code == 1 and "no IB Gateway lists" in out.output

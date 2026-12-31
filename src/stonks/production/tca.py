@@ -27,6 +27,13 @@ sits from the backtest's (P21): positive means live paid more. A paper
 book fills at that open (``production.paper_fills``) and records it as the
 arrival, so its convention cost is zero.
 
+A protective stop has no decision of its own on the day it is placed: it
+may wait for weeks, and the fall to its trigger is what the market did. So
+it is measured from its trigger. ``D`` is the stop price, the day is the day
+it filled, and ``A`` is the stop price too, or the open when the price
+gapped through it (:func:`stop_arrival`). A stop that never fired costs
+nothing.
+
 Positive numbers are costs; a favourable move is negative. Aggregates
 (:func:`summarize`) add currency and divide by the summed notional, so
 large orders weigh more. The same :func:`compute_shortfall` prices
@@ -46,7 +53,7 @@ import math
 import sqlite3
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
 import stonks.accounts  # noqa: F401 - loads before the ledger (import cycle via config)
@@ -654,6 +661,70 @@ def decision_values(order: Order) -> dict[str, Any]:
     }
 
 
+def has_stops(state: SqliteState) -> bool:
+    """The ledger marks protective stops (migrations 028 and 034)."""
+    return {"protective", "stop_price"} <= ledger_columns(state, "orders")
+
+
+def _is_stop(row: Mapping[str, Any]) -> bool:
+    return bool(row.get("protective")) and _positive(row.get("stop_price")) is not None
+
+
+def stop_arrival(side: str, stop_price: float, market: float | None) -> float:
+    """The market a triggered stop met: ``market`` (the open, or what was
+    recorded) when it was already through the stop, else the stop price. A
+    stop cannot fire on the other side of its trigger."""
+    if market is None:
+        return stop_price
+    return max(market, stop_price) if side == "buy" else min(market, stop_price)
+
+
+#: One protective stop with a price, in SQL (``orders`` as ``o``).
+_STOP_SQL = "(o.protective = 1 AND o.stop_price > 0)"
+
+
+def decision_price_sql(state: SqliteState) -> str:
+    """The price an order is measured from (``orders`` as ``o``): a
+    protective stop from its trigger."""
+    if not has_stops(state):
+        return "o.decision_price"
+    return f"CASE WHEN {_STOP_SQL} THEN o.stop_price ELSE o.decision_price END"
+
+
+def arrival_price_sql(state: SqliteState) -> str:
+    """The market price a fill met (``fills`` as ``f``, its order as
+    ``o``), :func:`stop_arrival` in SQL. Stops booked by older versions
+    carry the open after they were placed, and read right here too."""
+    if not has_stops(state):
+        return "f.arrival_price"
+    market = "COALESCE(f.arrival_price, o.stop_price)"
+    return (
+        f"CASE WHEN {_STOP_SQL} AND o.side = 'buy' THEN MAX({market}, o.stop_price)"
+        f" WHEN {_STOP_SQL} THEN MIN({market}, o.stop_price) ELSE f.arrival_price END"
+    )
+
+
+def _measured_at_sql(state: SqliteState, other: str = "o.decided_at") -> str:
+    """When an order is measured: a protective stop when it first filled."""
+    if not has_stops(state):
+        return other
+    return (
+        f"CASE WHEN {_STOP_SQL} THEN COALESCE((SELECT MIN(s.filled_at) FROM fills s"
+        f" WHERE s.order_client_id = o.client_id), o.decided_at, o.created_at) ELSE {other} END"
+    )
+
+
+def _fired_sql(state: SqliteState) -> str:
+    """Leaves out the protective stops that never filled. One the broker
+    refused stays: the execution quality report counts it."""
+    if not has_stops(state):
+        return "1 = 1"
+    return (
+        f"(NOT COALESCE({_STOP_SQL}, 0) OR o.status = 'rejected' OR EXISTS"
+        " (SELECT 1 FROM fills s WHERE s.order_client_id = o.client_id))"
+    )
+
+
 def record_arrival_quote(state: SqliteState, client_id: str, quote: Quote | None) -> None:
     """Keep the live quote held when ``client_id`` was sent, the first one
     only. A delayed, one-sided or crossed quote is not the market the order
@@ -682,16 +753,18 @@ def load_order_tca(
     default_broker: str = "simulated",
 ) -> list[OrderTca]:
     """Shortfall of every order of ``portfolio_id`` (``None``: every
-    portfolio, admin reads only) that recorded a decision price, oldest
-    first. ``default_broker`` (``[brokers] kind``) says how the default
-    portfolio's orders reach the market, for their ``kind``."""
+    portfolio, admin reads only) that recorded a decision price, and of
+    every protective stop that filled, oldest first. ``default_broker``
+    (``[brokers] kind``) says how the default portfolio's orders reach the
+    market, for their ``kind``."""
     if not tca_recorded(state):
         return []
+    decision, measured_at = decision_price_sql(state), _measured_at_sql(state)
     where, params = _tca_filter(
         state,
         portfolio_id,
-        "decision_price IS NOT NULL AND decision_price > 0",
-        "decided_at",
+        f"({decision}) > 0 AND {_fired_sql(state)}",
+        measured_at,
         since=since,
         until=until,
         strategy_id=strategy_id,
@@ -699,7 +772,8 @@ def load_order_tca(
         client_id=client_id,
     )
     orders = state.sql(
-        f"SELECT * FROM orders WHERE {where} ORDER BY decided_at, client_id",
+        f"SELECT o.*, {measured_at} AS measured_at FROM orders o WHERE {where}"
+        " ORDER BY measured_at, o.client_id",
         params,
     )
     if not orders:
@@ -734,14 +808,14 @@ def count_without_decision(
     where, params = _tca_filter(
         state,
         portfolio_id,
-        "(decision_price IS NULL OR decision_price <= 0)",
-        "COALESCE(decided_at, created_at)",
+        f"COALESCE({decision_price_sql(state)}, 0) <= 0",
+        "COALESCE(o.decided_at, o.created_at)",
         since=since,
         until=until,
         strategy_id=strategy_id,
         ticker=ticker,
     )
-    return int(state.sql(f"SELECT COUNT(*) FROM orders WHERE {where}", params)[0][0])
+    return int(state.sql(f"SELECT COUNT(*) FROM orders o WHERE {where}", params)[0][0])
 
 
 def _tca_filter(
@@ -756,19 +830,20 @@ def _tca_filter(
     ticker: str | None,
     client_id: str | None = None,
 ) -> tuple[str, list[Any]]:
-    """The ``WHERE`` predicate and parameters of a TCA read: the caller's
-    ledger, the ``decision`` condition and the day window on ``day_col``."""
-    where, params = ledger_filter(state, "orders", portfolio_id)
+    """The ``WHERE`` predicate and parameters of a TCA read of ``orders o``:
+    the caller's ledger, the ``decision`` condition and the day window on
+    ``day_col``."""
+    where, params = ledger_filter(state, "orders", portfolio_id, alias="o")
     clauses = [where, decision]
     if since is not None:
-        clauses.append(f"{day_col} >= ?")
+        clauses.append(f"({day_col}) >= ?")
         params.append(since.isoformat())
     if until is not None:
         clauses.append(f"substr({day_col}, 1, 10) <= ?")
         params.append(until.isoformat())
     for col, value in (("strategy_id", strategy_id), ("ticker", ticker), ("client_id", client_id)):
         if value is not None:
-            clauses.append(f"{col} = ?")
+            clauses.append(f"o.{col} = ?")
             params.append(value)
     return " AND ".join(clauses), params
 
@@ -779,8 +854,10 @@ def _fills_by_order(state: SqliteState, client_ids: Sequence[str]) -> dict[str, 
         chunk = list(client_ids[start : start + 500])
         marks = ",".join("?" for _ in chunk)
         rows = state.sql(
-            "SELECT order_client_id, quantity, price, fee, arrival_price FROM fills"
-            f" WHERE order_client_id IN ({marks}) ORDER BY id",
+            "SELECT f.order_client_id, f.quantity, f.price, f.fee,"
+            f" {arrival_price_sql(state)} AS arrival_price FROM fills f"
+            " JOIN orders o ON o.client_id = f.order_client_id"
+            f" WHERE f.order_client_id IN ({marks}) ORDER BY f.id",
             chunk,
         )
         for r in rows:
@@ -798,15 +875,22 @@ def _fills_by_order(state: SqliteState, client_ids: Sequence[str]) -> dict[str, 
 def _order_tca(
     row: Mapping[str, Any], legs: Sequence[FillLeg], route: OrderRoute = PLAIN_ROUTE
 ) -> OrderTca:
-    shortfall = compute_shortfall(
-        row["side"],
-        float(row["decision_price"]),
-        float(row["quantity"]),
-        legs,
-        benchmark_price=_float(row.get("benchmark_price")),
-        post_close_price=_float(row.get("post_close_price")) if _may_miss(row) else None,
-        expected_bps=_float(row.get("expected_cost_bps")),
-    )
+    stop = _is_stop(row)
+    if stop:
+        # measured from its trigger, over what it filled: a stop that did
+        # not fire missed nothing, and no backtest open stands beside it
+        filled = sum(leg.quantity for leg in legs)
+        shortfall = compute_shortfall(row["side"], float(row["stop_price"]), filled, legs)
+    else:
+        shortfall = compute_shortfall(
+            row["side"],
+            float(row["decision_price"]),
+            float(row["quantity"]),
+            legs,
+            benchmark_price=_float(row.get("benchmark_price")),
+            post_close_price=_float(row.get("post_close_price")) if _may_miss(row) else None,
+            expected_bps=_float(row.get("expected_cost_bps")),
+        )
     return OrderTca(
         client_id=row["client_id"],
         portfolio_id=row.get("portfolio_id"),
@@ -814,14 +898,15 @@ def _order_tca(
         ticker=row["ticker"],
         side=row["side"],
         status=row["status"],
-        decided_at=_parse_ts(row.get("decided_at")),
+        decided_at=_parse_ts(row.get("measured_at") or row.get("decided_at")),
         shortfall=shortfall,
         context=_context_of(row.get("decision_context_json")),
         algo=row.get("exec_algo"),
         kind=order_kind(row, route),
         created_at=_parse_ts(row.get("created_at")),
-        arrival_bid=_positive(row.get("arrival_bid")),
-        arrival_ask=_positive(row.get("arrival_ask")),
+        # the quote of the day a stop was placed says nothing about its fill
+        arrival_bid=None if stop else _positive(row.get("arrival_bid")),
+        arrival_ask=None if stop else _positive(row.get("arrival_ask")),
     )
 
 
@@ -846,11 +931,16 @@ def refresh_benchmarks(
     """Fill ``benchmark_price`` (the next session's open) and
     ``post_close_price`` (its close) of orders decided before the latest
     ingested bar, and the unknown arrival prices of their fills with the
-    next open (an external broker's market orders arrive at the open).
-    Returns the number of orders updated; idempotent."""
+    next open (an external broker's market orders arrive at the open). A
+    protective stop has no such benchmark: its fills arrive where the stop
+    fired. Returns the number of orders updated; idempotent."""
     if not tca_recorded(state):
         return 0
     where, params = ledger_filter(state, "orders", portfolio_id)
+    stops = 0
+    if has_stops(state):
+        stops = _record_stop_arrivals(state, lake, portfolio_id)
+        where += " AND protective = 0"
     rows = state.sql(
         "SELECT client_id, ticker, substr(decided_at, 1, 10) AS day FROM orders"
         f" WHERE {where} AND decided_at IS NOT NULL"
@@ -882,21 +972,88 @@ def refresh_benchmarks(
                         )
     if updated:
         _log.info("tca.benchmarks_refreshed", orders=updated)
-    return updated
+    return updated + stops
+
+
+def _record_stop_arrivals(state: SqliteState, lake: DuckDBLake, portfolio_id: str | None) -> int:
+    """Fill the arrival price of protective stop fills that have none (a
+    broker fill), once the bar of their day is in: the open when the stop
+    was already placed and the price gapped through it, else the trigger."""
+    where, params = ledger_filter(state, "orders", portfolio_id, alias="o")
+    rows = state.sql(
+        "SELECT f.id, f.order_client_id, f.ticker, f.filled_at, o.side, o.stop_price,"
+        " o.created_at FROM fills f JOIN orders o ON o.client_id = f.order_client_id"
+        f" WHERE {where} AND {_STOP_SQL} AND f.arrival_price IS NULL ORDER BY f.id",
+        params,
+    )
+    by_day: dict[date, list[tuple[sqlite3.Row, bool]]] = {}
+    for r in rows:
+        filled, placed = _parse_ts(r["filled_at"]), _parse_ts(r["created_at"])
+        if filled is None or placed is None:
+            continue
+        day, waited = _waited_for_open(r["ticker"], placed, filled)
+        by_day.setdefault(day, []).append((r, waited))
+    done: set[str] = set()
+    for day, found in sorted(by_day.items()):
+        opens = _session_of(lake, sorted({r["ticker"] for r, _ in found}), day)
+        with state.transaction():
+            for r, waited in found:
+                if r["ticker"] not in opens:
+                    continue
+                market = opens[r["ticker"]][0] if waited else None
+                state.execute(
+                    "UPDATE fills SET arrival_price = ? WHERE id = ? AND arrival_price IS NULL",
+                    [stop_arrival(r["side"], float(r["stop_price"]), market), r["id"]],
+                )
+                done.add(r["order_client_id"])
+    return len(done)
+
+
+def _waited_for_open(ticker: str, placed: datetime, filled: datetime) -> tuple[date, bool]:
+    """The session a stop filled in, by the exchange's own calendar, and
+    whether the stop already waited when that session opened. By the date
+    alone when no calendar knows the moment."""
+    from stonks.production.trading_moments import ticker_calendar
+    from stonks.scheduling.calendar import CalendarRangeError
+
+    cal, day = ticker_calendar(ticker), filled.date()
+    try:
+        near = cal.sessions(day - timedelta(days=1), day + timedelta(days=1)) if cal else []
+    except CalendarRangeError:
+        near = []
+    for session in near:
+        if session.open <= filled <= session.close:
+            return session.date, placed < session.open
+    return day, placed.date() < day
 
 
 def _next_session(
     lake: DuckDBLake, tickers: Sequence[str], day: date
 ) -> dict[str, tuple[float | None, float | None]]:
-    """``(open, close)`` of each ticker's first daily bar after ``day``, in
-    the major currency unit like the decision price and the fills."""
+    """:func:`_first_bar` after ``day``."""
+    return _first_bar(lake, tickers, "date > ?", day)
+
+
+def _session_of(
+    lake: DuckDBLake, tickers: Sequence[str], day: date
+) -> dict[str, tuple[float | None, float | None]]:
+    """:func:`_first_bar` of ``day`` itself."""
+    return _first_bar(lake, tickers, "date = ?", day)
+
+
+def _first_bar(
+    lake: DuckDBLake, tickers: Sequence[str], when: str, day: date
+) -> dict[str, tuple[float | None, float | None]]:
+    """``(open, close)`` of each ticker's first daily bar that ``when``
+    keeps, in the major currency unit like the decision price and the
+    fills."""
     from stonks.fx.units import price_scales
 
     df = lake.sql(
         f"""
         SELECT ticker, arg_min(open, date) AS open, arg_min(close, date) AS close
           FROM {prices_relation(lake, tickers)}
-         WHERE ticker = ANY(?) AND date > ?
+         WHERE ticker = ANY(?) AND {when}
          GROUP BY ticker
         """,
         [list(tickers), day],
@@ -970,7 +1127,7 @@ class JournalEntry:
     @property
     def shortfall_missing(self) -> ShortfallMissing | None:
         """Why the shortfall is empty: the journal reads one only from a
-        recorded decision price."""
+        recorded decision price, or from the trigger of a protective stop."""
         return None if self.shortfall is not None else "no_decision_price"
 
     @property
@@ -1022,7 +1179,7 @@ def journal(
         decision = _float(row.get("decision_price"))
         shortfall = (
             _order_tca(row, fills.get(row["client_id"], [])).shortfall
-            if decision is not None and decision > 0
+            if _is_stop(row) or (decision is not None and decision > 0)
             else None
         )
         entries.append(

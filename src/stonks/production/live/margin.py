@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now, today
-from stonks.execution.brokers.base import LiveAccountState
+from stonks.execution.brokers.base import LiveAccountState, close_broker
 from stonks.logging import get_logger
 from stonks.production.rules.margin_call import MarginCallSettings
 from stonks.store.state import SqliteState
@@ -276,9 +276,9 @@ def run_margin_monitor(
 ) -> list[MonitorResult]:
     """Read every margin account listed on a gateway in
     ``[brokers.ibkr.gateways]`` (the ``reconcile`` client id), record its
-    level and alert its owner when it is thin. An account that cannot be
-    read is reported, never raised: the ``broker_health`` job alerts on a
-    gateway that is down."""
+    level and alert its owner when it is thin. A gateway that cannot be
+    opened or read is reported and the others go on: the ``broker_health``
+    job alerts on a gateway that is down."""
     from stonks.execution.brokers.ibkr import factory as ibkr_factory
 
     results: list[MonitorResult] = []
@@ -286,16 +286,17 @@ def run_margin_monitor(
         wanted = margin_portfolios(state, gateway.portfolios)
         if not wanted:
             continue
-        broker = ibkr_factory.connect_ibkr(
-            config,
-            gateway=name,
-            role="reconcile",
-            state=state,
-            clock=clock,
-            client_factory=client_factory or ibkr_factory.default_client_factory,
-        )
+        broker = None
         try:
             try:
+                broker = ibkr_factory.connect_ibkr(
+                    config,
+                    gateway=name,
+                    role="reconcile",
+                    state=state,
+                    clock=clock,
+                    client_factory=client_factory or ibkr_factory.default_client_factory,
+                )
                 account = broker.fetch_account()
             except Exception as exc:
                 _log.warning("live.margin_unreadable", gateway=name, error=str(exc))
@@ -307,5 +308,5 @@ def run_margin_monitor(
                 )
                 results.append(MonitorResult(pid, check, None if check else "no margin cushion"))
         finally:
-            broker.close()
+            close_broker(broker)
     return results
