@@ -413,6 +413,18 @@ def claim_draft(
     return get_draft(state, owner_id, draft_id)
 
 
+def unclaim_draft(state: SqliteState, draft_id: str) -> None:
+    """Give a draft claimed for placing back to its owner, when the order
+    was refused before anything was written or sent (its large amount still
+    has to be typed, another send was running). A draft that became an
+    order keeps its status."""
+    state.execute(
+        "UPDATE order_drafts SET status = 'pending', decided_at = NULL, decided_by = NULL,"
+        " decision_note = NULL WHERE id = ? AND status = 'placed' AND client_id IS NULL",
+        [draft_id],
+    )
+
+
 def withdraw_for_conversation(
     state: SqliteState,
     owner_id: str,

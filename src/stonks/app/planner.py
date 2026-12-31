@@ -355,7 +355,7 @@ class ExecutionService:
 
         account, book = self._book(who, body.portfolio_id)
         with closing_broker(book.broker):
-            view, plan, holdings, fx = self._plan(body, account, book)
+            view, plan, (holdings, outside), fx = self._plan(body, account, book)
             trades = plan.trades
             if not trades:
                 raise ValidationError("the plan has no trades to confirm")
@@ -386,14 +386,21 @@ class ExecutionService:
                 )
                 for line in trades
             ]
+            # the plan is priced in the book's currency. The rules, the broker
+            # and the tickets take the instrument's, and the rules convert it
+            # once, as they do for a manual order (REQ-PORT-CON-19)
+            orders = [_native(o, fx) for o in orders]
+            marks = {
+                ln.ticker: _native_price(ln.ticker, ln.price, fx)
+                for ln in plan.lines
+                if ln.price is not None
+            }
+            unplanned = sorted(set(outside) - set(marks))
+            marks |= self._market(unplanned, plan.as_of)[0]
             with self._ctx.state() as state, self._ctx.lake() as lake:
-                # the plan's marks are in the book's currency, so the rules
-                # judge in it, as the tick's do (REQ-PORT-CON-19)
-                marks = {ln.ticker: ln.price for ln in plan.lines if ln.price is not None}
-                risk = self._risk(state, lake, orders, book, holdings, marks, plan.as_of, fx)
+                risk = self._risk(state, lake, orders, book, holdings, outside, marks, plan.as_of)
                 classes = lake.get_asset_classes([o.ticker for o in risk.orders])
-        # the broker and the tickets read prices in the instrument's currency
-        allowed = [_native(o, fx) for o in risk.orders]
+        allowed = risk.orders
         adjustments = [a.as_dict() for a in risk.adjustments]
         notes = [
             f"risk: {a['rule']} {a['ticker']} {a['original_quantity']:g} -> "
@@ -450,8 +457,9 @@ class ExecutionService:
 
     def _holdings(
         self, state: SqliteState, account: AccountPortfolio, book: ManualBook
-    ) -> Portfolio:
-        """What the plan sizes from, as the tick sees the book: the Stonks
+    ) -> tuple[Portfolio, dict[str, float]]:
+        """What the plan sizes from, as the tick sees the book, and the
+        positions of the account the book does not own: the Stonks
         ledger for a simulated book. At a real broker it is the broker's
         account, narrowed to the positions the book owns (a linked
         connection) or without the owner's manual holdings (the default
@@ -467,16 +475,14 @@ class ExecutionService:
         from stonks.production.tick import _load_or_seed_portfolio
 
         if book.broker is None:
-            return _load_or_seed_portfolio(state, book.initial_cash, account.id)
+            return _load_or_seed_portfolio(state, book.initial_cash, account.id), {}
         whole = book.broker.fetch_portfolio()
         day = self._clock().astimezone(UTC).date()
         with self._ctx.lake() as lake:
             actions = load_corporate_actions(lake, held_tickers(dict(whole.positions)))
         if account.kind == "broker":
-            view, _ = managed_view(whole, owned_positions(state, account.id, actions, on=day))
-        else:
-            view, _ = strip_holdings(whole, manual_positions(state, account.id, actions, on=day))
-        return view
+            return managed_view(whole, owned_positions(state, account.id, actions, on=day))
+        return strip_holdings(whole, manual_positions(state, account.id, actions, on=day))
 
     def _risk(
         self,
@@ -485,12 +491,14 @@ class ExecutionService:
         orders: list[Order],
         book: ManualBook,
         holdings: Portfolio,
+        outside: dict[str, float],
         prices: dict[str, float],
         as_of: date,
-        fx: BookFx | None = None,
     ) -> RiskResult:
         """Every risk rule of the book over the planned orders (the account
-        rules and the live safeguards too, at a real broker)."""
+        rules and the live safeguards too, at a real broker). ``prices`` are
+        in each instrument's currency, ``outside`` is what the account holds
+        and the book does not own."""
         from stonks.production.manual import apply_book_risk, book_risk_context
         from stonks.production.prices import held_tickers, load_prices
         from stonks.production.settings_builder import build_tick_settings
@@ -517,18 +525,17 @@ class ExecutionService:
             as_of,
             universe=tickers,
             volumes=volumes,
+            outside=outside,
         )
-        if context is not None and fx is not None:
-            context = replace(context, fx=fx)
         return apply_book_risk(orders, book, tick, holdings, prices, classes, volumes, context)
 
     def _plan(
         self, body: PlanRequest, account: AccountPortfolio, book: ManualBook
-    ) -> tuple[RebalancePlanView, RebalancePlan, Portfolio, BookFx | None]:
+    ) -> tuple[RebalancePlanView, RebalancePlan, tuple[Portfolio, dict[str, float]], BookFx | None]:
         today = self._clock().astimezone(UTC).date()
         with self._ctx.state() as state:
             targets = self._targets(state, body)
-            holdings = self._holdings(state, account, book)
+            holdings, outside = self._holdings(state, account, book)
             algo = resolve_algo(state, account.id, body.strategy_id)
         tickers = sorted(set(targets) | set(holdings.positions))
         prices, classes = self._market(tickers, today)
@@ -578,7 +585,7 @@ class ExecutionService:
         if fx is not None:
             for line in view.lines:
                 line.currency = fx.currency  # the plan priced it in the book's
-        return view, plan, holdings, fx
+        return view, plan, (holdings, outside), fx
 
     def _lot_rule(self, book: ManualBook, tickers: list[str]) -> LotRule:
         """The book's lot rule, as its tick and its manual orders size: its
@@ -673,10 +680,15 @@ class ExecutionService:
 
 def _native(order: Order, fx: BookFx | None) -> Order:
     """``order`` priced in its instrument's currency again."""
-    rate = fx.rate(order.ticker) if fx is not None else None
-    if rate is None or rate == 1.0 or order.decision_price is None:
+    if order.decision_price is None:
         return order
-    return replace(order, decision_price=order.decision_price / rate)
+    return replace(order, decision_price=_native_price(order.ticker, order.decision_price, fx))
+
+
+def _native_price(ticker: str, price: float, fx: BookFx | None) -> float:
+    """A price in the book's currency, in ``ticker``'s own again."""
+    rate = fx.rate(ticker) if fx is not None else None
+    return price if rate is None or rate == 1.0 else price / rate
 
 
 def _plan_key(portfolio_id: str, plan: RebalancePlan) -> str:

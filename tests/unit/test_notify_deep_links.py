@@ -50,6 +50,9 @@ PASS_THROUGHS = {
     ("src/stonks/notify/service.py", "link if isinstance(link, str) else None"),  # stored row
     ("src/stonks/notify/worker.py", "note['deep_link']"),  # the outbox row
     ("src/stonks/production/tick.py", "deep_link"),  # an argument, written by its callers
+    # A page an assistant answer already links to, not a notification: the
+    # terminal prints it, and link_of keeps only a path of the console.
+    ("src/stonks/terminal/events.py", "link_of(page) if isinstance(page, Mapping) else ''"),
 }
 
 
