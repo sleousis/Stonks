@@ -88,9 +88,10 @@ def test_a_broker_that_stays_away_leaves_the_day_its_value_and_records(world):
     assert (run.status, run.orders_placed) == ("partial", 1)
     [note] = world.state.sql(
         "SELECT user_id, title, body FROM notification_outbox"
-        " WHERE title = 'The broker stopped answering'"
+        " WHERE dedupe_key LIKE 'account_unread:%'"
     )
     assert note["user_id"] == world.bob.user_id
+    assert note["title"].endswith("The broker stopped answering")
     assert note["body"].startswith("1 order went to the broker, and then the account")
 
     # the next run reads the account again and goes on
