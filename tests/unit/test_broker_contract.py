@@ -127,6 +127,7 @@ _READS: dict[str, tuple[Callable[[Any], Any], type]] = {
     "executions": (lambda b: b.executions(datetime(2026, 1, 1, tzinfo=UTC)), Sequence),
     "quotes": (lambda b: b.quotes(["AAPL.US"]), Mapping),
     "open_orders": (lambda b: b.open_orders(), Sequence),
+    "depth": (lambda b: b.depth(["AAPL.US"]), Mapping),
     "plan_instruments": (lambda b: b.plan_instruments(["AAPL.US"]), Mapping),
 }
 _ELSEWHERE = {"what_if", "borrow", "prefund"}  # need an account of their own kind
