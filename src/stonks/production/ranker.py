@@ -62,7 +62,7 @@ from stonks.core.protocols import Strategy
 from stonks.logging import get_logger
 from stonks.production.own_lists import OwnList
 from stonks.registry.store import StrategyRegistry
-from stonks.store.bars import prices_relation
+from stonks.store.bars import prices_relation, read_without_damaged
 from stonks.store.lake import DuckDBLake
 from stonks.store.pit import PitSession, PointInTimeLake
 from stonks.strategies._common import is_recent, strategy_view
@@ -337,11 +337,16 @@ class Ranker:
         sold."""
         if len(universe) < 2:
             return None
-        rows = self._lake.sql(
-            "SELECT count(DISTINCT ticker) AS names, max(date) AS last"
-            f" FROM {prices_relation(self._lake, universe)}"
-            " WHERE ticker = ANY(?) AND date <= ?",
-            [list(universe), as_of],
+        rows, _ = read_without_damaged(
+            self._lake,
+            universe,
+            "1d",
+            lambda names: self._lake.sql(
+                "SELECT count(DISTINCT ticker) AS names, max(date) AS last"
+                f" FROM {prices_relation(self._lake, names)}"
+                " WHERE ticker = ANY(?) AND date <= ?",
+                [names, as_of],
+            ),
         )
         last = rows["last"].iloc[0]
         if int(rows["names"].iloc[0]) < 2 or is_recent(pd.Timestamp(last), as_of):

@@ -78,7 +78,7 @@ def test_years_replaced_before_a_failed_one_stay_on_record(lake):
 
     # the series names who wrote those years, over the bars that landed
     writes = lake.bar_writes(["A.US"]).set_index("source")
-    assert list(writes.index)[0] == "second"
+    assert next(iter(writes.index)) == "second"
     assert writes.loc["second", "last_bar"] == pd.Timestamp("2023-12-29")
 
 
@@ -99,6 +99,6 @@ def test_a_delete_that_fails_half_way_indexes_what_it_removed(lake):
     days = ["2023-05-01", "2023-06-01", "2024-05-01", "2024-06-03"]
     lake.upsert_bars(_bars(days, 10.0), DAY)
     _break(lake, 2024)
-    with pytest.raises(Exception, match="parquet|unreadable"):
+    with pytest.raises(BarPartitionUnreadable):
         lake.delete_bars("A.US", DAY, [datetime(2023, 6, 1), datetime(2024, 6, 3)])
     assert _index(lake, 2023) == (datetime(2023, 5, 1), 1)

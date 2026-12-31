@@ -66,7 +66,13 @@ from stonks.ingest.spans import intraday_requests
 from stonks.ingest.volume_repair import Correction, correct_volume
 from stonks.logging import get_logger
 from stonks.notify.base import Notification, Notifier
-from stonks.store.bars import BarPartitionUnreadable, TickerCaseClashError
+from stonks.store.bars import (
+    BarPartitionDamaged,
+    BarPartitionUnreadable,
+    ParquetBarStore,
+    TickerCaseClashError,
+    read_without_damaged,
+)
 from stonks.store.corporate_actions import (
     actions_failed_on,
     clear_actions_failure,
@@ -272,6 +278,7 @@ class IngestPipeline:
             to_df=_prices_to_df,
             upsert=lambda df: self._lake.upsert_prices(df, volume_basis="as_traded"),
             as_of=until,
+            refetch=lambda src, t, s: fetch(src, t, s, None),
         )
 
     def _starts_at_last_bar(self, tickers: Sequence[str], since: date) -> dict[str, date]:
@@ -280,13 +287,18 @@ class IngestPipeline:
         if not tickers:
             return {}
         names = list(dict.fromkeys(tickers))
-        rows = self._lake.con.execute(
-            f"""
-            SELECT ticker, MAX(timestamp) FROM {self._lake.bars_for(names, Interval.DAY_1)}
-             WHERE ticker = ANY(?) AND interval = '1d' GROUP BY ticker
-            """,
-            [names],
-        ).fetchall()
+
+        def last_bars(names: list[str]) -> list[tuple[Any, ...]]:
+            return self._lake.con.execute(
+                f"""
+                SELECT ticker, MAX(timestamp) FROM {self._lake.bars_for(names, Interval.DAY_1)}
+                 WHERE ticker = ANY(?) AND interval = '1d' GROUP BY ticker
+                """,
+                [names],
+            ).fetchall()
+
+        # a damaged series is fetched whole when its turn comes (_run_bars)
+        rows, _ = read_without_damaged(self._lake, names, Interval.DAY_1, last_bars)
         last = {str(t): cast(date, pd.Timestamp(ts).date()) for t, ts in rows}
         return {t: day for t, day in last.items() if day < since}
 
@@ -923,10 +935,15 @@ class IngestPipeline:
         upsert: Callable[[pd.DataFrame], Any],
         as_of: date | None,
         fallback_fetch: Callable[[DataSource, str], Iterable[Any]] | None = None,
+        refetch: Callable[[DataSource, str, date], Iterable[Any]] | None = None,
     ) -> IngestRunResult:
         """Bar flavour of :meth:`_run_units`: fetch (with fallback) →
         DataFrame → validate → upsert the clean rows, quarantine the rest.
-        A ticker's ``fetches`` run in order, each stored before the next."""
+        A ticker's ``fetches`` run in order, each stored before the next.
+
+        A ticker with a damaged bar file gets the lost years back first, from
+        the rows in hand when they hold them whole, else from ``refetch`` (its
+        bars since a day). Without ``refetch`` it fails."""
         quality = RunQuality()
         self._main = _MainSource()
         run: dict[str, int] = {}
@@ -938,8 +955,22 @@ class IngestPipeline:
         ) -> tuple[int, int]:
             """Fetch and store one part; its rows and the ones set aside."""
             rows, supplier = self._fetch_with_fallback(fetch, ticker, fallback_fetch)
-            if supplier != self._source.source_id:
-                quality.supplied_by[ticker] = supplier
+            try:
+                return keep(ticker, rows, supplier)
+            except BarPartitionDamaged:
+                if replace_damaged(ticker, rows, supplier):
+                    return keep(ticker, rows, supplier)
+                first = self._first_bar_on_record(ticker, interval)
+                if refetch is None or first is None:
+                    raise
+                rows, supplier = self._fetch_with_fallback(
+                    lambda src, t: refetch(src, t, first), ticker
+                )
+                if not replace_damaged(ticker, rows, supplier):
+                    raise
+                return keep(ticker, rows, supplier)
+
+        def as_frame(ticker: str, rows: list[Any]) -> pd.DataFrame:
             frame = to_df(rows)
             if not frame.empty:
                 # a source may answer with its own symbol; the series is the
@@ -948,6 +979,33 @@ class IngestPipeline:
             if interval == Interval.DAY_1:
                 cls = self._lake.get_asset_classes([ticker]).get(ticker)
                 frame = drop_open_sessions(frame, self._sessions, ticker, self._clock(), cls)
+            return frame
+
+        def replace_damaged(ticker: str, rows: list[Any], supplier: str) -> bool:
+            """Put the damaged years of ``ticker`` back from ``rows``, when
+            they hold them whole. The rows go through the checks as a series
+            of their own: the stored one cannot be read."""
+            frame = as_frame(ticker, rows)
+            if frame.empty:
+                return False
+            stamps = frame["timestamp"] if "timestamp" in frame.columns else frame["date"]
+            years = pd.to_datetime(stamps, utc=True).dt.year
+            lost = cast(pd.DataFrame, frame[years.isin(self._damaged_years(ticker, interval))])
+            if lost.empty:
+                return False
+            try:
+                with self._tag(run["id"], supplier):
+                    upsert(self._sound(lost, ticker, interval, stale_ref))
+            except BarPartitionDamaged:
+                return False
+            self._log.warning("bars.damaged_refetched", ticker=ticker, bars=len(lost))
+            return True
+
+        def keep(ticker: str, rows: list[Any], supplier: str) -> tuple[int, int]:
+            """Check and store ``rows``."""
+            if supplier != self._source.source_id:
+                quality.supplied_by[ticker] = supplier
+            frame = as_frame(ticker, rows)
             clean, quarantined = self._validate(
                 frame, ticker, interval, stale_ref, run["id"], supplier, quality
             )
@@ -994,6 +1052,41 @@ class IngestPipeline:
         summary = quality.to_dict()
         self._alert(result, summary, quality.breaches(self._quality.config))
         return replace(result, quality=summary)
+
+    def _damaged_years(self, ticker: str, interval: Interval) -> set[int]:
+        store = self._lake.bar_store
+        if not isinstance(store, ParquetBarStore):
+            return set()
+        files = store.damaged_files([ticker], interval).get(ticker, [])
+        return {int(path.parent.name.removeprefix("year=")) for path in files}
+
+    def _first_bar_on_record(self, ticker: str, interval: Interval) -> date | None:
+        """The day of the series' first bar as the index has it, ``None``
+        when the lake keeps no index (the files cannot be asked)."""
+        if not self._lake.bar_series_ready():
+            return None
+        span = self._lake.bar_spans([ticker], interval).get(ticker)
+        return None if span is None else span[0].date()
+
+    def _sound(
+        self, frame: pd.DataFrame, ticker: str, interval: Interval, as_of: date
+    ) -> pd.DataFrame:
+        """``frame`` without the rows the quality check refuses, judged with
+        no stored history."""
+        if not self._quality.config.enabled:
+            return cast(pd.DataFrame, frame.dropna(subset=list(_PRICE_COLUMNS)))
+        timed = frame
+        if "timestamp" not in frame.columns:
+            timed = frame.assign(timestamp=pd.to_datetime(frame["date"]))
+        batch = self._quality.check(
+            timed,
+            interval=interval,
+            history=pd.DataFrame(),
+            splits=splits_frame(self._lake, [ticker]),
+            as_of=as_of,
+            asset_class=self._lake.get_asset_classes([ticker]).get(ticker),
+        )
+        return cast(pd.DataFrame, frame[~batch.rejected_mask])
 
     def _readjust(self, ticker: str, clean: pd.DataFrame, quality: RunQuality) -> pd.DataFrame:
         """Bring the stored daily bars that ``clean`` does not replace onto

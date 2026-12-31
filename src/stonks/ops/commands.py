@@ -214,9 +214,9 @@ def verify(
         _audit(settings, "backup.verify", backup, "failed", error=str(exc))
         _fail(str(exc))
     report = verify_backup(path)
-    if not report.ok:
-        _audit(settings, "backup.verify", path.name, "failed", problems=report.problems[:20])
-        _fail("\n".join([f"backup {path} FAILED verification:", *report.problems]))
+    if report.findings:
+        _audit(settings, "backup.verify", path.name, "failed", problems=report.findings[:20])
+        _fail("\n".join([f"backup {path} FAILED verification:", *report.findings]))
     _audit(settings, "backup.verify", path.name, "succeeded")
     typer.echo(f"backup {path} OK")
 
