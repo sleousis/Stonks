@@ -420,6 +420,7 @@ class RankingModelService:
         try:
             ranker.save(scratch)
             digest = bundle_sha256(scratch)
+            assert digest is not None  # just saved
             target = scratch.with_name(_version_folder(cutoff.isoformat(), digest))
             if not target.exists() or bundle_sha256(target) != digest:
                 shutil.rmtree(target, ignore_errors=True)
