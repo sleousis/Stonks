@@ -688,6 +688,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/market/instruments` | List Instruments | sign-in |  | [Page_InstrumentView_](#page_instrumentview_) |
 | GET | `/api/market/instruments/{ticker}` | Get Instrument Overview | sign-in |  | [InstrumentOverview](#instrumentoverview) |
 | GET | `/api/market/instruments/{ticker}/filed-accounts` | Get Filed Accounts | sign-in |  | [CompanyFiledAccounts](#companyfiledaccounts) |
+| GET | `/api/market/instruments/{ticker}/filing-text` | Get Filing Text | sign-in |  | [FilingText](#filingtext) |
 | GET | `/api/market/listings` | List Listings | sign-in |  | [ListingsPage](#listingspage) |
 | GET | `/api/market/price-freshness` | Get Price Freshness | sign-in |  | [PriceFreshness](#pricefreshness) |
 
@@ -5214,6 +5215,41 @@ A current report (8-K) a company filed (roadmap 23.13).
 | `name` | string \| null | no |  |
 | `ticker` | string | yes |  |
 | `url` | string \| null | no |  |
+
+### FilingPassage
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `heading` | string \| null | yes |  |
+| `item` | string \| null | yes |  |
+| `link` | string | yes |  |
+| `number` | integer | yes |  |
+| `part` | string \| null | yes |  |
+| `text` | string | yes |  |
+
+### FilingSection
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `heading` | string \| null | yes |  |
+| `item` | string | yes |  |
+| `part` | string \| null | yes |  |
+| `passages` | integer | yes |  |
+
+### FilingText
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `filing` | [CompanyFiling](#companyfiling) \| null | no |  |
+| `forms` | list[string] | no |  |
+| `missing` | "not_us_listed" \| "not_stored" \| "not_known_then" \| "not_set_up" \| "no_text" \| "no_section" \| null | no |  |
+| `next_offset` | integer \| null | no |  |
+| `note` | string \| null | no |  |
+| `passages` | list[[FilingPassage](#filingpassage)] | no |  |
+| `sections` | list[[FilingSection](#filingsection)] | no |  |
+| `ticker` | string | yes |  |
+| `total` | integer | no |  |
 
 ### FillView
 
