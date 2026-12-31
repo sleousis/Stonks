@@ -1,0 +1,9 @@
+kind = "fixed"
+
+[title]
+en = "The assistant reads the results of long tests"
+el = "Ο βοηθός διαβάζει τα αποτελέσματα των μεγάλων δοκιμών"
+
+[body]
+en = "Ask the assistant about a test of a strategy over a year or more and it now gets every figure, with the verdict and the number of trades. Before, a long test could come back cut in the middle. It can also read long lists to the end."
+el = "Ρωτήστε τον βοηθό για μια δοκιμή στρατηγικής ενός έτους ή περισσότερο και πλέον παίρνει όλους τους αριθμούς, μαζί με το συμπέρασμα και το πλήθος των συναλλαγών. Πριν, μια μεγάλη δοκιμή μπορούσε να φτάσει κομμένη στη μέση. Μπορεί επίσης να διαβάσει μεγάλες λίστες ως το τέλος."
