@@ -54,6 +54,7 @@ export TOKEN=stk_...</code></pre>
     <li><a href="#lab">lab</a></li>
     <li><a href="#lab-worker">lab-worker</a></li>
     <li><a href="#live">live</a></li>
+    <li><a href="#live-prices">live-prices</a></li>
     <li><a href="#market">market</a></li>
     <li><a href="#model-versions">model-versions</a></li>
     <li><a href="#notifications">notifications</a></li>
@@ -68,6 +69,7 @@ export TOKEN=stk_...</code></pre>
     <li><a href="#portfolio">portfolio</a></li>
     <li><a href="#price-alerts">price-alerts</a></li>
     <li><a href="#push">push</a></li>
+    <li><a href="#raw-trades">raw trades</a></li>
     <li><a href="#reconcile">reconcile</a></li>
     <li><a href="#records">records</a></li>
     <li><a href="#requests">requests</a></li>
@@ -302,6 +304,11 @@ export TOKEN=stk_...</code></pre>
   <p>Set <code>$PORTFOLIO_ID</code> first.</p>
   <pre tabindex="0"><code>curl -s "$STONKS/api/portfolios/$PORTFOLIO_ID/live/path" \
   -H "Authorization: Bearer $TOKEN"</code></pre>
+  <h2 id="live-prices">live-prices</h2>
+  <h3>Get Live Price Access</h3>
+  <p><code>GET /api/live-prices/access</code>. It needs the <code>settings.read</code> permission.</p>
+  <pre tabindex="0"><code>curl -s "$STONKS/api/live-prices/access" \
+  -H "Authorization: Bearer $TOKEN"</code></pre>
   <h2 id="market">market</h2>
   <h3>Get Breadth</h3>
   <p><code>GET /api/market/breadth</code>. It needs the <code>data.read</code> permission.</p>
@@ -416,6 +423,11 @@ export TOKEN=stk_...</code></pre>
   <h3>Vapid Key</h3>
   <p><code>GET /api/push/vapid-key</code>. Any signed-in user may call it.</p>
   <pre tabindex="0"><code>curl -s "$STONKS/api/push/vapid-key" \
+  -H "Authorization: Bearer $TOKEN"</code></pre>
+  <h2 id="raw-trades">raw trades</h2>
+  <h3>Get Raw Trades</h3>
+  <p><code>GET /api/raw-trades</code>. It needs the <code>operations.run</code> permission.</p>
+  <pre tabindex="0"><code>curl -s "$STONKS/api/raw-trades" \
   -H "Authorization: Bearer $TOKEN"</code></pre>
   <h2 id="reconcile">reconcile</h2>
   <h3>List Reconcile Reports</h3>

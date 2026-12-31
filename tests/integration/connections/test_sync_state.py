@@ -43,6 +43,13 @@ def test_stale_starts_at_two_intervals():
     assert state(record(), edge) == "stale"
 
 
+def test_a_market_holiday_syncs_like_a_night():
+    holiday = datetime(2026, 9, 7, 16, 0, tzinfo=UTC)  # Labor Day, noon in New York
+    off_hours = timedelta(minutes=CONFIG.off_hours_sync_minutes)
+    assert next_sync_after(holiday, CONFIG) - holiday == off_hours
+    assert next_sync_after(NOW, CONFIG) - NOW < off_hours
+
+
 def test_an_imported_file_never_goes_stale():
     assert state(record(provider="csv"), NOW + timedelta(days=400)) == "synced"
 

@@ -36,6 +36,7 @@ import { ApiError } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { DateTimePipe, NumPipe } from '../../shared/format.pipes';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
+import { ExportButton } from '../../shared/ui/export-button';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { JobProgress, JobResult } from '../../shared/ui/job-progress';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -80,6 +81,7 @@ interface MemberRow {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     GuardedSection,
+    ExportButton,
     DataUpdates,
     TranslatePipe,
     PageHeader,
