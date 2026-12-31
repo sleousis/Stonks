@@ -1021,7 +1021,7 @@ def sweep_paper_stops(
     filled, for the caller to record with the run's snapshot
     (:func:`write_as_filled`)."""
     from stonks.backtest.simulated_broker import SimulatedBroker
-    from stonks.production.paper_fills import load_open_bars
+    from stonks.production.paper_fills import load_open_bars, session_time
 
     if lake is None or not stops_recorded(state):
         return []
@@ -1063,7 +1063,12 @@ def sweep_paper_stops(
         )
         for f in broker.trigger_resting():
             factor = factors[f.ticker]
-            fill = replace(f, quantity=f.quantity / factor, price=f.price * factor)
+            fill = replace(
+                f,
+                quantity=f.quantity / factor,
+                price=f.price * factor,
+                filled_at=session_time(f.ticker, bar_day),
+            )
             order = replace(by_id[f.order_client_id], quantity=f.quantity)
             out.append((order_in_new_shares(order, 1.0 / factor), fill))
             _log.info(

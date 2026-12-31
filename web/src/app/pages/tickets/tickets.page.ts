@@ -63,9 +63,11 @@ import {
   planCostText,
   ticketSourceWords,
   ruleLines,
+  destinationWords,
   ticketStatusDetail,
   ticketStatusLook,
 } from './ticket-words';
+import { priceLimitWords } from '../../shared/order-type';
 import { HaltStateService } from '../../core/halts/halt-state.service';
 import { haltHolding } from '../../core/halts/halt-view';
 import { queryState } from '../../core/router/url-state';
@@ -180,9 +182,11 @@ type Group = TicketRun;
                   {{ source(waiting()) }}
                   <span class="count num">{{ waiting().length }}</span>
                 </h2>
-                <span class="head-note">{{
-                  'Each ticket goes to your broker in the window before the next open.' | t
-                }}</span>
+                @if (someSent()) {
+                  <span class="head-note">{{
+                    'What you approve is sent shortly before the next open.' | t
+                  }}</span>
+                }
               </header>
               @for (group of groups(); track group.key) {
                 <section class="run" [attr.aria-labelledby]="'run-' + group.key">
@@ -200,7 +204,15 @@ type Group = TicketRun;
                             sendBy(group.expiresAt, group.tickets[0].exchange_time_zone)
                           }}</span>{{ '. Tickets not approved by then expire.' | t }}</span
                         >
+                        @if (group.tickets[0].sends_to === 'broker_paper') {
+                          <span>{{ "Goes to your broker's paper account" | t }}</span>
+                        }
                       </p>
+                      @if (group.tickets[0].sends_to === 'none') {
+                        <p class="hold callout" data-tone="warn">
+                          {{ destination(group.tickets[0]) }}
+                        </p>
+                      }
                     </div>
                     @if (group.tickets.length > 1 && canApprove()) {
                       <button
@@ -316,11 +328,14 @@ type Group = TicketRun;
                           </div>
                           <p class="price">
                             <span class="cell-label">{{ 'Price' | t }}</span>
-                            @if (t.limit_price) {
+                            @if (t.asked_limit_price; as limit) {
                               {{ 'Limit' | t }}
-                              <span class="num">{{ price(t.limit_price, t) }}</span>
+                              <span class="num">{{ price(limit, t) }}</span>
                             } @else {
                               {{ 'At the open' | t }}
+                              @if (worst(t); as w) {
+                                <span class="worst">{{ w }}</span>
+                              }
                             }
                           </p>
                           <p class="about num" [class.brass]="group.live">
@@ -631,6 +646,9 @@ type Group = TicketRun;
       font-size: var(--text-sm);
       overflow-wrap: anywhere;
     }
+    .run-title .callout {
+      margin-top: var(--space-2);
+    }
     .rules summary {
       display: inline-flex;
       align-items: center;
@@ -691,6 +709,9 @@ type Group = TicketRun;
       }
       .order {
         grid-row: 1 / span 2;
+      }
+      .price .worst {
+        display: block;
       }
       .price {
         grid-column: 2;
@@ -878,6 +899,10 @@ export class TicketsPage {
   protected readonly groups = computed<Group[]>(() =>
     ticketRuns(this.waiting(), this.portfolios.options()),
   );
+  /** At least one waiting run has a broker to go to. */
+  protected readonly someSent = computed(() =>
+    this.groups().some((g) => g.tickets[0].sends_to !== 'none'),
+  );
 
   protected readonly columns: readonly TableColumn<TicketView>[] = [
     { key: 'ticker', label: msg('Order'), mobile: 'title', priority: 1, hoist: 'never' },
@@ -928,6 +953,9 @@ export class TicketsPage {
   ];
   protected readonly key = (t: TicketView) => t.id;
   protected readonly look = ticketStatusLook;
+  protected readonly destination = (t: TicketView) => destinationWords(t);
+  /** The worst price the order may trade at, set by the price band and not by a person. */
+  protected readonly worst = priceLimitWords;
   /** An approved ticket an active halt holds back (REQ-EXEC-TKT-15). */
   protected readonly planCost = planCostText;
   protected readonly held = (t: TicketView) =>

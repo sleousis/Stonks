@@ -32,12 +32,29 @@ describe('order detail', () => {
   });
 
   it('groups the order, its costs and where it came from', () => {
-    const groups = orderDetail(order({ limit_price: 97.5 }), 1.25);
+    const groups = orderDetail(
+      order({
+        order_type: 'limit',
+        limit_price: 97.5,
+        asked_order_type: 'limit',
+        asked_limit_price: 97.5,
+      }),
+      1.25,
+    );
     expect(groups.map((g) => g.title)).toEqual(['Order', 'Costs', 'Source']);
     const items = Object.fromEntries(groups.flatMap((g) => g.items.map((i) => [i.label, i.text])));
     expect(items['Type']).toBe('Limit at $97.50');
     expect(items['Cost']).toBe('$1.25');
     expect(items['Placed by']).toBe('A trading run');
+  });
+
+  it('never shows the price band as a limit the person set (REQ-EXEC-ORD-16)', () => {
+    const banded = { order_type: 'limit', limit_price: 98.01, price_limit: 98.01 };
+    const items = Object.fromEntries(
+      orderDetail(order(banded), null).flatMap((g) => g.items.map((i) => [i.label, i.text])),
+    );
+    expect(items['Type']).toBe('Market');
+    expect(items['Price limit']).toBe('At $98.01 at most. Your risk rules set it.');
   });
 
   it('says market, stop and by hand in words, and leaves an unknown cost out', () => {

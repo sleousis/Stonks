@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import dataclasses
 from datetime import UTC, date, datetime
+from types import SimpleNamespace
 
 import pytest
 
@@ -14,16 +15,20 @@ from stonks.accounts import Role
 from stonks.app.errors import ConflictError
 from stonks.app.manual_orders import ManualOrdersService
 from stonks.app.order_drafts import (
+    SOAK_REFUSAL,
     DraftConflict,
     OrderDraftCreate,
     OrderDraftService,
     order_progress,
 )
 from stonks.assistant import suggested
+from stonks.auth.errors import PermissionDenied
 from stonks.auth.principal import ROLE_SCOPES, Principal
 from stonks.engine.halt_feed import HaltFeed, HaltStatus
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
+from tests.integration.app.live_books import live_system_broker
+from tests.integration.app.multiuser.test_assistant_conduct import _holding
 from tests.integration.app.multiuser.test_assistant_owner_decisions import _named_book, _stage
 from tests.integration.app.multiuser.test_order_drafts_api import _body, _book
 
@@ -95,6 +100,7 @@ def _card(settings, draft_id: str, zone: str = "Europe/Berlin", window=None):
         return suggested.card(
             state,
             draft_id,
+            settings=settings,
             tool_call_id="t1",
             max_order_notional=None,
             max_day_notional=None,
@@ -273,6 +279,64 @@ def test_mkt_9_a_live_book_waits_for_its_submit_window(world, settings):
     assert _row(settings, made.id)["status"] == "pending"  # it keeps waiting
     paper = _draft(world, "r2")
     assert _card(settings, paper.id, window=lambda at: opens)["submitWindowOpensAt"] is None
+
+
+# ---- the default portfolio on a live system broker ------------------------------------------
+
+
+@pytest.fixture
+def owner(world):
+    """The owner's own chat on the default portfolio, at no live stage."""
+    people = {
+        who: dataclasses.replace(world[who], user_id="usr_owner") for who in ("person", "assistant")
+    }
+    return {**world, **people, "pid": "pf_default"}
+
+
+def test_the_default_book_on_a_live_system_broker_reads_live_on_the_card(owner, settings):
+    made = _draft(owner)
+    opens = datetime(2026, 4, 6, 13, 10, tzinfo=UTC)
+    paper = _card(settings, made.id, window=lambda at: opens)
+    assert paper["stamp"] == "PAPER" and paper["submitWindowOpensAt"] is None
+    live_system_broker(settings)
+    live = _card(settings, made.id, window=lambda at: opens)
+    assert live["stamp"] == "LIVE"
+    assert live["submitWindowOpensAt"] == int(opens.timestamp() * 1000)
+
+
+def test_the_default_book_on_a_live_system_broker_drafts_only_after_the_soak(owner, settings):
+    live_system_broker(settings)
+    _holding(settings, "pf_default", {"UP.US": 5})
+    owner["drafts"]._ctx.settings.assistant.envelope.live_suggestions = False
+    with pytest.raises(PermissionDenied) as refused:
+        _draft(owner, side="sell")  # a buy is refused by the stage already
+    assert SOAK_REFUSAL in str(refused.value)
+
+
+def test_the_default_book_on_a_live_system_broker_waits_for_the_submit_window(owner, settings):
+    live_system_broker(settings)
+    after_the_close = datetime(2026, 4, 2, 22, 0, tzinfo=UTC)
+    drafts = owner["drafts"]
+    with SqliteState(settings.state.path) as state, pytest.raises(DraftConflict) as refused:
+        drafts._window_check(state, "pf_default", after_the_close)
+    assert refused.value.code == "window_closed"
+
+
+@pytest.mark.parametrize("live", [False, True])
+def test_a_chat_on_the_default_book_goes_first_before_the_open_when_it_is_live(
+    app, settings, monkeypatch, live
+):
+    from stonks.assistant.runtime.runner import TurnPlan
+    from stonks.production import trading_moments
+
+    monkeypatch.setattr(trading_moments, "in_pre_open_rush", lambda *a: True)
+    if live:
+        live_system_broker(settings)
+    chat = app.state.services.assistant_chat
+    pinned = SimpleNamespace(portfolio_id="pf_default")
+    monkeypatch.setattr(chat.store, "conversation", lambda cid: pinned)
+    plan = TurnPlan("c1", "usr_owner", "t1", "message", 1, 1)
+    assert chat._turn_priority(plan) == ("live_rush" if live else "interactive")
 
 
 # ---- CHAT-MKT-10 ---------------------------------------------------------------------------

@@ -53,6 +53,7 @@ from stonks.plans.runner import Ticketed
 from stonks.portfolio.lots import LotRule, book_lot_rule
 from stonks.portfolio.planner import PlanError, RebalancePlan, plan_rebalance
 from stonks.production.algo_slices import ParentView, list_parents
+from stonks.production.asked_price import ASKED_KEY
 from stonks.production.manual import ManualBook
 from stonks.production.risk import RiskContext, RiskResult
 from stonks.store.state import SqliteState
@@ -386,6 +387,7 @@ class ExecutionService:
                     decision_context={
                         "trigger": PLANNER_TRIGGER,
                         "source": "planner",
+                        ASKED_KEY: {"order_type": "market", "limit_price": None},
                         "plan_key": key,
                         "planned_from": (
                             body.strategy_id if body.source == "strategy" else "targets"
@@ -648,6 +650,7 @@ class ExecutionService:
                         decision_context={
                             "trigger": PLANNER_TRIGGER,
                             "source": "plan",
+                            ASKED_KEY: {"order_type": "market", "limit_price": None},
                             "plan_id": plan_id,
                             "due_date": due.isoformat(),
                             "note": reason,
