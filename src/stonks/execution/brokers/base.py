@@ -57,10 +57,6 @@ class BrokerError(RuntimeError):
     """A broker call failed after retries (or failed non-retryably)."""
 
 
-class UnsupportedTickerError(ValueError):
-    """The ticker cannot be traded through this broker (e.g. non-US listing)."""
-
-
 class LiveTradingRefusedError(RuntimeError):
     """A live (real-money) endpoint was requested without ``allow_live=True``."""
 
@@ -75,6 +71,14 @@ class OrderRejectedError(BrokerError):
     def __init__(self, message: str = "", *, reason: RefusalReason | None = None) -> None:
         self.reason: RefusalReason | None = reason
         super().__init__(message)
+
+
+class UnsupportedTickerError(OrderRejectedError, ValueError):
+    """The ticker cannot be traded through this broker (e.g. non-US listing).
+    For an order that is a refusal like any other: nothing was sent."""
+
+    def __init__(self, message: str = "", *, reason: RefusalReason | None = "not_offered") -> None:
+        super().__init__(message, reason=reason)
 
 
 class StageRefusedError(OrderRejectedError, LiveTradingRefusedError):

@@ -180,12 +180,16 @@ class AssetClassCosts(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    fee_flat: float = Field(default=0.0, ge=0.0)
+    fee_flat: float = Field(
+        default=0.0, ge=0.0, description="Per order, in the instrument's currency."
+    )
     fee_bps: float = Field(default=0.0, ge=0.0)
     half_spread_bps: float = Field(default=0.0, ge=0.0)
     #: The least ``fee_flat + fee_bps`` comes to on one order, in the price's
     #: currency (0: none). A broker commission has its own minimum.
-    fee_min: float = Field(default=0.0, ge=0.0)
+    fee_min: float = Field(
+        default=0.0, ge=0.0, description="The least fee per order, in the instrument's currency."
+    )
     #: The least fee never takes more than this share of the trade's value.
     fee_min_share: float = Field(default=0.01, gt=0.0, le=1.0)
     #: Broker commission schedule (``stonks.backtest.commissions.COMMISSIONS``).

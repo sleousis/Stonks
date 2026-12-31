@@ -114,7 +114,8 @@ def test_a_linked_portfolio_opens_its_connection(settings, state, linked, kind, 
     assert pb.trades_at_broker(state, settings, linked)
     opened = pb.open_portfolio_broker(settings, state, linked, session="api", one_try=True)
     assert opened == "trader"
-    assert seen == [(linked, {"session": "api", "one_try": True})]
+    lake = settings.lake.path  # where an IBKR trader finds a stored FX rate
+    assert seen == [(linked, {"session": "api", "one_try": True, "lake_path": lake})]
     assert pb.open_portfolio_broker(settings, state, linked, trader=lambda a: a.id) == linked
 
 
@@ -136,7 +137,8 @@ def test_a_linked_gateway_is_tried_as_long_as_the_caller_can_wait(
         def __init__(self, _state, config) -> None:
             self.config = config
 
-        def open_trader(self, scope, portfolio_id, *, session):
+        def open_trader(self, scope, portfolio_id, *, session, lake_path):
+            assert lake_path == settings.lake.path
             seen.append((self.config.ibkr.reconnect_deadline_seconds, scope.actor, session))
 
     monkeypatch.setattr("stonks.connections.service.ConnectionService", Service)

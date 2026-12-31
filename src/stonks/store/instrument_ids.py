@@ -30,11 +30,12 @@ import re
 import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 
 import duckdb
 import pandas as pd
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 from stonks.store.duck import registered
 
@@ -71,7 +72,7 @@ def new_id() -> str:
 
 
 def _now() -> datetime:
-    return datetime.now(UTC).replace(tzinfo=None)
+    return SYSTEM_CLOCK.now().replace(tzinfo=None)
 
 
 # ---- reads -----------------------------------------------------------------------------

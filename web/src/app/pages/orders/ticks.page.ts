@@ -3,12 +3,12 @@ import {
   Component,
   computed,
   inject,
-  linkedSignal,
   resource,
   signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { queryPage } from '../../core/router/url-state';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { TickRun } from '../../api/models';
 import { TicksService } from '../../api/ticks.service';
@@ -179,7 +179,7 @@ export class TicksPage {
   protected readonly pageSize = PAGE_SIZE;
   protected readonly statuses = TICK_STATUSES;
   protected readonly status = signal<TickRun['status'] | ''>('');
-  protected readonly offset = linkedSignal({ source: this.status, computation: () => 0 });
+  protected readonly offset = queryPage('page', PAGE_SIZE, () => this.status());
 
   protected readonly ticks = resource({
     params: () => ({ status: this.status() || null, limit: PAGE_SIZE, offset: this.offset() }),

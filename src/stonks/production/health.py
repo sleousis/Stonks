@@ -7,7 +7,8 @@ Checks:
   the latest daily bar is at most ``max_bar_age_days`` calendar days old
   when no calendar knows the exchange (no bars at all is unhealthy). It
   opens the global operational halt once the bar is older than that limit
-  too: a short outage is seen at once and paper goes on (REQ-DATA-LOSS-2);
+  too: a short outage is seen at once and paper goes on (REQ-DATA-LOSS-2).
+  A ticker with a damaged bar file fails like one with no bars;
 - ``coin_freshness:<ticker>`` (with settings): each coin a real-money
   portfolio holds has a daily bar at most ``max_coin_bar_age_days`` old,
   weekends included (REQ-LEAD-COIN-4). It never opens the operational halt;
@@ -38,6 +39,9 @@ Checks:
 - ``deputy`` (with settings): while a portfolio trades real money, a deputy
   who can stop it is named and has signed in lately (REQ-OPS-ABS-1). A
   warning, see :mod:`stonks.production.deputy_check`.
+- ``deputy_practice`` (with settings): the deputy practised stopping a paper
+  portfolio within ``deputy_practice_days`` (REQ-OPS-ABS-6). Always a
+  warning, see :mod:`stonks.production.deputy_practice`.
 - ``notification_backlog``, ``notification_worker`` and
   ``notification_dead`` (REQ-NOTIF-OPS-2): deliveries waiting longer than
   ``delivery_waiting_minutes``, whether a worker delivers, and what was
@@ -91,7 +95,7 @@ from stonks.notify.events import MAX_NAMED, name_some
 from stonks.notify.ops_limit import forget_problem
 from stonks.ops.clock_check import TimeSource
 from stonks.scheduling.freshness import SessionFreshness
-from stonks.store.bars import prices_relation
+from stonks.store.bars import prices_relation, read_without_damaged
 from stonks.store.ingest_runs import owner_gone
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
@@ -102,6 +106,10 @@ _log = get_logger("stonks.production.health")
 #: What everyone reads for a check that crashed. The console looks for the
 #: ``check error`` prefix (``web/src/app/pages/health/health-state.ts``).
 CHECK_CRASHED = "check error: an admin can see the details"
+
+
+#: ``freshness`` of a ticker with a damaged bar file.
+DAMAGED_BARS = "a stored price file is damaged, the next price update fetches it again"
 
 
 @dataclass(frozen=True)
@@ -224,6 +232,7 @@ def _ops_checks(
     budget (:mod:`stonks.production.ops_checks`)."""
     from stonks.production import ops_checks as ops
     from stonks.production.deputy_check import deputy_check
+    from stonks.production.deputy_practice import practice_check
 
     checks: list[HealthCheck] = []
     scheduler = getattr(settings, "scheduler", None)
@@ -243,6 +252,9 @@ def _ops_checks(
             _guard("vendor_budget", lambda: [ops.vendor_budget_check(state, settings, now)])
         )
         checks.extend(_guard("deputy", lambda: [deputy_check(state, settings, config, now)]))
+        checks.extend(
+            _guard("deputy_practice", lambda: [practice_check(state, settings, config, now)])
+        )
     return checks
 
 
@@ -655,16 +667,21 @@ def _freshness(
     so the page is not a wall of red and no halt opens (REQ-OPS-HLT-17)."""
     if not universe:
         return []
-    df = lake.sql(
-        f"SELECT ticker, MAX(date) AS latest FROM {prices_relation(lake, universe)}"
-        " WHERE ticker = ANY(?) GROUP BY ticker",
-        [list(universe)],
+    df, damaged = read_without_damaged(
+        lake,
+        universe,
+        "1d",
+        lambda names: lake.sql(
+            f"SELECT ticker, MAX(date) AS latest FROM {prices_relation(lake, names)}"
+            " WHERE ticker = ANY(?) GROUP BY ticker",
+            [names],
+        ),
     )
     latest: dict[str, date] = {
         ticker: _as_date(day) for ticker, day in zip(df["ticker"], df["latest"], strict=True)
     }
     today = now.astimezone(UTC).date()
-    if not latest and _fresh_install(lake, state):
+    if not latest and not damaged and _fresh_install(lake, state):
         return [
             HealthCheck(name=f"freshness:{t}", ok=False, warning=True, detail=NO_DATA_YET)
             for t in universe
@@ -674,6 +691,9 @@ def _freshness(
     for ticker in universe:
         name = f"freshness:{ticker}"
         last = latest.get(ticker)
+        if ticker in damaged:
+            checks.append(HealthCheck(name=name, ok=False, detail=DAMAGED_BARS))
+            continue
         if last is None:
             checks.append(HealthCheck(name=name, ok=False, detail="no daily bars"))
             continue

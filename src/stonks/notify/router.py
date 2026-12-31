@@ -55,6 +55,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal, get_args
 from urllib.parse import quote
 
+from stonks.i18n import read_catalogues, translated
+from stonks.i18n.reader import reader_language
 from stonks.logging import get_logger
 from stonks.notify.amounts import MARKET_CATEGORIES, hide_amounts, hide_for_category
 from stonks.notify.channels import Channel
@@ -133,13 +135,16 @@ class NotificationRouter:
         secrets = [s for s in self._secrets() if s]
         title = redact_text(event.title, secrets)
         body = redact_text(event.body, secrets)
+        full = tuple(redact_text(t, secrets) for t in event.uncut or (title, body))
         ids: list[int] = []
         deduped: list[str] = []
         deliveries = 0
+        read_catalogues("notifications")
         with self._state.transaction():
             for user_id in self.resolve(event.audience):
                 book = self._book_for(user_id, event, live)
-                out = self._publish_one(user_id, event, title, body, now, book)
+                # transaction-io: the package's word lists, read before this block
+                out = self._publish_one(user_id, event, title, body, full, now, book)
                 if out is None:
                     deduped.append(user_id)
                 else:
@@ -218,7 +223,14 @@ class NotificationRouter:
     # ---- one user ---------------------------------------------------------------
 
     def _publish_one(
-        self, user_id: str, event: Event, title: str, body: str, now: datetime, live: bool | None
+        self,
+        user_id: str,
+        event: Event,
+        title: str,
+        body: str,
+        full: tuple[str, ...],
+        now: datetime,
+        live: bool | None,
     ) -> tuple[int, int] | None:
         key = event.dedupe_key
         if key is not None:
@@ -239,9 +251,24 @@ class NotificationRouter:
                 return None
         sent_title = outgoing_text(stamped_title(title, live), event.category)
         sent_body = outgoing_text(body, event.category)
-        if self._prefs.settings(user_id).hide_amounts:
+        hidden = self._prefs.settings(user_id).hide_amounts
+        if hidden:
             sent_title = hide_for_category(sent_title, event.category)
             sent_body = hide_for_category(sent_body, event.category)
+        language = reader_language(self._state, user_id)
+        if language is not None:
+            # Amounts are masked in the English text, whose words the masks
+            # know, and the masked text is then put in the reader's language.
+            def masked(text: str) -> str:
+                out = outgoing_text(text, event.category)
+                return hide_for_category(out, event.category) if hidden else out
+
+            said_title = in_language(masked(full[0]), language, TITLE_MAX)
+            if said_title is not None:
+                sent_title = stamped_title(said_title, live)
+            sent_body = in_language(masked(full[1]), language, BODY_MAX) or sent_body
+            title = in_language(full[0], language, TITLE_MAX) or title
+            body = in_language(full[1], language, BODY_MAX) or body
         try:
             nid = self._state.execute(
                 "INSERT INTO notification_outbox (user_id, category, level, urgency, title, body,"
@@ -321,6 +348,17 @@ class NotificationRouter:
         return out
 
 
+#: A text in another language may be this much longer than the English one
+#: before it is cut.
+_LONGER = 1.4
+
+
+def in_language(text: str, language: str, limit: int) -> str | None:
+    """``text`` in ``language``, or ``None`` when it has no such words."""
+    said = translated("notifications", text, language)
+    return None if said == text else clean_text(said, round(limit * _LONGER))
+
+
 #: Categories about a person's books: a plain ``10123.00`` in their text is a
 #: book's value, so it is hidden with no currency beside it too.
 BOOK_CATEGORIES = frozenset({"signal", "order", "risk", "fill", "briefing"})
@@ -341,7 +379,7 @@ def stamped_title(title: str, live: bool | None) -> str:
 
     if live is None:
         return title
-    return clean_text(f"{stamp_label(live)} · {title}", TITLE_MAX + 8)
+    return clean_text(f"{stamp_label(live)} · {title}", round(TITLE_MAX * _LONGER) + 8)
 
 
 def portfolio_is_real_money(state: SqliteState, portfolio_id: str) -> bool:

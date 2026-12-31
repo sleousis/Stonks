@@ -22,6 +22,10 @@ import { PrivacyService } from '../core/privacy/privacy.service';
 import { ThemeService } from '../core/theme/theme.service';
 import { type NavItem, NAV_ITEMS, navItemVisible, navViewer } from './nav-items';
 
+/** The palette's sections; the palette translates them where it shows them. */
+const ACTIONS = 'Actions' as const;
+const PAGES = 'Pages' as const;
+
 /**
  * Places below the top level that people jump to directly, named as their
  * tabs and views name them (UX-41): the Strategies views that replaced
@@ -160,7 +164,7 @@ export function registerShellCommands(): void {
     ...NAV_ITEMS.map((item) => ({
       id: `page.${item.path}`,
       label: item.label,
-      group: 'Pages' as const,
+      group: PAGES,
       keywords: [...(item.keywords ?? []), item.workspace.toLowerCase()],
       detail: item.workspace,
       hint: item.key ? `g ${item.key}` : undefined,
@@ -170,7 +174,7 @@ export function registerShellCommands(): void {
     ...SUB_PAGES.map((p) => ({
       id: `page.${p.path}`,
       label: p.label,
-      group: 'Pages' as const,
+      group: PAGES,
       keywords: p.keywords,
       detail: p.workspace,
       hint: p.key ? `g ${p.key}` : undefined,
@@ -240,7 +244,7 @@ export function registerShellCommands(): void {
     {
       id: DRY_RUN_TICK,
       label: msg('Try a dry run'),
-      group: 'Actions',
+      group: ACTIONS,
       keywords: ['trading run', 'dry run', 'practice', 'orders'],
       hint: 'n t',
       visible: allowedTo('operations.run'),
@@ -249,7 +253,7 @@ export function registerShellCommands(): void {
     {
       id: NEW_BACKTEST,
       label: msg('New backtest'),
-      group: 'Actions',
+      group: ACTIONS,
       keywords: ['lab', 'test', 'simulate'],
       hint: 'n b',
       visible: allowedTo('lab.run'),
@@ -258,7 +262,7 @@ export function registerShellCommands(): void {
     {
       id: 'action.stop-trading',
       label: msg('Stop trading'),
-      group: 'Actions',
+      group: ACTIONS,
       keywords: ['kill switch', 'halt', 'emergency'],
       // Only once something trades for you (FR-06); open reads keep it.
       visible: () => viewer.can('killswitch.user') && (session.me() === null || stopVisible()),
@@ -268,7 +272,7 @@ export function registerShellCommands(): void {
       // F136: the way back from a stop. The page holds every resume check.
       id: 'action.resume-trading',
       label: msg('Resume trading'),
-      group: 'Actions',
+      group: ACTIONS,
       keywords: ['kill switch', 'halt', 'resume', 'restart', 'stop and resume'],
       visible: () => viewer.can('killswitch.user') && halts.active().length > 0,
       run: go('/ops/halts'),
@@ -276,7 +280,7 @@ export function registerShellCommands(): void {
     {
       id: 'action.add-person',
       label: msg('Add person'),
-      group: 'Actions',
+      group: ACTIONS,
       keywords: ['user', 'people', 'invite', 'trader', 'account'],
       visible: () => viewer.isAdmin(),
       run: go('/admin/users?add=1'),
@@ -285,7 +289,7 @@ export function registerShellCommands(): void {
       // Open sign-up (5.12): the accounts that wait for an admin.
       id: 'action.new-signups',
       label: msg('Review new sign-ups'),
-      group: 'Actions',
+      group: ACTIONS,
       keywords: ['sign-ups', 'signups', 'approve', 'pending', 'new accounts', 'people'],
       visible: () => viewer.isAdmin(),
       run: go('/admin/users?view=signups'),
@@ -293,8 +297,8 @@ export function registerShellCommands(): void {
     {
       // REQ-UX-AUDIT-2: every recorded action, filtered and exported.
       id: 'action.audit-log',
-      label: 'Open the audit log',
-      group: 'Actions',
+      label: msg('Open the audit log'),
+      group: ACTIONS,
       keywords: ['audit', 'audit trail', 'who did what', 'history of actions', 'export audit'],
       visible: () => viewer.isAdmin(),
       run: go('/admin/audit'),
@@ -302,7 +306,7 @@ export function registerShellCommands(): void {
     {
       id: BACK_UP_NOW,
       label: msg('Back up now'),
-      group: 'Actions',
+      group: ACTIONS,
       keywords: ['backup', 'snapshot', 'restore', 'schedule'],
       visible: allowedTo('operations.run'),
       run: backUpNow,
@@ -310,7 +314,7 @@ export function registerShellCommands(): void {
     {
       id: 'action.theme',
       label: msg('Switch light or dark theme'),
-      group: 'Actions',
+      group: ACTIONS,
       keywords: ['theme', 'dark', 'light', 'appearance'],
       run: () => theme.toggle(),
     },
@@ -319,7 +323,7 @@ export function registerShellCommands(): void {
       // Only the switch to the other language shows; Greek words find both.
       id: 'action.language.el',
       label: msg('Switch to Greek'),
-      group: 'Actions',
+      group: ACTIONS,
       keywords: ['language', 'greek', 'ελληνικά', 'γλώσσα', 'el'],
       visible: () => language.language() !== 'el',
       run: () => language.set('el'),
@@ -327,15 +331,15 @@ export function registerShellCommands(): void {
     {
       id: 'action.language.en',
       label: msg('Switch to English'),
-      group: 'Actions',
+      group: ACTIONS,
       keywords: ['language', 'english', 'αγγλικά', 'γλώσσα', 'en'],
-      visible: () => language.language() === 'el',
+      visible: () => language.language() !== 'en',
       run: () => language.set('en'),
     },
     {
       id: 'action.privacy',
       label: msg('Hide or show money amounts'),
-      group: 'Actions',
+      group: ACTIONS,
       keywords: ['privacy', 'hide', 'amounts', 'money', 'screen share'],
       hint: 'h',
       run: () => privacy.toggle(),
@@ -343,7 +347,7 @@ export function registerShellCommands(): void {
     {
       id: 'action.shortcuts',
       label: msg('Show keyboard shortcuts'),
-      group: 'Actions',
+      group: ACTIONS,
       keywords: ['keys', 'help', 'hotkeys'],
       hint: '?',
       run: () => shortcuts.openHelp(),
@@ -351,7 +355,7 @@ export function registerShellCommands(): void {
     {
       id: 'action.glossary',
       label: msg('Open the glossary'),
-      group: 'Actions',
+      group: ACTIONS,
       keywords: ['help', 'metrics', 'definitions', 'words'],
       run: () => void router.navigateByUrl(GLOSSARY_PATH),
     },

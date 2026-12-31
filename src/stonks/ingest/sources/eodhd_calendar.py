@@ -7,10 +7,13 @@ and ``.../economic-events-data-api``):
 - ``GET /calendar/earnings?from&to&symbols&fmt=json``: ``{"earnings": [{code,
   report_date, date, before_after_market, currency, actual, estimate,
   difference, percent}]}``. ``date`` is the fiscal period end.
-- ``GET /calendar/dividends?filter[date_from]&filter[date_to]&filter[symbol]
-  &page[limit]&page[offset]``: ``{"data": [{date, symbol}], "links":
-  {"next"}}``. Always JSON. Only the ex-date and symbol are documented;
-  amounts and other dates are read when present.
+- ``GET /calendar/dividends``: ``{"data": [{date, symbol}], "links":
+  {"next"}}``, paged by ``page[limit]`` and ``page[offset]``. It needs
+  ``filter[symbol]`` (with ``filter[date_from]`` and ``filter[date_to]`` as
+  bounds) or ``filter[date_eq]``, one exact day. A window without a symbol is
+  answered with HTTP 422, so the whole market is asked a day at a time.
+  Always JSON. Only the ex-date and symbol are documented; amounts and other
+  dates are read when present.
 - ``GET /economic-events?from&to&country&limit&offset&fmt=json``: a list of
   ``{type, comparison, period, country, date, actual, previous, estimate,
   change, change_percentage}``. ``country`` is ISO alpha-2 and ``date`` is
@@ -221,10 +224,18 @@ def _dividend_pages(get: Getter, params: dict[str, str]) -> list[DividendEventRo
 def fetch_dividends(
     get: Getter, start: date, end: date, tickers: Sequence[str] | None
 ) -> list[DividendEventRow]:
-    base = {"filter[date_from]": start.isoformat(), "filter[date_to]": end.isoformat()}
-    if tickers is None:
-        return _dividend_pages(get, base)
+    """Dividend dates from ``start`` to ``end``: one call a day for the whole
+    market, or one a ticker, whichever takes fewer calls for ``tickers``."""
     out: list[DividendEventRow] = []
+    days = (end - start).days + 1
+    if tickers is None or len(tickers) > days:
+        wanted = None if tickers is None else set(tickers)
+        for i in range(days):
+            day = (start + timedelta(days=i)).isoformat()
+            rows = _dividend_pages(get, {"filter[date_eq]": day})
+            out.extend(r for r in rows if wanted is None or r.ticker in wanted)
+        return out
+    base = {"filter[date_from]": start.isoformat(), "filter[date_to]": end.isoformat()}
     for ticker in tickers:
         out.extend(_dividend_pages(get, {**base, "filter[symbol]": ticker}))
     return out

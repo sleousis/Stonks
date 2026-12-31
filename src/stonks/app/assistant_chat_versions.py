@@ -12,11 +12,12 @@ never has two pending drafts.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
 from stonks.assistant import catalog
 from stonks.assistant.chat_store import ChatStore, ConversationRow, MessageRow
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.progress import counted
 
 #: Draft statuses a replaced version can still withdraw.
@@ -141,7 +142,7 @@ def withdraw_replaced(
 ) -> list[str]:
     """Withdraw the confirmed drafts a new version replaces. A draft that was
     decided meanwhile is left as it is. Returns the ids withdrawn."""
-    at = (now or datetime.now(UTC)).isoformat()
+    at = (now or SYSTEM_CLOCK.now()).isoformat()
     done: list[str] = []
     for draft_id in draft_ids:
         cur = state.execute(

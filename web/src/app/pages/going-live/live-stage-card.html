@@ -351,6 +351,7 @@
                           <app-side-tag [side]="o.side" />
                           <span class="num">{{ quantity(o.quantity) }}</span>
                           <strong class="ticker">{{ o.ticker }}</strong>
+                          <app-ticker-name inline [ticker]="o.ticker" />
                         </li>
                       }
                     </ul>

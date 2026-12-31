@@ -146,6 +146,7 @@ const KEY_LABELS: Record<Grouping, string> = {
             } @else {
               @let rows = breakdown.value().groups;
               <app-data-table
+                urlKey="costs"
                 [caption]="
                   'Trade costs {grouping}' | t: { grouping: groupingLabel().toLowerCase() }
                 "

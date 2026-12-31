@@ -37,6 +37,8 @@ uv run python -m tools.benchmark swing                # investments_swing, class
 uv run python -m tools.benchmark tick-full            # 20 strategies, 50 portfolios, 500 tickers
 uv run python -m tools.benchmark tick-reads           # signal phase of 20 strategies on 100 tickers, with a read counter
 uv run python -m tools.benchmark reads --clients 20   # reads by 20 signed-in people
+uv run python -m tools.benchmark reads --aged        # the same on a state file with a year of use in it
+uv run python -m tools.benchmark aged                 # the reads behind Today on a year-old state, and the daily clean-up (warns only)
 uv run python -m tools.benchmark books                # every books page's read with 5,000 fills, against 2 s (warns only)
 uv run python -m tools.benchmark books-large          # journal, tax and behaviour reads with 50,000 fills, against 5 s (warns only)
 uv run python -m tools.benchmark password             # one password hash, against 0.2 to 0.5 s (warns only)
@@ -44,6 +46,7 @@ uv run python -m tools.benchmark actions              # kill switch, ticket appr
 uv run python -m tools.load_jobs                      # reads while lab runs work
 uv run python -m tools.benchmark_gate                 # the CI slowdown gate
 uv run python -m tools.release_bench --report release-bench.md   # the release benchmark on the home PC (warns only)
+uv run python -m tools.backup_load --url URL --token TOKEN   # a backup of the full lake, with the health and order pages read meanwhile
 uv run python -m tools.page_reads --url URL --token TOKEN   # the options and engine pages' reads against 500 ms (warns only)
 uv run python -m tools.benchmark engine                 # every engine book's decision step per minute bar close, 500 tickers, against 5 s (warns only)
 ```
@@ -68,6 +71,10 @@ Machine: AMD Ryzen 9 9950X (16 cores, 32 threads), 31 GB RAM, Windows 11, Python
 So 5,000 tickers over 20 years (100,000 ticker-years) take about 1.2 GB in Parquet or 2.3 GB in DuckDB. Hourly bars have about 7 rows per trading day, so expect about 7 times more per ticker-year (estimate).
 
 The state DB grows by 2 to 4 KB per strategy per tick, plus about 2 KB per extra portfolio. 20 portfolios following 5 strategies added about 70 KB per tick, under 20 MB a year.
+
+### A year of use
+
+A state file gains about 750 trading runs, 130,000 scheduler runs and tens of thousands of notifications a year. `tools.benchmark aged` writes that into a fresh state (338 MB) in about 4 seconds, then times the reads behind Today, the schedule and the audit log. Every read takes under 20 ms on it, against a budget of 100 ms. The daily clean-up of 2,500 old notifications holds the file for at most 0.09 s at a time. Measured on 2026-12-31 on a busy machine.
 
 ### Engine decision step
 
@@ -336,6 +343,18 @@ For each release the owner runs `uv run python -m tools.release_bench --report r
 - **Warns past 20 %.** A figure more than 1.2 times its baseline prints a warning. The command always exits 0, so it never blocks a release (owner decision QUAL11).
 - **Calibrated.** Times are divided by the same calibration run as the slowdown gate. Memory and bytes are compared as they are. Changes under 50 ms, 5 ms of latency or 15 MB are ignored.
 - **Baseline.** One entry per machine under `local-<system>`. With no entry the run passes with a notice. After a release that is meant to be slower, or on a new PC, run it with `--update` and commit the file. `--input FILE` judges a stored `tools.benchmark all` run instead of measuring again.
+
+## Full lake on the home PC
+
+Not measured yet (REQ-OPS-PERF-8, REQ-OPS-PERF-10). The owner runs these on the PC that holds the full lake, with the app running and an admin's API token:
+
+```bash
+uv run python -m tools.backup_load --url http://127.0.0.1:8001 --token $STONKS_API_TOKEN   # backup size and time, health and order pages during it
+uv run stonks backup offsite drill          # restore time from the bucket
+uv run python -m tools.release_bench --report release-bench.md
+```
+
+The first one starts a normal backup, reads `GET /api/health` and `GET /api/orders` until it ends and prints a table to paste here. It exits 1 when the backup takes over 1 hour, a page's p95 is over 500 ms or a read fails.
 
 ## Weekly speed check
 

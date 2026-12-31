@@ -1,4 +1,3 @@
-import type { Mock } from 'vitest';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -6,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import type { PriceAlertEventView, PriceAlertView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
-import { type ConfirmOptions, ConfirmService } from '../../core/confirm/confirm.service';
+import { ToastService } from '../../core/notify/toast.service';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { PriceAlertsPage } from './price-alerts.page';
 import { auditTable } from '../../shared/ui/data-table/table-audit';
@@ -64,7 +63,6 @@ const RULES = [
 describe('PriceAlertsPage', () => {
   let fixture: ComponentFixture<PriceAlertsPage>;
   let http: HttpTestingController;
-  let confirm: Mock<(o: ConfirmOptions) => Promise<boolean>>;
 
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -74,8 +72,6 @@ describe('PriceAlertsPage', () => {
     const session = TestBed.inject(SessionService);
     vi.spyOn(session, 'can').mockReturnValue(true);
     vi.spyOn(session, 'whyNot').mockReturnValue(null);
-    confirm = vi.fn<(o: ConfirmOptions) => Promise<boolean>>(async () => true);
-    vi.spyOn(TestBed.inject(ConfirmService), 'confirm').mockImplementation(confirm);
   });
 
   afterEach(() => http.verify());
@@ -234,13 +230,10 @@ describe('PriceAlertsPage', () => {
     await settle();
   });
 
-  it('asks first, then deletes an alert', async () => {
+  it('deletes an alert at once and puts it back on Undo (REQ-UX-SAFE-9)', async () => {
     const el = await render();
     button(details(el, rows(el)[0]), 'Delete').click();
     const req = await nextRequest(http, '/api/price-alerts/pa_1', 'DELETE');
-    expect(confirm).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Delete the alert AAA.US?', tone: 'danger' }),
-    );
     req.flush(null, { status: 204, statusText: 'No Content' });
     (await nextRequest(http, '/api/price-alerts')).flush(page([RULES[1]]));
     (await nextRequest(http, '/api/price-alerts/events')).flush({
@@ -251,6 +244,21 @@ describe('PriceAlertsPage', () => {
     });
     await settle();
     expect(rows(el)).toHaveLength(1);
+
+    const said = TestBed.inject(ToastService).toasts().at(-1)!;
+    expect(said.message).toBe('Deleted the alert AAA.US.');
+    expect(said.action?.label).toBe('Undo');
+    void said.action!.run!();
+    (await nextRequest(http, '/api/price-alerts/pa_1/restore', 'POST')).flush(RULES[0]);
+    (await nextRequest(http, '/api/price-alerts')).flush(page(RULES));
+    (await nextRequest(http, '/api/price-alerts/events')).flush({
+      items: [],
+      total: 0,
+      limit: 25,
+      offset: 0,
+    });
+    await settle();
+    expect(rows(el)).toHaveLength(2);
   });
 
   it('opens an alert in the editor and saves the change', async () => {

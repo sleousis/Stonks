@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from stonks.accounts import AccountsError, NotFound, Scope
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.notify.channels import Channel
 from stonks.notify.outbox import enqueue
 from stonks.store.state import SqliteState
@@ -72,7 +73,7 @@ def failed_deliveries(
 ) -> list[FailedDelivery]:
     """The caller's dead deliveries of the last 30 days, newest first. The
     channel's error text stays on the server: it is for admins."""
-    cutoff = _iso((now or datetime.now(UTC)) - timedelta(days=RESEND_DAYS))
+    cutoff = _iso((now or SYSTEM_CLOCK.now()) - timedelta(days=RESEND_DAYS))
     rows = state.sql(
         "SELECT d.id, d.channel, o.category, o.title, o.created_at, d.updated_at AS failed_at"
         + _DEAD
@@ -96,7 +97,7 @@ def resend(
     :class:`TooSoon` within a minute of the last one, and ``AccountsError``
     when the channel no longer reaches the caller."""
     user_id = _user(scope)
-    now = now or datetime.now(UTC)
+    now = now or SYSTEM_CLOCK.now()
     with state.transaction():
         rows = state.sql(
             "SELECT d.channel, o.category, o.level, o.urgency, o.title, o.body, o.deep_link,"

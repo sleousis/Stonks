@@ -38,7 +38,7 @@ import { ResearchOnly } from '../../shared/ui/research-only';
         <label>
           <span>{{ 'Model' | t }}</span>
           <select [value]="model()" (change)="model.set($any($event.target).value)">
-            @for (m of models.value() ?? []; track m.name) {
+            @for (m of models.hasValue() ? models.value() : []; track m.name) {
               <option [value]="m.name">{{ m.name }}</option>
             } @empty {
               <option [value]="model()">{{ model() }}</option>

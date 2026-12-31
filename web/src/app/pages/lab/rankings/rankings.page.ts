@@ -72,6 +72,7 @@ import { NEW_RANKING } from './ranking-route';
           </app-empty-state>
         } @else {
           <app-data-table
+            urlKey="rankings"
             [caption]="'Your rankings' | t"
             [rows]="rows()"
             [columns]="columns"

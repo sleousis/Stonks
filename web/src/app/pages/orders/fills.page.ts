@@ -4,12 +4,12 @@ import {
   computed,
   inject,
   input,
-  linkedSignal,
   resource,
   signal,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
+import { queryPage } from '../../core/router/url-state';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import type { FillView, TickRun } from '../../api/models';
@@ -296,7 +296,9 @@ export class FillsPage {
   );
   /** Phones: the filter fields stay folded until Filter is tapped. */
   protected readonly filtersOpen = signal(false);
-  protected readonly offset = linkedSignal({ source: this.filterKey, computation: () => 0 });
+  protected readonly offset = queryPage('page', PAGE_SIZE, this.filterKey, () =>
+    this.portfolioCtx.settled(),
+  );
 
   protected readonly fills = resource({
     params: () => ({

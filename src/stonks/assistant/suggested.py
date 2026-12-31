@@ -9,9 +9,10 @@ when the card is made, so Approvals can quote the request and open the chat.
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.production.live.stamp import book_stamp
 from stonks.production.order_drafts import expire_drafts
 from stonks.store.state import SqliteState
@@ -206,7 +207,7 @@ def status_event(draft_id: str, status: str, *, reason: str | None = None) -> di
     out: dict[str, Any] = {
         "draftId": draft_id,
         "status": CARD_STATUS.get(status, status),
-        "at": int(datetime.now(UTC).timestamp() * 1000),
+        "at": int(SYSTEM_CLOCK.now().timestamp() * 1000),
     }
     if reason:
         out["reason"] = reason
