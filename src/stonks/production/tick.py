@@ -2472,7 +2472,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 ).prices
             )
         moving = [o.ticker for o, _, _ in outcomes] if read_error is not None else ()
-        stop_summary = sync_stops(own_view(after), halt, unsure=(*moving, *unanswered))
+        stop_summary = sync_stops(own_view(after), halt, unsure=moving)
         if book.spec.allow_short:
             # 19.13: the book's own shorts owe the broker's borrow fee since
             # the last accrual, booked so the P&L sees it the day it is owed
@@ -2630,11 +2630,8 @@ def _account_after_orders(
     for attempt in range(_ACCOUNT_READS):
         if attempt:
             sleep(_ACCOUNT_READ_WAIT_SECONDS)
-        run.check_time()
         try:
             return broker.fetch_portfolio(), None
-        except TickTimeoutError:
-            raise
         except Exception as exc:
             error = exc
             run.log.warning(
