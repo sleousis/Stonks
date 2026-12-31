@@ -19,6 +19,7 @@ from rich.table import Table
 from stonks import cli_app_writes as app_writes
 from stonks.cli_common import (
     JSON_FLAG,
+    ExitCode,
     audit_shell,
     check_tickers,
     console,
@@ -494,6 +495,8 @@ def ensure(
             tickers, start_d, end_d, bar_interval
         )
     _print_ensure(report)
+    if report.all_failed:
+        raise typer.Exit(ExitCode.FAILED)
 
 
 @app.command("delete-index-day")

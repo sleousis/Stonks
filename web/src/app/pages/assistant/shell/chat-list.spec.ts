@@ -1,4 +1,5 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
 
 import { AssistantConversationsService } from '../../../api/assistant-conversations.service';
@@ -34,6 +35,7 @@ describe('ChatList', () => {
     TestBed.configureTestingModule({
       imports: [ChatList],
       providers: [
+        provideRouter([]),
         ChatListStore,
         { provide: ConnectivityService, useValue: { online } },
         { provide: CHAT_TABS, useValue: null },
@@ -186,6 +188,7 @@ describe('ChatList', () => {
     TestBed.configureTestingModule({
       imports: [ChatList],
       providers: [
+        provideRouter([]),
         ChatListStore,
         { provide: CHAT_TABS, useValue: null },
         { provide: AssistantConversationsService, useValue: api },

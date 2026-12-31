@@ -94,6 +94,9 @@ class TurnInput:
     #: The person's portfolios as ``(id, name)`` when the chat is not pinned:
     #: with more than one, a call that names none asks which (CHAT-TOOL-7).
     portfolio_choices: tuple[tuple[str, str], ...] = ()
+    #: Nobody is there to answer (a task, a briefing): a question is refused
+    #: with what to do instead, never shown (CHAT-TASK-3).
+    unattended: bool = False
 
 
 @dataclass

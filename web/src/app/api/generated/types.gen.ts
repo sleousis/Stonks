@@ -6365,6 +6365,30 @@ export type CursorPageOrderView = {
 };
 
 /**
+ * DailySchedule
+ *
+ * At a time of the person's own day, every day or on chosen days.
+ */
+export type DailySchedule = {
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Timezone
+     */
+    timezone: string;
+    /**
+     * Type
+     */
+    type?: 'daily';
+    /**
+     * Weekdays
+     */
+    weekdays?: Array<number> | null;
+};
+
+/**
  * DataCoverage
  *
  * Which kinds of data the lake holds at all. Calendars, news,
@@ -34701,6 +34725,30 @@ export type ServiceLevelsView = {
 };
 
 /**
+ * SessionSchedule
+ *
+ * Around the open or the close of an exchange, on its trading days.
+ */
+export type SessionSchedule = {
+    /**
+     * Anchor
+     */
+    anchor?: 'open' | 'close';
+    /**
+     * Calendar
+     */
+    calendar: string;
+    /**
+     * Offsetminutes
+     */
+    offsetMinutes?: number;
+    /**
+     * Type
+     */
+    type?: 'session';
+};
+
+/**
  * SessionTimesView
  */
 export type SessionTimesView = {
@@ -39090,6 +39138,179 @@ export type SystemSettingsView = {
      * REQ-DATA-GOV-4: the data sources, in words, recorded as a personal licence while sign-up is not closed and people reach the install from the internet. Empty: no warning.
      */
     licence_warning?: Array<string>;
+};
+
+/**
+ * TaskRunView
+ */
+export type TaskRunView = {
+    /**
+     * Conversationid
+     */
+    conversationId: string | null;
+    /**
+     * Finishedat
+     */
+    finishedAt: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Manual
+     */
+    manual: boolean;
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Scheduledfor
+     */
+    scheduledFor: string;
+    /**
+     * Startedat
+     */
+    startedAt: string;
+    /**
+     * Status
+     */
+    status: 'running' | 'told' | 'quiet' | 'failed' | 'missed' | 'stopped';
+};
+
+/**
+ * TaskRunsView
+ */
+export type TaskRunsView = {
+    /**
+     * Items
+     */
+    items: Array<TaskRunView>;
+};
+
+/**
+ * TaskStarted
+ */
+export type TaskStarted = {
+    /**
+     * Conversationid
+     */
+    conversationId: string;
+};
+
+/**
+ * TaskView
+ */
+export type TaskView = {
+    /**
+     * Condition
+     */
+    condition: string | null;
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    lastRun: TaskRunView | null;
+    /**
+     * Nextrunat
+     */
+    nextRunAt: string | null;
+    /**
+     * Portfolioid
+     */
+    portfolioId: string | null;
+    /**
+     * Question
+     */
+    question: string;
+    /**
+     * Schedule
+     */
+    schedule: ({
+        type: 'daily';
+    } & DailySchedule) | ({
+        type: 'session';
+    } & SessionSchedule);
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
+ * TaskWrite
+ *
+ * A task as the person sets it. A change sends the whole task again.
+ */
+export type TaskWrite = {
+    /**
+     * Condition
+     */
+    condition?: string | null;
+    /**
+     * Enabled
+     */
+    enabled?: boolean;
+    /**
+     * Portfolioid
+     */
+    portfolioId?: string | null;
+    /**
+     * Question
+     */
+    question: string;
+    /**
+     * Schedule
+     */
+    schedule: ({
+        type: 'daily';
+    } & DailySchedule) | ({
+        type: 'session';
+    } & SessionSchedule);
+    /**
+     * Title
+     */
+    title?: string;
+};
+
+/**
+ * TasksPause
+ */
+export type TasksPause = {
+    /**
+     * Paused
+     */
+    paused: boolean;
+};
+
+/**
+ * TasksView
+ */
+export type TasksView = {
+    /**
+     * Available
+     */
+    available: boolean;
+    /**
+     * Calendars
+     */
+    calendars: Array<string>;
+    /**
+     * Items
+     */
+    items: Array<TaskView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Paused
+     */
+    paused: boolean;
 };
 
 /**
@@ -50398,6 +50619,313 @@ export type GetAssistantStatusResponses = {
 };
 
 export type GetAssistantStatusResponse = GetAssistantStatusResponses[keyof GetAssistantStatusResponses];
+
+export type GetAssistantTasksData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/tasks';
+};
+
+export type GetAssistantTasksErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetAssistantTasksError = GetAssistantTasksErrors[keyof GetAssistantTasksErrors];
+
+export type GetAssistantTasksResponses = {
+    /**
+     * Successful Response
+     */
+    200: TasksView;
+};
+
+export type GetAssistantTasksResponse = GetAssistantTasksResponses[keyof GetAssistantTasksResponses];
+
+export type CreateAssistantTaskData = {
+    body: TaskWrite;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/tasks';
+};
+
+export type CreateAssistantTaskErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CreateAssistantTaskError = CreateAssistantTaskErrors[keyof CreateAssistantTaskErrors];
+
+export type CreateAssistantTaskResponses = {
+    /**
+     * Successful Response
+     */
+    201: TaskView;
+};
+
+export type CreateAssistantTaskResponse = CreateAssistantTaskResponses[keyof CreateAssistantTaskResponses];
+
+export type PauseAssistantTasksData = {
+    body: TasksPause;
+    path?: never;
+    query?: never;
+    url: '/api/assistant/tasks/pause';
+};
+
+export type PauseAssistantTasksErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PauseAssistantTasksError = PauseAssistantTasksErrors[keyof PauseAssistantTasksErrors];
+
+export type PauseAssistantTasksResponses = {
+    /**
+     * Successful Response
+     */
+    200: TasksView;
+};
+
+export type PauseAssistantTasksResponse = PauseAssistantTasksResponses[keyof PauseAssistantTasksResponses];
+
+export type DeleteAssistantTaskData = {
+    body?: never;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/tasks/{task_id}';
+};
+
+export type DeleteAssistantTaskErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DeleteAssistantTaskError = DeleteAssistantTaskErrors[keyof DeleteAssistantTaskErrors];
+
+export type DeleteAssistantTaskResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteAssistantTaskResponse = DeleteAssistantTaskResponses[keyof DeleteAssistantTaskResponses];
+
+export type ChangeAssistantTaskData = {
+    body: TaskWrite;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/tasks/{task_id}';
+};
+
+export type ChangeAssistantTaskErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ChangeAssistantTaskError = ChangeAssistantTaskErrors[keyof ChangeAssistantTaskErrors];
+
+export type ChangeAssistantTaskResponses = {
+    /**
+     * Successful Response
+     */
+    200: TaskView;
+};
+
+export type ChangeAssistantTaskResponse = ChangeAssistantTaskResponses[keyof ChangeAssistantTaskResponses];
+
+export type RunAssistantTaskData = {
+    body?: never;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/tasks/{task_id}/run';
+};
+
+export type RunAssistantTaskErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RunAssistantTaskError = RunAssistantTaskErrors[keyof RunAssistantTaskErrors];
+
+export type RunAssistantTaskResponses = {
+    /**
+     * Successful Response
+     */
+    202: TaskStarted;
+};
+
+export type RunAssistantTaskResponse = RunAssistantTaskResponses[keyof RunAssistantTaskResponses];
+
+export type ListAssistantTaskRunsData = {
+    body?: never;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/assistant/tasks/{task_id}/runs';
+};
+
+export type ListAssistantTaskRunsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListAssistantTaskRunsError = ListAssistantTaskRunsErrors[keyof ListAssistantTaskRunsErrors];
+
+export type ListAssistantTaskRunsResponses = {
+    /**
+     * Successful Response
+     */
+    200: TaskRunsView;
+};
+
+export type ListAssistantTaskRunsResponse = ListAssistantTaskRunsResponses[keyof ListAssistantTaskRunsResponses];
 
 export type GetAssistantToolResultData = {
     body?: never;
