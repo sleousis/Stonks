@@ -685,7 +685,10 @@ class ExecutionService:
             )
             written = _written_tickets(state, todo)
         for order in orders:
-            why = ", ".join(a["reason"] for a in adjustments if a["ticker"] == order.ticker)
+            # a note that leaves the shares alone (the price limit) is no reason
+            why = ", ".join(
+                a.reason for a in risk.adjustments if a.ticker == order.ticker and a.cuts
+            )
             made = written.get(order.ticker)
             out[order.ticker] = (
                 Ticketed(client_id=order.client_id, reason=why or "a risk rule refused it")

@@ -13,6 +13,7 @@ from typing import Any
 
 from stonks.config import SourcesConfig, secret_value
 from stonks.ingest.sources.base import DataSource
+from stonks.production.source_comparison import require_comparison
 
 
 class SourceConfigError(ValueError):
@@ -87,6 +88,10 @@ def build_source(source_id: str, cfg: SourcesConfig) -> DataSource:
     if factory is None:
         raise SourceConfigError(f"unknown source {source_id!r}; choose one of {list(SOURCE_IDS)}")
     source = factory(cfg)
+    try:  # a paid statement source needs its written comparison (REQ-LEAD-HIST-15)
+        require_comparison(source_id, source.statement_terms)
+    except ValueError as exc:
+        raise SourceConfigError(str(exc)) from None
     source.set_answer_guard(cfg.guard)
     return source
 

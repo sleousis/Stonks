@@ -25,6 +25,10 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks data quarantine release` | `POST /api/data/quarantine/{bar_id}/release` |
 | `stonks factors ranking delete` | `DELETE /api/factors/rankings/{ranking_id}` |
 | `stonks factors ranking save` | `POST /api/factors/rankings` |
+| `stonks factors ranking-model delete` | `DELETE /api/factors/ranking-models/{model_id}` |
+| `stonks factors ranking-model save` | `POST /api/factors/ranking-models` |
+| `stonks factors ranking-model train` | `POST /api/factors/ranking-models/{model_id}/train` |
+| `stonks factors ranktest` | `POST /api/factors/rank-tests` |
 | `stonks halts clear` | `POST /api/halts/{halt_id}/clear` |
 | `stonks halts kill` | `POST /api/halts/kill` |
 | `stonks halts resume` | `POST /api/halts/{halt_id}/resume` |
@@ -43,6 +47,7 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks ingest backfill start` | `POST /api/ingest/backfill/start` |
 | `stonks ingest borrow` | `POST /api/ingest/runs` |
 | `stonks ingest edgar` | `POST /api/ingest/runs` |
+| `stonks ingest europe` | `POST /api/ingest/runs` |
 | `stonks ingest fundamentals` | `POST /api/ingest/runs` |
 | `stonks ingest funds` | `POST /api/ingest/runs` |
 | `stonks ingest fx` | `POST /api/ingest/runs` |
@@ -145,7 +150,6 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks db init` | The app migrates both databases itself when it starts. |
 | `stonks factors bench` | It only counts its trials in the ledger. The app has no bench job yet. |
 | `stonks factors rank-gap` | It only counts its two runs in the ledger. The app has no job for it yet. |
-| `stonks factors ranktest` | It only counts its test in the ledger. The app has no rank test job yet. |
 | `stonks halts drill` | It works on a scratch copy and a simulated broker, so nothing real stops. |
 | `stonks ideas run` | It tests the shipped ideas on a copy of the lake. The results are files of the source code. |
 | `stonks live reconcile` | The app does it by itself before it sends orders. |
@@ -312,14 +316,22 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/deploys/commands` | - |
 | `POST /api/deploys/rollback` | - |
 | `POST /api/factors/check` | - |
+| `POST /api/factors/rank-tests` | `stonks factors ranktest` |
+| `POST /api/factors/ranking-models` | `stonks factors ranking-model save` |
+| `DELETE /api/factors/ranking-models/{model_id}` | `stonks factors ranking-model delete` |
+| `POST /api/factors/ranking-models/{model_id}/train` | `stonks factors ranking-model train` |
 | `POST /api/factors/rankings` | `stonks factors ranking save` |
 | `DELETE /api/factors/rankings/{ranking_id}` | `stonks factors ranking delete` |
 | `PATCH /api/factors/rankings/{ranking_id}` | - |
+| `POST /api/factors/rankings/{ranking_id}/explain` | - |
 | `POST /api/factors/rankings/{ranking_id}/scores` | - |
+| `POST /api/factors/rankings/{ranking_id}/scores/jobs` | - |
 | `POST /api/factors/sources` | - |
 | `POST /api/factors/tearsheets` | - |
 | `POST /api/factors/values` | - |
 | `POST /api/factors/values/jobs` | - |
+| `POST /api/filing-review` | - |
+| `PUT /api/filing-review/figures/{figure_id}` | - |
 | `POST /api/halts/kill` | `stonks halts kill` |
 | `POST /api/halts/strategy-stops` | - |
 | `POST /api/halts/strategy-stops/{stop_id}/resume` | - |
@@ -337,7 +349,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/ingest/backfill/start` | `stonks ingest backfill run`, `stonks ingest backfill start` |
 | `POST /api/ingest/backfill/topup` | - |
 | `POST /api/ingest/jobs/{job_id}/cancel` | - |
-| `POST /api/ingest/runs` | `stonks ingest prices`, `stonks ingest fundamentals`, `stonks ingest metadata`, `stonks ingest intraday`, `stonks ingest macro`, `stonks ingest tvl`, `stonks ingest fx`, `stonks ingest borrow`, `stonks ingest funds`, `stonks ingest edgar`, `stonks ingest aggregate`, `stonks ingest all-intervals`, `stonks audit statements`, `stonks options ingest` |
+| `POST /api/ingest/runs` | `stonks ingest prices`, `stonks ingest fundamentals`, `stonks ingest metadata`, `stonks ingest intraday`, `stonks ingest macro`, `stonks ingest tvl`, `stonks ingest fx`, `stonks ingest borrow`, `stonks ingest funds`, `stonks ingest edgar`, `stonks ingest europe`, `stonks ingest aggregate`, `stonks ingest all-intervals`, `stonks audit statements`, `stonks options ingest` |
 | `POST /api/insights/together` | - |
 | `POST /api/jobs/{job_id}/cancel` | - |
 | `POST /api/jobs/{job_id}/stream-token` | - |

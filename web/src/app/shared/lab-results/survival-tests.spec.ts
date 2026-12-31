@@ -72,6 +72,33 @@ describe('testReason', () => {
   });
 });
 
+describe('the figures of a ranking strategy', () => {
+  const say = (test_id: string, notes: string) => testReason({ test_id, passed: true, notes });
+
+  it('compares the run with and without the separate sell rank', () => {
+    expect(
+      say(
+        'rank_gap',
+        'With the separate sell rank the book traded 3.1 times its size a year, paid 0.40% in costs and returned +8.20%. Without it: 6.0 times, 0.90% and +7.10%.',
+      ),
+    ).toBe(
+      'With the sell rank it traded 3.1 times its size a year, paid 0.40% in costs and returned +8.20%. Without it: 6.0 times, 0.90% and +7.10%.',
+    );
+    expect(say('rank_gap', 'n/a: the strategy has no separate sell rank')).toBe(
+      'It has no separate sell rank to compare.',
+    );
+  });
+
+  it('says how much money its costs allow', () => {
+    expect(say('capacity', 'Costs double from 0.52% to 1.04% a year at about 48,000,000.')).toBe(
+      'Its costs double, from 0.52% to 1.04% a year, at about 48,000,000.',
+    );
+    expect(say('capacity', 'n/a: the strategy paid no costs')).toBe(
+      'It paid no trading costs, so there is no amount.',
+    );
+  });
+});
+
 describe('model against the plain average', () => {
   const r = (passed: boolean) => ({
     test_id: 'model_vs_equal_weight',

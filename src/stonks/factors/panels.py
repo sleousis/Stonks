@@ -86,10 +86,11 @@ class FactorEngine:
         nothing is kept or the lake cannot say."""
         if self.cache is None and not isinstance(factor, ScorecardFactor):
             return None
-        warm = warmup_days(factor.lookback_bars, request.interval)
+        warm = max(warmup_days(factor.lookback_bars, request.interval), factor.bar_days)
+        others = [t for t in factor.reference_tickers if t not in request.universe]
         return data_fingerprint(
             self.lake,
-            request.universe,
+            [*request.universe, *others],
             request.interval.code,
             day_start(request.start - timedelta(days=warm)),
             day_end(request.end),

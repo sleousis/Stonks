@@ -1021,6 +1021,8 @@ _TEST_NAMES = {
     "stress": "Rough conditions",
     "forecast_skill": "Beats simple forecasts",
     "model_vs_equal_weight": "Beats the plain average of its factors",
+    "rank_gap": "With and without the sell rank",
+    "capacity": "Room to grow",
     "lookahead": "No peeking ahead",
 }
 

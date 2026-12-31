@@ -202,12 +202,32 @@ class EdgarSourceConfig(BaseModel):
     licence: SourceLicence = "commercial"
 
 
+class EuropeanFilingsConfig(BaseModel):
+    """The free index of European yearly reports (``stonks ingest europe``,
+    REQ-LEAD-HIST-14). No key. The index asks a client that reads it
+    routinely to name a contact in its user agent, for example ``"stonks
+    jane@example.com"``. It is optional and not a secret."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_agent: str = ""
+    base_url: str = "https://filings.xbrl.org"
+    timeout_seconds: float = Field(default=120.0, gt=0.0)
+    max_retries: int = Field(default=3, ge=0, le=10)
+    min_request_interval_seconds: float = Field(default=1.0, ge=0.5)
+    #: The largest answer taken. One year's index lists every report of it.
+    max_answer_mb: int = Field(default=256, ge=1, le=2048)
+    #: Its terms put no limit on how the data is used.
+    licence: SourceLicence = "commercial"
+
+
 class SourcesConfig(BaseModel):
     eodhd: EodhdSourceConfig = EodhdSourceConfig()
     yahoo: YahooSourceConfig = YahooSourceConfig()
     defillama: DefiLlamaSourceConfig = DefiLlamaSourceConfig()
     ibkr_borrow: IbkrBorrowSourceConfig = IbkrBorrowSourceConfig()
     edgar: EdgarSourceConfig = EdgarSourceConfig()
+    european_filings: EuropeanFilingsConfig = EuropeanFilingsConfig()
     #: ``[sources.guard]``: size limits every source applies to vendor
     #: answers (REQ-DATA-SRC-14).
     guard: AnswerGuardConfig = AnswerGuardConfig()

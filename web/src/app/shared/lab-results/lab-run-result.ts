@@ -7,6 +7,7 @@ import { MISSING, formatDate, formatNumber } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { humanize } from '../ui/param-form/param-spec';
+import { rankingParam } from '../ranking-param';
 import { strategyDisplayName, strategyKindName } from '../strategy-names';
 import { splitMetrics } from '../metrics';
 import { HelpTip } from '../ui/help-tip';
@@ -107,7 +108,7 @@ export function heldUp(r: Pick<LabRunView, 'verdict' | 'robustness'>): boolean {
 
 function paramText(v: unknown): string {
   if (typeof v === 'number') return formatNumber(v);
-  if (typeof v === 'string') return v;
+  if (typeof v === 'string') return rankingParam(v) ?? v;
   return JSON.stringify(v);
 }
 

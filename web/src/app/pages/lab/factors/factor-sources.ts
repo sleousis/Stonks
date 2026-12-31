@@ -21,7 +21,7 @@ const STATEMENT = {
   cash_flow_statement: msg('cash flow statement'),
 } as Record<string, string>;
 
-const GRADE = {
+export const GRADE = {
   as_filed: msg('read from the filing'),
   seen_live: msg('kept at filing'),
   loaded_later: msg('loaded later'),

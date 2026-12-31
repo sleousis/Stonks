@@ -56,6 +56,8 @@ SPECIAL: dict[str, dict[str, Any]] = {
     "records": {"start_date": "2026-12-07"},
     "record_private": {"kind": "session", "session": "2026-12-07"},
     "record_public": {"kind": "session", "session": "2026-12-07"},
+    # a trigger writes each system's first version with the system
+    "ranking_versions": {"version": 2},
 }
 _IN_LIST = r"\b{column}\"?\s+IN\s*\(([^)]*)\)"
 
