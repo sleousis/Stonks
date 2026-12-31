@@ -342,25 +342,19 @@ def _check_cross_units(node: Node) -> None:
 
 
 def next_open_label(horizon: int) -> Node:
-    """The forward return from the next open over ``horizon`` bars,
-    ``Ref($open, -(h+1)) / Ref($open, -1) - 1``: the score at ``t`` sees
-    ``t``'s close and trades at the next open (the signal_eval convention).
-    For evaluation only."""
+    """The forward return from the next open over ``horizon`` of a name's
+    own bars, ``Ref($open, -(h+1)) / Ref($open, -1) - 1``: the score at ``t``
+    sees ``t``'s close and trades at the next open. An open of zero or less
+    is no price, the rule of :mod:`stonks.features.forward_returns`. For
+    evaluation only."""
     if horizon < 1:
         raise ValueError(f"horizon must be >= 1 bar, got {horizon}")
-    return Call(
-        "Sub",
-        (
-            Call(
-                "Div",
-                (
-                    Call("Ref", (Field("open"), Const(float(-(horizon + 1))))),
-                    Call("Ref", (Field("open"), Const(-1.0))),
-                ),
-            ),
-            Const(1.0),
-        ),
-    )
+    opens = Call("Mask", (Field("open"), Call("Gt", (Field("open"), Const(0.0)))))
+
+    def later(bars: int) -> Node:
+        return Call("Ref", (opens, Const(float(-bars))))
+
+    return Call("Sub", (Call("Div", (later(horizon + 1), later(1))), Const(1.0)))
 
 
 def _count(counter: list[int]) -> None:

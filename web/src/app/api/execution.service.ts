@@ -9,7 +9,7 @@ import {
   listExecutionAlgos,
   planRebalance,
   setExecutionAlgo,
-} from './generated/sdk.gen';
+} from './generated/sdk/execution.gen';
 import type { AlgoSettingUpdate, PlanConfirm, PlanRequest } from './generated/types.gen';
 
 /**

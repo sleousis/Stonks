@@ -1,5 +1,6 @@
 import type { StrategyStatus } from '../../api/models';
 import { msg, t } from '../../core/i18n/translate';
+import { OVERRIDE_WORD } from '../../shared/governance-labels';
 import type { PillTone } from '../../shared/ui/status-pill';
 
 /**
@@ -17,13 +18,13 @@ export interface Decision {
   tone: PillTone;
   /** One line of evidence: trial days and tests. */
   evidence: string;
-  /** A quiet tag next to the pill ("override"), or null. */
-  tag: string | null;
 }
 
 /** What a decision is built from: the leaderboard row's fields, or fewer. */
 export interface DecisionInput {
   status: StrategyStatus | string;
+  /** Approved without a passing check, by the status log (U-14). */
+  approved_by_override?: boolean | null;
   /** The approval check's result, when known. */
   golive_passed?: boolean | null;
   survival_passed?: number | null;
@@ -37,7 +38,7 @@ const LABELS: Readonly<Record<DecisionId, string>> = {
   more_data: msg('Needs more data'),
   failed: msg('Failed tests'),
   approved: msg('Approved'),
-  override: msg('Approved'),
+  override: OVERRIDE_WORD,
   retired: msg('Retired'),
 };
 
@@ -79,13 +80,12 @@ export function decisionOf(input: DecisionInput): Decision {
     label: t(LABELS[id]),
     tone: TONES[id],
     evidence: evidenceLine(input),
-    tag: id === 'override' ? t('by override') : null,
   };
 }
 
 function decisionId(input: DecisionInput): DecisionId {
   if (input.status === 'retired') return 'retired';
-  if (input.status === 'active') return input.golive_passed === false ? 'override' : 'approved';
+  if (input.status === 'active') return input.approved_by_override ? 'override' : 'approved';
   const total = input.survival_total ?? 0;
   if (total > 0 && (input.survival_passed ?? 0) < total) return 'failed';
   if (input.golive_passed === true) return 'ready';

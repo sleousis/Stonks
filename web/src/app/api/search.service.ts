@@ -2,7 +2,9 @@ import { Injectable } from '@angular/core';
 
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
-import { listInstruments, listJobs, listStrategies } from './generated/sdk.gen';
+import { listJobs } from './generated/sdk/jobs.gen';
+import { listInstruments } from './generated/sdk/market.gen';
+import { listStrategies } from './generated/sdk/strategies.gen';
 import type { ListInstrumentsData } from './models';
 
 /** The asset classes an instrument search can be narrowed to. */

@@ -7,7 +7,7 @@ import {
   getSystemChecklist,
   updateOnboarding,
   updateOnboardingStep,
-} from './generated/sdk.gen';
+} from './generated/sdk/onboarding.gen';
 import type { OnboardingStepView, StepUpdate } from './models';
 
 export type OnboardingStepId = OnboardingStepView['id'];

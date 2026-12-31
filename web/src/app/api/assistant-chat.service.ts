@@ -32,7 +32,7 @@ import {
   undoAssistantToolCall,
   updateAssistantConversation,
   updateAssistantQueueItem,
-} from './generated/sdk.gen';
+} from './generated/sdk/assistant.gen';
 import type {
   ConversationDetailView,
   CreatedObjectView,

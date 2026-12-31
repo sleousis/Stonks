@@ -20,7 +20,12 @@
     { "id": "kill-switch", "re": "\\bkill switch(es)?\\b", "say": "Stop trading" },
     { "id": "incubating", "re": "\\bincubat(e|es|ed|ing|ion)\\b", "say": "On trial" },
     { "id": "go-live", "re": "\\bgo live\\b", "say": "Approve, or Going live for a portfolio" },
-    { "id": "paper-trading", "re": "\\bpaper trading strateg", "say": "strategies on trial" }
+    { "id": "paper-trading", "re": "\\bpaper trading strateg", "say": "strategies on trial" },
+    {
+      "id": "who-may-follow",
+      "re": "\\b(people|anyone|nobody|others) can (no longer )?follow (it|them)\\b",
+      "say": "what a follow does: Alerts only works on trial too, Paper trades once approved"
+    }
   ],
   "live": [
     "\\bgoing live\\b",

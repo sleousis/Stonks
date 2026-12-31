@@ -2,7 +2,11 @@ import { Injectable } from '@angular/core';
 
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
-import { getLatestPrices, getLivePriceAccess, recordLivePriceAnswer } from './generated/sdk.gen';
+import {
+  getLatestPrices,
+  getLivePriceAccess,
+  recordLivePriceAnswer,
+} from './generated/sdk/live-prices.gen';
 import type { LivePriceAnswerRequest } from './models';
 
 /** The latest price of each ticker, and who may see live ones. */

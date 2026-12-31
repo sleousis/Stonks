@@ -1,24 +1,13 @@
-import { humanize } from '../../shared/ui/param-form/param-spec';
 import { msg, t } from '../../core/i18n/translate';
+import { humanize } from '../../shared/humanize';
+import { sourceLabel } from '../../shared/source-label';
 
 /**
  * Trader words for data updates (UX-19, UX-66): the data providers, what an
  * update fetches, and how it ended. Data, Health and Universes all name them
  * through here, so no raw `eodhd`, `prices` or `ok` reaches the screen.
  */
-export const SOURCE_LABELS: Readonly<Record<string, string>> = {
-  eodhd: 'EODHD',
-  yahoo: 'Yahoo Finance',
-  defillama: 'DefiLlama',
-};
-
-/** "EODHD" for `eodhd`; an unknown provider is humanized. */
-export function sourceLabel(id: string | null | undefined): string {
-  if (!id) return '';
-  // The canned source of a demo install: never "Fake".
-  if (id === 'fake') return t('Demo data');
-  return SOURCE_LABELS[id] ?? humanize(id);
-}
+export { sourceLabel };
 
 /** Who last wrote a price series: a provider, the live feed, or Stonks itself. */
 export function writerLabel(source: string): string {

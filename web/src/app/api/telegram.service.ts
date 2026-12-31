@@ -1,7 +1,11 @@
 import { Injectable } from '@angular/core';
 
 import { unwrap } from './api-call';
-import { createTelegramLinkCode, deleteTelegramLink, getTelegramLink } from './generated/sdk.gen';
+import {
+  createTelegramLinkCode,
+  deleteTelegramLink,
+  getTelegramLink,
+} from './generated/sdk/telegram.gen';
 
 /**
  * Your Telegram link: its status, a one-time code to send the bot as

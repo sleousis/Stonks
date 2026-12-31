@@ -12,7 +12,7 @@ import {
   previewStatementImport,
   saveStatementMapping,
   undoStatementImport,
-} from './generated/sdk.gen';
+} from './generated/sdk/statement-imports.gen';
 import type { SavedMappingRequest, StatementImportRequest } from './models';
 
 /** CSV statements for brokers without an API: preview, import, undo (roadmap 23.17). */

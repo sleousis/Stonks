@@ -3,6 +3,7 @@ import { Injectable } from '@angular/core';
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import { t } from '../core/i18n/translate';
 import { unwrap, withTimeout } from './api-call';
+import { listDataJobs } from './generated/sdk/data-rules.gen';
 import {
   getBars,
   getCompanyAnalysts,
@@ -15,13 +16,12 @@ import {
   getMarketBreadth,
   getPriceFreshness,
   listCoverage,
-  listDataJobs,
   listIndices,
   getInstrumentNames,
   getInstrumentOverview,
   listInstruments,
   startIndexFetch,
-} from './generated/sdk.gen';
+} from './generated/sdk/market.gen';
 import type {
   GetCompanyHoldersData,
   GetCompanyInsidersData,

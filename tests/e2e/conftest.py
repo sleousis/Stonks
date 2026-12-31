@@ -69,12 +69,10 @@ class Refusal:
         return status == self.status and re.search(self.path, url) is not None
 
 
-#: Failed requests every signed-out visit makes on purpose. Anything else
-#: the console gets refused is an app issue: list it in docs/testing.md and
-#: here until it is fixed.
-KNOWN_NOISE: tuple[Refusal, ...] = (
-    Refusal(401, r"/api/auth/me$", "signed out: the console asks who is signed in"),
-)
+#: Failed requests every visit makes. None today: a console with nobody signed
+#: in no longer asks ``/api/auth/me``. Anything the console gets refused is an
+#: app issue: list it in docs/testing.md and here until it is fixed.
+KNOWN_NOISE: tuple[Refusal, ...] = ()
 
 
 #: axe violations the console has today, by (page path, rule). Each is an app
@@ -348,6 +346,16 @@ def filter_long_table(page: Page, text: str) -> None:
     box = page.get_by_role("searchbox")
     if box.count():
         box.first.fill(text)
+
+
+def open_fold(page: Page, name: str) -> None:
+    """Open a fold of Going live (``settings``, ``record`` or ``limits``).
+    All start closed, unless the address names a section inside one."""
+    fold = page.locator(f"#{name}-fold")
+    expect(fold).to_be_visible()
+    if fold.get_attribute("open") is None:
+        fold.locator("> summary").click()
+    expect(fold).to_have_attribute("open", "")
 
 
 def settle(page: Page) -> None:

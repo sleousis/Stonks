@@ -79,8 +79,8 @@ class StrategyFigures(BaseModel):
     )
     too_early: bool = Field(
         default=False,
-        description="On trial for fewer days than min_days: say 'Day N of at least M', "
-        "never the return or the Sharpe ratio.",
+        description="Fewer days on its test book than min_days, whatever its status: say "
+        "'Day N of at least M', never the return or a ratio such as the Sharpe.",
     )
     stale: bool = Field(default=False, description="Older than one trading day.")
     stale_reason: StaleReason | None = Field(
@@ -158,6 +158,13 @@ class _Run:
     summary: dict[str, Any]
 
 
+def _too_early(status: str, days: int, min_days: int) -> bool:
+    """Too few days to quote a result, in every status: an approval by
+    override makes four days no more telling (U-06). A strategy that is not
+    on trial and has no test book has nothing to be early about."""
+    return days < min_days and (days > 0 or status == "shadow")
+
+
 class FigureReader:
     """Reads how each strategy's figures stand, for one answer: the runs and
     the halts are read once and shared by every row."""
@@ -192,7 +199,7 @@ class FigureReader:
             as_of=as_of,
             days=len(rows),
             min_days=min_days,
-            too_early=handle.status == "shadow" and len(rows) < min_days,
+            too_early=_too_early(handle.status, len(rows), min_days),
             stale=stale,
             stale_reason=self._why_old(handle.id, as_of) if stale and as_of else None,
             trials=load_provenance(handle.artifact_path).trials,
