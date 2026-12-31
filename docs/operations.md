@@ -903,7 +903,7 @@ What alerts:
 | Source | Level | When |
 |--------|-------|------|
 | tick | error | The tick raised (recorded as `error`, exit non-zero). |
-| tick | warning | Status `partial` (naming each failed portfolio and its error), or the broker rejected orders. |
+| tick | warning | Status `partial` (naming each failed portfolio and its error), or the broker rejected orders. When the account cannot be read after its orders went out, three tries in a row, the run is `partial` with `account_read_failed`: the day keeps the value from the start of the run, working stops stay, and the portfolio's owner is told. |
 | tick | warning | A corporate action waits for its ex-date bar. |
 | health (scheduled job and `health --notify`) | error | A check failed. The alert says what broke, whether trading was stopped, and links the runbook for each check. It alerts again only when the failing checks or their details change, or once a day while they stay the same. A warning check never alerts. |
 | health | info | The checks pass again after an alert ("stonks health check recovered"), sent once. |
