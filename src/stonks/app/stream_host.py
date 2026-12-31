@@ -148,6 +148,8 @@ def build_lane_runner(
         clock=clock,
         gap_store=StateGapStore(ctx.state),
         last_stored=last_stored,
+        # an admin's change in the console reaches the running stream
+        raw_trades=lambda: ctx.settings.raw_trades,
     )
 
 

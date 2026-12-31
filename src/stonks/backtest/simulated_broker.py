@@ -159,6 +159,8 @@ class SimulatedBroker:
         #: Book currency per unit of the instrument's (``set_prices(rates=)``).
         self._rates: dict[str, float] = {}
         self._unfilled: dict[str, float] = {}
+        #: Half spread of the recorded quote an order fills against, in bps.
+        self._quoted: dict[str, float] = {}
         #: Good till cancelled stops waiting for a bar that reaches them.
         self._resting: dict[str, Order] = {}
         #: (settlement date, proceeds) of sales not yet settled.
@@ -314,6 +316,8 @@ class SimulatedBroker:
 
         decision = self._fill_model.decide(order, self._quote(order.ticker, open_, decided_at))
         self._unfilled[order.client_id] = decision.carry
+        if decision.half_spread_bps is not None:
+            self._quoted[order.client_id] = decision.half_spread_bps
         if decision.quantity <= 0 or decision.price is None:
             _log.debug(
                 "order_not_filled",
@@ -575,7 +579,14 @@ class SimulatedBroker:
             adv=self._stats.get(ticker, _NO_STATS).adv,
             gap_days=gap,
             bar_days=self._bar_days,
+            start=self._bar_start(),
         )
+
+    def _bar_start(self) -> datetime | None:
+        """Start of the bar orders fill in, known for intraday bars only."""
+        if self._interval is None or not self._interval.is_intraday or self._as_of is None:
+            return None
+        return self._fill_time()
 
     def _cost(self, order: Order, price: float, quantity: float) -> TradeCost:
         stats = self._stats.get(order.ticker, _NO_STATS)
@@ -591,6 +602,7 @@ class SimulatedBroker:
                 adv=stats.adv,
                 sigma_daily=stats.sigma_daily,
                 half_spread_bps=stats.half_spread_bps,
+                quoted_half_spread_bps=self._quoted.get(order.client_id),
                 periods_per_year=self._periods_per_year(order.ticker),
                 day=self._trade_day(),
                 fx_rate=rate,

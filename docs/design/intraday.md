@@ -124,6 +124,8 @@ flowchart LR
 | Live | Marketable limit day orders at IBKR, collared by the price band (`price_band` rule), `tif = day`, never outside regular hours. Fills come from executions, as in Phase 19. |
 | TCA | Decision price is the bar close. Arrival price is the next minute's open (section 16). The gap between backtest and live is recorded per order (P22). |
 
+An intraday backtest can fill from stored trades and quotes where they exist, and states the share that did ([raw trades](../raw-trades.md)). Decisions stay on bars of a minute or longer.
+
 ## 6. Safety
 
 Built in 21.3.2 and run by the engine process on every bar close (section 13). The four intraday rules are always on for an engine book, with the defaults of `engine/book_defaults.py` (REQ-LEAD-INTRA-3): nothing new is bought at 2% under the session's high, nothing at all is sent at 3%, buys are half size from 1%, a bar older than 180 seconds opens nothing, and 30 orders a minute or 300 a day are the most. A value under `[production.risk.rules.*]` takes the place of a default and cannot turn a rule off. Overrides only tighten. Engine books use `[production.risk]` tightened by the owner's, the portfolio's and each follow's limits, the same way the daily run builds a portfolio's book.

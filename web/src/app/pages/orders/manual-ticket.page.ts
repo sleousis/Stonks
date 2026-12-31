@@ -58,7 +58,7 @@ import {
 import { OrderStatus } from './order-status';
 import { TaxPreviewPanel, type TaxQuestion } from './tax-preview';
 import { costsLine } from '../../shared/ui/order-costs';
-import { brokerCostLines, brokerQuoteLine } from './broker-preview';
+import { bookLines, brokerCostLines, brokerQuoteLine } from './broker-preview';
 import { type HasUnsavedChanges, warnBeforeUnload } from '../../core/router/unsaved-changes';
 
 type Side = 'buy' | 'sell';
@@ -247,7 +247,7 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
   });
   // Every ticket, paper included, says what the order should cost (REQ-UX-MONEY-8).
   lines.push(costsLine(r.estimated_costs?.total ?? null, currency, r.estimated_costs?.taxes));
-  return [...lines, ...brokerCostLines(r)];
+  return [...lines, ...bookLines(r), ...brokerCostLines(r)];
 }
 
 /**

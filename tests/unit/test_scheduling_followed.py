@@ -13,7 +13,7 @@ from stonks.config import Settings
 from stonks.notify import Notifier
 from stonks.plans.store import create_plan, set_status
 from stonks.plans.terms import MixTarget, PlanTerms
-from stonks.scheduling.followed import tickers_at_stake, with_followed
+from stonks.scheduling.followed import tickers_at_stake, watched, with_followed
 from stonks.scheduling.jobs import JobSpec, RunContext, ingest_universe
 from stonks.scheduling.triggers import Fire, SessionTrigger
 from stonks.store.state import SqliteState

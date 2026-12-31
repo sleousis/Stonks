@@ -57,6 +57,7 @@ Every tag:
 - [portfolio](portfolio.md)
 - [price-alerts](price-alerts.md)
 - [push](push.md)
+- [raw trades](raw-trades.md)
 - [reconcile](reconcile.md)
 - [records](records.md)
 - [requests](requests.md)

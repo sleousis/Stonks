@@ -88,6 +88,7 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks price-alerts create` | `POST /api/price-alerts` |
 | `stonks price-alerts delete` | `DELETE /api/price-alerts/{alert_id}` |
 | `stonks price-alerts run` | `POST /api/price-alerts/evaluate` |
+| `stonks raw-trades fetch` | `POST /api/raw-trades/fetch` |
 | `stonks reconcile run` | `POST /api/schedule/{job}/run-now` |
 | `stonks record publishing data-agreement` | `POST /api/records/publishing/checks` |
 | `stonks record publishing legal-check` | `POST /api/records/publishing/checks` |
@@ -469,6 +470,8 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/push/subscriptions` | - |
 | `POST /api/push/subscriptions/status` | - |
 | `DELETE /api/push/subscriptions/{device_id}` | - |
+| `POST /api/raw-trades/fetch` | `stonks raw-trades fetch` |
+| `POST /api/raw-trades/plan` | - |
 | `POST /api/records/publishing/checks` | `stonks record publishing legal-check`, `stonks record publishing data-agreement` |
 | `PUT /api/records/publishing/switch` | `stonks record publishing switch` |
 | `POST /api/records/{record_id}/publish` | - |

@@ -75,6 +75,7 @@ from stonks.app.price_alerts import PriceAlertService
 from stonks.app.price_checks import PriceCheckService
 from stonks.app.ranking import RankingService
 from stonks.app.ranking_models import RankingModelService
+from stonks.app.raw_trades import RawTradeService
 from stonks.app.real_money import RealMoneyService
 from stonks.app.records import RecordService
 from stonks.app.reruns import RerunService
@@ -418,6 +419,8 @@ class Services:
     #: "Fetch data" from a chart without prices (REQ-UNIV-MKT-10).
     chart_fetch: ChartFetchService = field(init=False)
     live_prices: LivePricesService = field(init=False)
+    #: Raw trades and quotes of a few chosen tickers (REQ-LEAD-TICK-1).
+    raw_trades: RawTradeService = field(init=False)
     #: The engine inside the app with ``[engine] run_in_app`` (REQ-ADV-STREAM-13).
     engine_host: EngineHostService = field(init=False)
     intraday_setup: IntradaySetupService = field(init=False)
@@ -647,6 +650,9 @@ class Services:
         services.intraday_setup = IntradaySetupService(context, live_prices=lambda: host.state)
         services.price_alerts.live_prices = lambda: host.state
         services.chart_fetch = ChartFetchService(context, runner)
+        services.raw_trades = RawTradeService(
+            context, runner, sees_stream=services.live_prices.sees_stream
+        )
         return services
 
     def start(self, *, need_lake: bool = False) -> None:
