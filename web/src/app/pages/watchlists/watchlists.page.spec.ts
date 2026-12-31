@@ -1,5 +1,5 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TestBed } from '@angular/core/testing';
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import type { WatchlistView } from '../../api/models';
@@ -102,6 +102,15 @@ describe('WatchlistsPage', () => {
     return fixture;
   }
 
+  /** The prices are in, so the page shows (its first view waits for them). */
+  async function drawn(fixture: ComponentFixture<WatchlistsPage>): Promise<void> {
+    for (let i = 0; i < 4; i++) {
+      flushBars();
+      await tick(3);
+      fixture.detectChanges();
+    }
+  }
+
   function button(el: HTMLElement, text: string): HTMLButtonElement {
     const b = [...el.querySelectorAll('button')].find((x) => x.textContent?.trim() === text);
     if (!b) throw new Error(`no "${text}" button`);
@@ -132,6 +141,7 @@ describe('WatchlistsPage', () => {
   it('links each ticker to its chart and the list to the lab', async () => {
     const fixture = await render([TECH]);
     const el: HTMLElement = fixture.nativeElement;
+    await drawn(fixture);
     const links = [...el.querySelectorAll('.ticker-link')].map((a) => a.getAttribute('href'));
     expect(links).toEqual(['/charts/AAPL.US', '/charts/MSFT.US']);
     const lab = [...el.querySelectorAll('a')].find((a) =>
@@ -253,9 +263,7 @@ describe('WatchlistsPage', () => {
     const fixture = await render([TECH]);
     const el: HTMLElement = fixture.nativeElement;
     document.body.append(el);
-    flushBars();
-    await tick(3);
-    fixture.detectChanges();
+    await drawn(fixture);
     button(el, 'Save list').click();
     await tick(3);
     fixture.detectChanges();
@@ -271,6 +279,7 @@ describe('WatchlistsPage', () => {
     cancel.click();
     fixture.detectChanges();
     await tick(3);
+    fixture.detectChanges();
     expect(document.activeElement).toBe(button(el, 'Edit'));
     el.remove();
   });
@@ -280,11 +289,7 @@ describe('WatchlistsPage', () => {
     const el: HTMLElement = fixture.nativeElement;
     const content = el.querySelector('app-first-view .content') as HTMLElement;
     expect(content.hidden).toBe(true);
-    for (let i = 0; i < 4; i++) {
-      flushBars();
-      await tick(3);
-      fixture.detectChanges();
-    }
+    await drawn(fixture);
     expect(content.hidden).toBe(false);
     expect(el.querySelector('app-first-view app-loading-state.hold')).toBeNull();
   });
