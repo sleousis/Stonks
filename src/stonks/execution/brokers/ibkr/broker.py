@@ -4,7 +4,7 @@ It speaks only to an :class:`~stonks.execution.brokers.ibkr.client.IbClient`
 (``IbAsyncClient`` in production, ``FakeIbGateway`` in tests) and returns
 only our types. Capabilities: ``Broker``, ``OrderStateSource``,
 ``OrderCanceller``, ``GlobalCanceller``, ``AccountReader``,
-``MarginPreviewer``, ``ExecutionSource``, ``QuoteSource``,
+``MarginPreviewer``, ``ExecutionSource``, ``QuoteSource``, ``DepthSource``,
 ``OpenOrderSource``, ``DefaultTimeInForce``, ``NativeAlgoBroker``
 (Adaptive, VWAP and TWAP run by IBKR, roadmap 23.16) and, for options
 (roadmap 17.8, off by default), ``OptionBroker`` (``option_broker.py``:
@@ -67,7 +67,9 @@ from stonks.core.types import Fill, Order, OrderSide, Portfolio, TimeInForce
 from stonks.execution.borrow import BorrowSource
 from stonks.execution.brokers.base import (
     LOOKUP_PLACES,
+    MAX_DEPTH_LEVELS,
     AccountType,
+    BookLevel,
     BrokerError,
     BrokerOpenOrder,
     BrokerOrderState,
@@ -76,6 +78,7 @@ from stonks.execution.brokers.base import (
     LiveAccountState,
     LiveTradingRefusedError,
     MarginPreview,
+    OrderBook,
     OrderOutcomeUnknownError,
     OrderRejectedError,
     OrderState,
@@ -91,6 +94,8 @@ from stonks.execution.brokers.ibkr.client import (
     IbApiError,
     IbClient,
     IbContract,
+    IbDepth,
+    IbDepthClient,
     IbExecution,
     IbOptionEvent,
     IbOrderRequest,
@@ -954,6 +959,35 @@ class IbkrBroker:
             )
         return out
 
+    # ---- DepthSource ----------------------------------------------------------------
+
+    def depth(self, tickers: Sequence[str]) -> Mapping[str, OrderBook]:
+        """The order books of ``tickers`` from this login's market depth
+        (REQ-LEAD-TICK-5). No subscription for it is not an error: the
+        ticker is left out."""
+        if not isinstance(self.client, IbDepthClient):
+            return {}
+        self.ensure_ready()
+        found: dict[str, OrderBook] = {}
+        for ticker in tickers:
+            try:
+                resolved = self.resolver.resolve(ticker)
+                answers = self.client.depth([resolved.contract], MAX_DEPTH_LEVELS)
+            except UnsupportedTickerError as exc:
+                _log.warning("ibkr.depth.unsupported", ticker=ticker, error=str(exc))
+                continue
+            except IbApiError as exc:
+                if classify(exc.code) != "no_market_data":
+                    raise to_broker_error(exc, action="market depth") from exc
+                _log.info("ibkr.depth.no_subscription", ticker=ticker, code=exc.code)
+                continue
+            except (ConnectionError, TimeoutError) as exc:
+                raise to_broker_error(exc, action="market depth") from exc
+            for answer in answers:
+                if answer.con_id == resolved.con_id and answer.bids and answer.asks:
+                    found[ticker] = _book(ticker, answer, resolved.price_magnifier)
+        return found
+
     def halted(self, tickers: Sequence[str]) -> Mapping[str, float | None]:
         """IBKR's halted tick per ticker (0 trading, 1 halted, 2 a LULD
         pause; ``None`` when IBKR sent none), for the engine's halt feed
@@ -1098,6 +1132,13 @@ def _opt(value: float | None) -> float | None:
 def _num(value: float | None) -> float:
     found = _opt(value)
     return 0.0 if found is None else found
+
+
+def _book(ticker: str, answer: IbDepth, magnifier: int) -> OrderBook:
+    def side(rows: tuple[tuple[float, float], ...]) -> tuple[BookLevel, ...]:
+        return tuple(BookLevel(to_major(p, magnifier), size) for p, size in rows if p > 0 < size)
+
+    return OrderBook(ticker, bids=side(answer.bids), asks=side(answer.asks), as_of=answer.time)
 
 
 def _opt_price(value: float | None) -> float | None:

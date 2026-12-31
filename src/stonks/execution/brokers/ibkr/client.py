@@ -299,6 +299,17 @@ class IbShortability:
 
 
 @dataclass(frozen=True)
+class IbDepth:
+    """One contract's order book: ``(price, size)`` per level, the best
+    first. Both sides are empty when the login has no market depth for it."""
+
+    con_id: int
+    bids: tuple[tuple[float, float], ...]
+    asks: tuple[tuple[float, float], ...]
+    time: datetime
+
+
+@dataclass(frozen=True)
 class IbLinkStatus:
     """The session as the gateway reports it.
 
@@ -379,6 +390,13 @@ class IbShortableClient(Protocol):
     long-only accounts."""
 
     def shortability(self, contracts: Sequence[IbContract]) -> Sequence[IbShortability]: ...
+
+
+@runtime_checkable
+class IbDepthClient(Protocol):
+    """An ``IbClient`` that can also read market depth (REQ-LEAD-TICK-5)."""
+
+    def depth(self, contracts: Sequence[IbContract], levels: int) -> Sequence[IbDepth]: ...
 
 
 @dataclass(frozen=True)

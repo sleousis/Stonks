@@ -9,6 +9,7 @@ import pytest
 
 from stonks.core.types import Order
 from stonks.execution.brokers.base import (
+    BookLevel,
     BrokerError,
     BrokerUnavailableError,
     DefaultTimeInForce,
@@ -18,7 +19,7 @@ from stonks.execution.brokers.base import (
     broker_capabilities,
 )
 from stonks.execution.brokers.ibkr.broker import IbkrBroker, account_state
-from stonks.execution.brokers.ibkr.client import IbAccountValue, IbSnapshot, IbWhatIf
+from stonks.execution.brokers.ibkr.client import IbAccountValue, IbDepth, IbSnapshot, IbWhatIf
 from stonks.execution.brokers.ibkr.session import TokenBucket
 from stonks.execution.refusals import NO_REASON, SENTENCES, refusal_sentence
 from tests.fakes.ib_gateway import AAPL, BRKB, MSFT, T0, FakeIbGateway, stock
@@ -71,6 +72,7 @@ def test_has_every_live_capability():
         "open_orders",
         "borrow",
         "prefund",
+        "depth",
     }
 
 
@@ -758,6 +760,41 @@ def test_quotes_without_data_are_left_out():
     assert broker.quotes(["ZZZZ.US"]) == {}
     gw.no_market_data = True
     assert broker.quotes(["AAPL.US"]) == {}
+
+
+# ---- market depth (REQ-LEAD-TICK-5) -------------------------------------------------
+
+
+def test_depth_gives_the_book_of_each_ticker_it_has():
+    broker, gw = make()
+    con_id = AAPL.contract.con_id
+    gw.depth_data = {
+        con_id: IbDepth(con_id, ((201.0, 300.0), (200.9, 0.0)), ((201.1, 100.0),), T0),
+        MSFT.contract.con_id: IbDepth(MSFT.contract.con_id, (), (), T0),
+    }
+    books = broker.depth(["AAPL.US", "MSFT.US", "ZZZZ.US"])
+    assert set(books) == {"AAPL.US"}  # an empty book is no book
+    book = books["AAPL.US"]
+    assert book.bids == (BookLevel(201.0, 300.0),)  # a level with nothing in it is left out
+    assert book.asks == (BookLevel(201.1, 100.0),)
+    assert book.as_of == T0
+    assert {levels for _, levels in gw.depth_requests} == {10}
+
+
+def test_a_login_without_depth_is_not_an_error():
+    broker, gw = make()
+    gw.no_market_data = True
+    assert broker.depth(["AAPL.US"]) == {}
+
+
+def test_depth_errors_map():
+    class Broken(FakeIbGateway):
+        def depth(self, contracts, levels):
+            raise TimeoutError()
+
+    broker, _ = make(Broken())
+    with pytest.raises(BrokerUnavailableError):
+        broker.depth(["AAPL.US"])
 
 
 def test_quote_errors_map():

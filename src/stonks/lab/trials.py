@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 import pandas as pd
 
+from stonks.core.timing import TimeSplit
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
 
@@ -281,11 +282,20 @@ class TrialLedger:
     def update_seeds(self, run_id: str, seeds: dict[str, Any]) -> None:
         """Store ``seeds`` as the run's manifest seeds (BL-06): the seeds the
         tests actually use, read after they were bound to the run."""
+        self._note(run_id, "seeds", seeds)
+
+    def record_timing(self, run_id: str, timing: TimeSplit) -> None:
+        """Store the seconds the run spent in each part (REQ-LEAD-SPEED-6),
+        before its verdict freezes it. They live in the manifest."""
+        self._note(run_id, "timing", timing.to_dict())
+
+    def _note(self, run_id: str, key: str, value: Any) -> None:
+        """Set one entry of an open run's manifest."""
         rows = self.state.sql("SELECT manifest_json FROM lab_runs WHERE id = ?", [run_id])
         if not rows:
             return
         manifest = json.loads(rows[0]["manifest_json"] or "{}")
-        manifest["seeds"] = seeds
+        manifest[key] = value
         self.state.execute(
             "UPDATE lab_runs SET manifest_json = ? WHERE id = ?", [_dumps(manifest), run_id]
         )

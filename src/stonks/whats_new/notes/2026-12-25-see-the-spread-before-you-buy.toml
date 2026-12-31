@@ -1,0 +1,10 @@
+kind = "better"
+link = "/orders"
+
+[title]
+en = "See what the market charges you before you order"
+el = "Δείτε τι σας χρεώνει η αγορά πριν δώσετε εντολή"
+
+[body]
+en = "If your broker login shows the waiting buyers and sellers, the order ticket now tells you the gap between the two prices and about what your whole order would cost at this moment. It also says when the market has too few shares at these prices. Without that login the ticket looks as before."
+el = "Αν η σύνδεση με τον χρηματιστή σας δείχνει τους αγοραστές και τους πωλητές που περιμένουν, το δελτίο εντολής λέει πλέον τη διαφορά ανάμεσα στις δύο τιμές και περίπου πόσο θα κόστιζε όλη η εντολή σας αυτή τη στιγμή. Λέει επίσης όταν η αγορά έχει πολύ λίγες μετοχές σε αυτές τις τιμές. Χωρίς τέτοια σύνδεση το δελτίο μένει όπως πριν."

@@ -10,6 +10,8 @@ watchlists, for one condition:
 - ``moves_pct``: the price moved by at least ``pct`` percent, up or down,
   over the last ``window_days`` calendar days. It fires when that becomes
   true, not on every check while it stays true.
+- ``earnings_within`` / ``ex_dividend_within``: the ticker reports, or goes
+  ex-dividend, within ``days_ahead`` days (:mod:`stonks.price_alerts.events`).
 
 :func:`check` is pure: one rule, one ticker, one new observation. Today the
 observations are the latest daily closes in the lake, checked by the
@@ -32,14 +34,15 @@ a move once and not every minute.
 
 When intraday streaming is on, the ``price_alerts_intraday`` job runs the
 same check on the latest 1m bar of each ticker (``intraday=True``,
-REQ-NOTIF-PRICE-12), for a stream that runs in its own process. Both ways
-check only the alerts of a person who may use the prices
-(:mod:`stonks.streaming.access`, REQ-LEAD-LIVE-1). A daily close sorts after every minute of its day, so
+REQ-NOTIF-PRICE-12), for a stream that runs in its own process, and leaves
+the event rules alone. Both ways check only the alerts of a person who may use
+the prices (:mod:`stonks.streaming.access`, REQ-LEAD-LIVE-1). A daily close sorts after every minute of its day, so
 the evening run still reads it.
 
 A run reads the lake once, read only, before it writes anything to the
 state file (REQ-NOTIF-PRICE-16): :func:`run_price_alerts_from` opens the
-lake, reads the closes, minute bars, splits and currencies, and closes it.
+lake, reads the closes, minute bars, splits, currencies and calendar events,
+and closes it.
 
 A firing is recorded once per rule, ticker and observation
 (``price_alert_events``), then published to the owner through the
@@ -55,11 +58,11 @@ cannot fire, so its owner is told, at most once a week.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
-from typing import Any, Literal
+from typing import Any
 from urllib.parse import quote
 
 import pandas as pd
@@ -68,16 +71,27 @@ from stonks.core.corporate_actions import CorporateActions, Split
 from stonks.fx.units import quote_units
 from stonks.logging import get_logger
 from stonks.notify.events import Audience, Event
+from stonks.price_alerts.events import read_events, run_event_rules
+from stonks.price_alerts.model import EVENT_KINDS, AlertRule, Condition, Firing, TriggerMode
 from stonks.store.bars import bars_relation, prices_relation
 from stonks.store.corporate_actions import LakeCorporateActions
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
 from stonks.streaming.access import may_use_live
 
+__all__ = [
+    "AlertRule",
+    "Condition",
+    "Firing",
+    "Observation",
+    "RunSummary",
+    "TriggerMode",
+    "check",
+    "run_price_alerts",
+]
+
 _log = get_logger("stonks.price_alerts")
 
-Condition = Literal["crosses_above", "crosses_below", "moves_pct"]
-TriggerMode = Literal["once", "every"]
 #: Extra calendar days of history loaded beyond the longest window.
 HISTORY_PAD_DAYS = 10
 #: Percent a price must move back past a crossing's level before the rule
@@ -97,40 +111,12 @@ _STALE_NAMED = 5
 
 
 @dataclass(frozen=True)
-class AlertRule:
-    id: str
-    owner_id: str
-    condition: Condition
-    tickers: tuple[str, ...]
-    level: float | None = None
-    pct: float | None = None
-    window_days: int | None = None
-    name: str | None = None
-    trigger: TriggerMode = "once"
-    #: ``every`` only: hours a ticker waits after a firing before it fires again.
-    cooldown_hours: int | None = None
-    #: Percent past the level that re-arms a crossing; ``None`` is the default.
-    rearm_pct: float | None = None
-
-
-@dataclass(frozen=True)
 class Observation:
     """A price seen for a ticker at a time (a daily close today, a quote later)."""
 
     ticker: str
     observed_at: str  # ISO date or timestamp
     price: float
-
-
-@dataclass(frozen=True)
-class Firing:
-    rule_id: str
-    owner_id: str
-    ticker: str
-    observed_at: str
-    price: float
-    title: str
-    detail: str
 
 
 @dataclass(frozen=True)
@@ -327,10 +313,17 @@ def load_rules(state: SqliteState, as_of: date | None = None) -> list[AlertRule]
                 name=r["name"],
                 trigger=r["trigger_mode"],
                 cooldown_hours=r["cooldown_hours"],
+                days_ahead=r["days_ahead"],
                 rearm_pct=r["rearm_pct"],
             )
         )
     return rules
+
+
+def price_rules(rules: Iterable[AlertRule]) -> list[AlertRule]:
+    """Those of ``rules`` that watch a price. An event rule reads the
+    calendars (:mod:`stonks.price_alerts.events`) and never a price."""
+    return [r for r in rules if r.condition not in EVENT_KINDS]
 
 
 def expire_rules(state: SqliteState, as_of: date, now: datetime) -> int:
@@ -449,21 +442,27 @@ def run_price_alerts_from(
     publish: Publish,
     now: datetime | None = None,
     intraday: bool = False,
+    live_source: str = "eodhd",
 ) -> RunSummary:
     """Check every enabled rule against the latest close on or before
     ``as_of`` of each of its tickers (``intraday``: against the latest 1m
-    bar of the day, for tickers that have one). Idempotent: an observation
+    bar of the day, for tickers that have one, and only for people who may
+    see ``live_source``'s prices). Idempotent: an observation
     a rule already saw is skipped, and a firing is recorded and published
     once. ``open_lake`` is opened once, before anything is written, and
     closed again: a run never holds the lake while it writes."""
     now = now or datetime.now(UTC)
     with state.transaction():
         expired = expire_rules(state, as_of, now)
-    rules = load_rules(state, as_of)
+    everything = load_rules(state, as_of)
+    rules = price_rules(everything)
     if intraday:
-        rules = [r for r in rules if may_use_live(state, r.owner_id)]
+        rules = [r for r in rules if may_use_live(state, r.owner_id, live_source)]
+    # The calendars change once a day, so a minute run leaves the events alone.
+    event_rules = [] if intraday else [r for r in everything if r.condition in EVENT_KINDS]
     with open_lake() as lake:
         inputs = read_inputs(lake, rules, as_of=as_of, now=now, intraday=intraday)
+        events = None if intraday else read_events(state, lake, event_rules, as_of=as_of)
     seen = last_seen(state)
     missing_before = {r["id"] for r in state.sql(_FLAGGED_SQL)} if not intraday else set()
     checked = published = no_price = cooled = flagged = 0
@@ -510,10 +509,32 @@ def run_price_alerts_from(
         firings += settled.fired
         published += settled.published
         cooled += settled.cooled
+
+    def deliver(firing: Firing) -> tuple[bool, bool]:
+        with state.transaction():
+            event_id = _record(state, firing, now)
+        if event_id is None:
+            return False, False
+        event = firing_event(firing, event_id)
+        return True, _publish(publish, event, rule_id=firing.rule_id)
+
+    if events is not None:
+        event_checked, event_firings, event_sent = run_event_rules(
+            state,
+            event_rules,
+            events,
+            as_of=as_of,
+            now=now,
+            deliver=deliver,
+            switch_off=_switch_off,
+        )
+        checked += event_checked
+        published += event_sent
+        firings.extend(event_firings)
     for owner_id, names in stale.items():
         _publish(publish, stale_event(owner_id, names, as_of), owner_id=owner_id)
     summary = RunSummary(
-        rules=len(rules),
+        rules=len(rules) + len(event_rules),
         checked=checked,
         fired=len(firings),
         published=published,
@@ -754,7 +775,7 @@ def _record(state: SqliteState, firing: Firing, now: datetime) -> int | None:
     already recorded."""
     cur = state.execute(
         "INSERT OR IGNORE INTO price_alert_events (rule_id, owner_id, ticker, observed_at,"
-        " price, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        " price, detail, created_at, event_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         [
             firing.rule_id,
             firing.owner_id,
@@ -763,6 +784,7 @@ def _record(state: SqliteState, firing: Firing, now: datetime) -> int | None:
             firing.price,
             f"{firing.title}. {firing.detail}",
             now.isoformat(timespec="seconds"),
+            firing.event_date,
         ],
     )
     return int(cur.lastrowid or 0) if cur.rowcount else None

@@ -224,6 +224,12 @@ The new capabilities are `runtime_checkable` protocols in `execution/brokers/bas
 
 A what-if that fails or times out never lets a buy through. The buy waits for a person or is dropped.
 
+### Market depth on a manual order
+
+When the login has market depth, the preview of a manual order also reads the order book: at most 10 price levels, and at most 3 tickers at once over the whole gateway, which is what IBKR allows a small account. The ticket shows the spread, the average price through the levels and the cost over the middle price (`execution/depth.py`). A book older than 5 seconds, crossed or with one side empty is never used. Then, and for a login without depth, the ticket keeps its normal cost line.
+
+IBKR sends US stock sizes in shares. In a TWS that you run yourself, leave "Send market data in lots for US stocks for dual-mode API clients" off, or every size reads 100 times too small and the cost too high.
+
 ### Short sales: locate and borrow
 
 - Before an opening sell, `IbkrBorrowSource.quote` reads the shortable indicator and the shortable shares from a market data snapshot. IBKR marks a name as easy to borrow, hard to borrow (locate needed), or not shortable.
