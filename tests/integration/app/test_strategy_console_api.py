@@ -29,10 +29,11 @@ def _fresh_second_factor(app):
 def test_the_list_and_the_history_carry_the_status_words(client, seeded):
     items = client.get("/api/strategies", headers=AUTH).json()["items"]
     words = {s["status"]: s["status_label"] for s in items}
-    assert words == {"active": "Approved", "shadow": "On trial"}
+    # The seeded one was approved without its check, and every page says so (U-14).
+    assert words == {"active": "Approved by override", "shadow": "On trial"}
     detail = client.get(f"/api/strategies/{seeded['active_id']}", headers=AUTH).json()
     change = detail["status_history"][-1]
-    assert (change["from_label"], change["to_label"]) == ("On trial", "Approved")
+    assert (change["from_label"], change["to_label"]) == ("On trial", "Approved by override")
     # A plain read was no status change: nobody was told anything.
     assert detail["notified"] is None
 
@@ -53,9 +54,13 @@ def test_an_approval_says_how_many_people_it_told(client, seeded, settings):
     )
     assert resp.status_code == 200, resp.json()
     body = resp.json()
-    # The new status and its history row come back with the change.
-    assert body["status_label"] == "Approved"
-    assert body["status_history"][-1]["to_label"] == "Approved"
+    # The new status and its history row come back with the change, named as
+    # an override on every page (U-14).
+    assert body["status_label"] == "Approved by override"
+    assert body["approved_by_override"] is True
+    assert body["status_history"][-1]["to_label"] == "Approved by override"
+    rows = client.get("/api/strategies/leaderboard", headers=AUTH).json()["rows"]
+    assert {r["strategy_id"]: r["approved_by_override"] for r in rows}[sid] is True
     # The auto follow was paused, and its owner (the caller) was told.
     assert body["notified"] == {"people": 1, "you": True}
 

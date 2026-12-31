@@ -96,9 +96,42 @@ export function isBadSign(c: GoLiveCheckView): boolean {
   return !c.passed && BAD_SIGNS.has(c.name) && measured(c);
 }
 
+/**
+ * An approved strategy is checked on what it traded since its approval, not
+ * on its test book: other days and other trades than its trial's. Those
+ * checks have their own names, so a page never shows two counts under the
+ * one name "Trial days" (U-06).
+ */
+export function sinceApproval(source: GoLiveReport['source'] | undefined): boolean {
+  return source === 'sleeve' || source === 'portfolio';
+}
+
 /** Why one failing check matters, in one plain sentence. */
-export function failReason(c: GoLiveCheckView): string {
+export function failReason(c: GoLiveCheckView, source?: GoLiveReport['source']): string {
   const known = measured(c);
+  // An approved strategy is checked on what it traded since then (U-06).
+  if (known && sinceApproval(source)) {
+    const values = { value: count(c.value), limit: count(c.limit) };
+    if (c.name === 'min_days') {
+      return c.value === 1
+        ? t('Since its approval it traded on 1 day, and the check asks for {limit}.', values)
+        : t(
+            'Since its approval it traded on {value} days, and the check asks for {limit}.',
+            values,
+          );
+    }
+    if (c.name === 'min_trades') {
+      return c.value === 1
+        ? t('Since its approval it made 1 trade, and the check asks for {limit}.', values)
+        : t('Since its approval it made {value} trades, and the check asks for {limit}.', values);
+    }
+    if (c.name === 'max_drawdown') {
+      return t('Its worst drop since approval, {value}, is deeper than the {limit} allowed.', {
+        value: pct(c.value),
+        limit: pct(c.limit),
+      });
+    }
+  }
   switch (c.name) {
     case 'status':
       return t('It is not on trial, so it has no trial record.');
@@ -210,13 +243,14 @@ export function strategyVerdict(input: VerdictInput): Verdict {
 
   if (g) {
     const failing = g.checks.filter((c) => !c.passed && c.name !== 'status');
+    const why = (c: GoLiveCheckView) => failReason(c, g.source);
     const bad = failing.filter(isBadSign);
     const young = failing.filter((c) => !isBadSign(c));
     if (bad.length) {
       return verdict('not_yet', [
-        ...bad.map(failReason),
+        ...bad.map(why),
         ...(trial ? [trialLine(trial)] : []),
-        ...young.map(failReason),
+        ...young.map(why),
       ]);
     }
     if (g.passed && !lost) {
@@ -235,13 +269,13 @@ export function strategyVerdict(input: VerdictInput): Verdict {
               limit: count(days.limit),
             })} ${t(APPROVAL)}`
           : `${t('On trial.')} ${t(APPROVAL)}`;
-      const rest = young.filter((c) => c.name !== 'min_days').map(failReason);
+      const rest = young.filter((c) => c.name !== 'min_days').map(why);
       if (trial) {
         rest.unshift(lost ? `${trialLine(trial)} ${t('Give it more time.')}` : trialLine(trial));
       }
       return verdict('on_trial', [head, ...rest]);
     }
-    const reasons = young.map(failReason);
+    const reasons = young.map(why);
     if (lost && trial) reasons.unshift(`${trialLine(trial)} ${t('Give it more time.')}`);
     else if (trial) reasons.push(trialLine(trial));
     if (!reasons.length) reasons.push(t('It needs a longer trial before anyone can judge it.'));

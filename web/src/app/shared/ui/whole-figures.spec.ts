@@ -12,6 +12,17 @@ describe('textRuns', () => {
     ]);
   });
 
+  it('keeps a price whole when its language puts a space that never breaks inside it', () => {
+    // French groups with U+202F, German and Greek put U+00A0 before the sign.
+    for (const price of ['1\u202f234,56\u00a0€', '1.200,00\u00a0€']) {
+      expect(textRuns(`Total ${price} net`)).toEqual([
+        { text: 'Total ', whole: false },
+        { text: price, whole: true },
+        { text: ' net', whole: false },
+      ]);
+    }
+  });
+
   it('lets a long id wrap', () => {
     expect(textRuns('usr_88fa56223e0c77aa01')).toEqual([
       { text: 'usr_88fa56223e0c77aa01', whole: false },

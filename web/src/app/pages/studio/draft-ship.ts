@@ -14,6 +14,7 @@ import { RouterLink } from '@angular/router';
 
 import type { Draft, TrialCheckView } from '../../api/models';
 import { StrategiesService } from '../../api/strategies.service';
+import { JobsApiService } from '../../api/jobs-api.service';
 import { StudioService } from '../../api/studio.service';
 import { SubscriptionsService } from '../../api/subscriptions.service';
 import { SystemService } from '../../api/system.service';
@@ -26,8 +27,10 @@ import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { demoteOptions, followerBooks, promoteThroughGate } from '../../shared/governance';
-import { LIFECYCLE } from '../../shared/governance-labels';
+import { LIFECYCLE, ON_TRIAL_RULE } from '../../shared/governance-labels';
+import { formatDate } from '../../core/format/format';
 import { say } from './flow/flow-model';
+import { type TestResult, newestTest, testStand } from './last-test';
 import { StageBar } from '../strategies/stage-bar';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { StatusChangeDialog, type TicketBook } from '../../shared/ui/status-change-dialog';
@@ -53,7 +56,7 @@ type Stage = 'draft' | 'shadow' | 'active' | 'retired';
 
 /**
  * Ship a draft: put it on trial (the system paper-tests it on its own test
- * book), then approve it (people can follow it from the next run) or put it
+ * book), then approve it (it trades for its followers from the next run) or put it
  * back on trial. Every step asks first. Same words as the strategy page
  * (`shared/governance-labels.ts`, docs/design/vocabulary.md).
  */
@@ -66,6 +69,7 @@ type Stage = 'draft' | 'shadow' | 'active' | 'retired';
 })
 export class DraftShip {
   private readonly studio = inject(StudioService);
+  private readonly jobsApi = inject(JobsApiService);
   private readonly strategies = inject(StrategiesService);
   private readonly dialog = viewChild.required(StatusChangeDialog);
   private readonly confirm = inject(ConfirmService);
@@ -83,6 +87,10 @@ export class DraftShip {
   readonly ensureSaved = input<() => Promise<boolean>>(() => Promise.resolve(true));
   /** The draft as the API returned it after a register / enable / disable. */
   readonly changed = output<Draft>();
+  /** What to do before the trial lives on another tab. */
+  readonly goTo = output<'build' | 'test'>();
+
+  protected readonly onTrialRule = ON_TRIAL_RULE;
 
   protected readonly busy = signal(false);
   protected readonly labels = LIFECYCLE;
@@ -116,6 +124,31 @@ export class DraftShip {
   protected readonly untraded = computed(() =>
     this.trialCheck.hasValue() ? untradedText(this.trialCheck.value()) : null,
   );
+  /** The draft's newest test, read each time the tab opens (U-18). */
+  private readonly tests = resource({
+    params: () =>
+      this.shown() && this.stage() === 'draft' && this.canTrial()
+        ? { id: this.draft().id, at: this.draft().updated_at }
+        : undefined,
+    loader: async ({ params }) => {
+      const jobs = await this.studio.jobs(params.id);
+      const run = newestTest(jobs);
+      // The list says which tests there are, never what they found.
+      const found = run ? (await this.jobsApi.get(run.job.id)).result : null;
+      return testStand(jobs, (found as TestResult | null) ?? null);
+    },
+  });
+  protected readonly stand = computed(() => (this.tests.hasValue() ? this.tests.value() : null));
+  protected readonly testsFailed = computed(() => !!this.tests.error());
+  /** "Quick test, Dec 31, 2026." */
+  protected readonly standSource = computed(() => {
+    const s = this.stand();
+    if (!s?.source) return '';
+    const day = { day: formatDate(s.finishedAt) };
+    if (s.source === 'lab') return t('Lab run, {day}.', day);
+    return s.source === 'quick' ? t('Quick test, {day}.', day) : t('Backtest, {day}.', day);
+  });
+
   /** Its own list, what is off and a pace the daily run does not keep. */
   protected readonly ownList = computed(() =>
     this.trialCheck.hasValue() ? (this.trialCheck.value().own_list ?? null) : null,
@@ -169,6 +202,7 @@ export class DraftShip {
         'The saved rules become a strategy on trial. The system paper-tests it every run, with no real money. You can follow it with Alerts only right away. Later edits to the draft do not change it.',
       ),
       points: [
+        ...(this.stand() && !this.stand()!.ready ? [this.stand()!.verdict] : []),
         ...(this.untraded() ? [this.untraded()!] : []),
         ...(this.offSteps() ? [this.offSteps()!] : []),
         ...(this.slower() ? [this.slower()] : []),
@@ -226,7 +260,7 @@ export class DraftShip {
       broker: () => this.system.broker(),
       followers: () => this.followers(id),
       title: t('Approve {name}?', { name }),
-      message: t('People can follow it from the next trading run.'),
+      message: t('It trades for its followers from the next trading run.'),
       confirmLabel: t(LIFECYCLE.live.label),
       busy: (on) => this.busy.set(on),
     });

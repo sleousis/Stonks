@@ -101,6 +101,11 @@ export const REASONS_SHOWN = 4;
     .headline {
       font-size: var(--text-lg);
       font-weight: var(--weight-semibold);
+      /* A long verdict wraps on a phone: the pill grows with it. */
+      height: auto;
+      min-height: 28px;
+      padding-block: 3px;
+      border-radius: var(--r-sheet);
       line-height: 1.3;
     }
     .reasons {

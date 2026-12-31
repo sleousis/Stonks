@@ -36,6 +36,13 @@ test('flags a font size that is not a token', () => {
   assert.deepEqual(ids('.a { font: 600 var(--text-sm) / 1.2 var(--font-sans); }'), []);
 });
 
+test('flags a button variant without its base class', () => {
+  const page = 'src/app/x.html';
+  assert.deepEqual(ids('<button type="button" class="btn-link ask">Go</button>', page), ['button']);
+  assert.deepEqual(ids('<button type="button" class="btn btn-link">Go</button>', page), []);
+  assert.deepEqual(ids('<a class="ask" href="/x">Go</a>', page), []);
+});
+
 test('flags text under 12 px, in styles, SVG and canvas options', () => {
   assert.deepEqual(ids('.a { font-size: 11.5px; }'), ['floor']);
   assert.deepEqual(ids('.a { font-size: 0.6rem; }'), ['floor']);

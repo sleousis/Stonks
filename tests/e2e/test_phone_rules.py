@@ -1,7 +1,6 @@
-"""The phone sweep (REQ-QUAL-LIFT-6): every page, with touch, at 320, 360, 430,
-768, 1024 and 1280 px wide has no sideways page scroll, controls of at least
-44 x 44 px, fields of 16 px, no text under 12 px and no action that only shows
-on hover.
+"""The phone sweep (REQ-QUAL-LIFT-6): every page, with touch, at 320, 360 and
+430 px wide has no sideways page scroll, controls of at least 44 x 44 px,
+fields of 16 px, no text under 12 px and no action that only shows on hover.
 
 - every page the admin, a trader and a signed-out visitor can open;
 - the money pages with something on them: a waiting ticket and its reject

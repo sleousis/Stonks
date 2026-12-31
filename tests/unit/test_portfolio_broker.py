@@ -4,9 +4,12 @@ switch, manual orders and the live pages share
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from stonks.accounts import PortfolioRepository, Role, Scope, UserRepository
+from stonks.app.manual_orders import BrokerClosedError, api_broker
 from stonks.config import Settings
 from stonks.production import portfolio_broker as pb
 from stonks.store.state import SqliteState
@@ -170,3 +173,14 @@ def test_a_broker_that_cannot_be_opened_raises_and_leaves_no_state_open(
     with pytest.raises(RuntimeError, match="closed"):
         used[0].sql("SELECT 1")
     assert pb.open_api_broker(settings, "pf_default") is None
+
+
+def test_a_closed_broker_says_why_in_words_a_person_can_use(settings, state, linked):
+    """U-15: Going live showed the portfolio's id and one sentence in another."""
+    state.execute("UPDATE portfolios SET broker_connection_id = NULL WHERE id = ?", [linked])
+    account = SimpleNamespace(id=linked, kind="broker")
+    with pytest.raises(BrokerClosedError) as raised:
+        api_broker(SimpleNamespace(settings=settings), account)  # type: ignore[arg-type]
+    assert raised.value.reason == "this portfolio is not linked to a broker account"
+    assert str(raised.value).startswith("Stonks cannot trade at this portfolio's broker: ")
+    assert linked not in str(raised.value)

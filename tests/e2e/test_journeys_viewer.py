@@ -14,6 +14,8 @@ The axe and phone width sweep over every page a viewer can open lives in
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from playwright.sync_api import expect
 
@@ -97,6 +99,11 @@ def test_a_viewer_sees_no_trading_controls_and_a_forced_request_is_refused(brows
     expect(page.get_by_role("heading", level=1)).to_be_visible()
     for name in ("Approve", "Retire", "Promote"):
         expect(page.get_by_role("button", name=name, exact=True)).to_have_count(0)
+    # ... but offers Paper: pretend money is open to everyone (U-02).
+    follow = page.locator("app-follow-panel")
+    follow.get_by_role("radio", name=re.compile("^Paper")).check()
+    expect(follow.get_by_role("button", name="Follow", exact=True)).to_be_enabled()
+    expect(follow.locator(".permission-note")).to_have_count(0)
     v.check_page("viewer-strategy")
 
     # Forced past the console, every trading write is refused with 403.

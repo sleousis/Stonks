@@ -15,7 +15,8 @@ const LONGEST_FIGURE = 18;
  */
 export function textRuns(text: string): TextRun[] {
   const runs: TextRun[] = [];
-  for (const part of text.split(/(\s+)/)) {
+  // Only spaces a line may break at: a no-break space sits inside a price ("1.200,00 €").
+  for (const part of text.split(/([ \t\r\n]+)/)) {
     if (!part) continue;
     const whole = /\d/.test(part) && part.length <= LONGEST_FIGURE;
     const last = runs.at(-1);
