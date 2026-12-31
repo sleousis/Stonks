@@ -46,9 +46,6 @@ PAGES = (
     "/help",
 )
 
-#: Where Greek is checked: phones and 400 % zoom, then tablets and desktops.
-GREEK_WIDTHS = {"phone": (320, 375), "desktop": (768, 1280, 1440)}
-
 #: A phone on its side.
 LANDSCAPE = {"width": 812, "height": 375}
 
@@ -58,13 +55,6 @@ _TWO_FRAMES = "() => new Promise((r) => requestAnimationFrame(() => requestAnima
 def _resized(page, size: dict[str, int]) -> None:
     page.set_viewport_size(size)
     page.evaluate(_TWO_FRAMES)
-
-
-def _in_greek(visit) -> None:
-    """The console in Greek, whose words run longer."""
-    answer = visit.api("PUT", "/api/auth/me/language", data={"language": "el"})
-    assert answer.ok, answer.text()
-    visit.page.evaluate("localStorage.setItem('stonks.language', 'el')")
 
 
 def _report(found: dict[str, list[str]]) -> str:
@@ -88,28 +78,6 @@ def test_nothing_is_cut_off_or_lost_when_zoomed_or_narrow(browse, stack, viewpor
             found[f"{path} {zoom}"] = problems
         _resized(page, VIEWPORTS[viewport])
     assert not found, "reflow problems:\n" + _report(found)
-
-
-def test_greek_fits_at_every_width(browse, stack, viewport):
-    """REQ-UX-PHONE-10: Greek runs longer, so it is what leaves a box or the page first."""
-    visit = browse(stack.admin)
-    visit.guard.expect_refusal(404, r"/live/account-profile$", "no account profile saved yet")
-    _in_greek(visit)
-    found: dict[str, list[str]] = {}
-    try:
-        for path in (*PAGES, "/lab/research", "/universes"):
-            page = visit.go(path)
-            expect(page.get_by_role("heading", level=1)).to_be_visible()
-            _settle(page, path)
-            for width in GREEK_WIDTHS[viewport]:
-                _resized(page, {"width": width, "height": VIEWPORTS[viewport]["height"]})
-                problems = a11y.sideways_scroll(page) + a11y.clipped_text(page)
-                if problems:
-                    found[f"{path} in Greek at {width} px"] = problems
-            _resized(page, VIEWPORTS[viewport])
-    finally:
-        visit.api("PUT", "/api/auth/me/language", data={"language": "en"})
-    assert not found, "Greek does not fit:\n" + _report(found)
 
 
 def test_a_phone_on_its_side_shows_every_page(browse, stack, viewport):

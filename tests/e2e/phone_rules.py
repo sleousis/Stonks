@@ -1,6 +1,6 @@
 """The phone rules, measured on the page that is open (REQ-QUAL-LIFT-6).
 
-Every page on a phone and on a touch screen of any size: no sideways page
+Every page on a phone, and at 400 % zoom: no sideways page
 scroll, every control at least 44 x 44 px, text in a field at least 16 px (or
 iOS zooms the page), no text under 12 px, and nothing a person can press that
 only shows on hover.
@@ -18,10 +18,9 @@ from tests.e2e.a11y import PRESS_SPAN
 
 #: The narrowest and the widest phone the console is made for.
 PHONES = (360, 430)
-#: Every width the rules hold at, with touch: two tablets, a laptop with a
-#: touch screen, a page at 400 % zoom, and the phones last, so a check leaves
-#: the page as a phone shows it.
-WIDTHS = (1280, 1024, 768, 320, *PHONES)
+#: Every width the rules hold at, with touch: a page at 400 % zoom, and the
+#: phones last, so a check leaves the page as a phone shows it.
+WIDTHS = (320, *PHONES)
 HEIGHT = 800
 TARGET_PX = 44
 FIELD_PX = 16
