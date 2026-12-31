@@ -15,11 +15,12 @@ import type { StreamConsoleEventsData, StreamConsoleEventsErrors, StreamConsoleE
  * follows and the status of the strategies in them, or ``update``, the
  * "Stonks is updating" banner) each time that topic
  * moves, whoever moved it (this API, another tab, Telegram, the CLI, a
- * breaker). ``beat`` every 3 s while nothing moves, so silence means the
- * connection died. ``end`` (reason ``timeout``) after
+ * breaker). ``prices``: the live prices that moved on your open pages, for
+ * the tickers you asked ``GET /api/live-prices`` for. ``beat`` every 3 s
+ * while nothing moves, so silence means the connection died. ``end`` (reason ``timeout``) after
  * ``api.console_stream_seconds`` (a minute): open a new stream and compare
  * its ``ready`` versions with the last ones seen.
- * An event never carries a row: read the topic again with your own
+ * No other event carries a row: read the topic again with your own
  * credential. One console shares one stream across its tabs; while the
  * stream is down it polls instead: halts every 8 s, the rest every 20 to
  * 30 s.

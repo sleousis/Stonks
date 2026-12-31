@@ -10,7 +10,9 @@ import type { GetBarsData, GetBarsErrors, GetBarsResponses, GetDataCoverageData,
  *
  * Bars in ``[start, end]``; the most recent ``limit`` when truncated.
  * Prices are split- and dividend-adjusted unless ``adjusted=false``, and
- * ``adjusted`` in the answer says which (P13).
+ * ``adjusted`` in the answer says which (P13). The minutes of the live
+ * stream are there only for someone who may see its prices. Everyone else
+ * gets them after the close, from the vendor's final ones.
  */
 export const getBars = <ThrowOnError extends boolean = false>(options: Options<GetBarsData, ThrowOnError>): RequestResult<GetBarsResponses, GetBarsErrors, ThrowOnError> => (options.client ?? client).get<GetBarsResponses, GetBarsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

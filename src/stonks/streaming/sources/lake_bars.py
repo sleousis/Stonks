@@ -30,6 +30,7 @@ import pandas as pd
 from stonks.core.clock import FakeClock
 from stonks.core.interval import Interval
 from stonks.core.stream import StreamBar, StreamEvent, VolumeCoverage
+from stonks.core.timing import timed
 from stonks.features.usual_volume import stream_coverage
 from stonks.logging import get_logger
 from stonks.streaming.base import StreamConfigError, StreamContext, StreamingSource
@@ -119,6 +120,7 @@ class LakeBarSource(StreamingSource):
                 yield event
             lo = hi
 
+    @timed("reading")
     def _chunk(self, tickers: list[str], lo: datetime, hi: datetime) -> list[StreamBar]:
         """Bars starting in ``[lo, hi)``, by time then ticker."""
         # the reader's window is inclusive, so ask up to the last whole

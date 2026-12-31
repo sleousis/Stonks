@@ -65,6 +65,9 @@ function blankForm(): UniverseForm {
   };
 }
 
+/** The order the metric groups are offered in. */
+const GROUPS: readonly MetricView['group'][] = ['price', 'fundamental', 'calendar'];
+
 /**
  * The universe form, for a new universe or an edit. Each kind asks for its
  * own fields: tickers or a CSV for a list, an exchange picked from the ones
@@ -133,7 +136,7 @@ export class UniverseEditor {
     () => this.coverage.has('fundamentals') === false,
   );
   protected readonly sortMetrics = computed(() =>
-    [...this.metricList()].sort((a, b) => (a.group === b.group ? 0 : a.group === 'price' ? -1 : 1)),
+    [...this.metricList()].sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group)),
   );
 
   /** Exchanges our instruments name, read only for exchange universes. */

@@ -3,7 +3,7 @@
 import type { RequestResult } from '../client';
 import { client } from '../client.gen';
 import type { Options } from '../sdk.gen';
-import type { CreateScreenData, CreateScreenErrors, CreateScreenResponses, DeleteScreenAlertData, DeleteScreenAlertErrors, DeleteScreenAlertResponses, DeleteScreenData, DeleteScreenErrors, DeleteScreenResponses, EvaluateScreenAlertsData, EvaluateScreenAlertsErrors, EvaluateScreenAlertsResponses, GetScreenAlertData, GetScreenAlertErrors, GetScreenAlertResponses, GetScreenAlertRunResultData, GetScreenAlertRunResultErrors, GetScreenAlertRunResultResponses, GetScreenData, GetScreenErrors, GetScreenJobResultData, GetScreenJobResultErrors, GetScreenJobResultResponses, GetScreenResponses, ListScreenAlertEventsData, ListScreenAlertEventsErrors, ListScreenAlertEventsResponses, ListScreenAlertsData, ListScreenAlertsErrors, ListScreenAlertsResponses, ListScreenMetricsData, ListScreenMetricsErrors, ListScreenMetricsResponses, ListScreenPresetsData, ListScreenPresetsErrors, ListScreenPresetsResponses, ListScreensData, ListScreensErrors, ListScreensResponses, RunScreenData, RunScreenErrors, RunScreenResponses, SaveScreenAsUniverseData, SaveScreenAsUniverseErrors, SaveScreenAsUniverseResponses, SetScreenAlertData, SetScreenAlertErrors, SetScreenAlertResponses, SizeScreenData, SizeScreenErrors, SizeScreenResponses, SubmitScreenJobData, SubmitScreenJobErrors, SubmitScreenJobResponses, UpdateScreenData, UpdateScreenErrors, UpdateScreenResponses } from '../types.gen';
+import type { CreateScreenData, CreateScreenErrors, CreateScreenResponses, DeleteScreenAlertData, DeleteScreenAlertErrors, DeleteScreenAlertResponses, DeleteScreenData, DeleteScreenErrors, DeleteScreenResponses, EvaluateScreenAlertsData, EvaluateScreenAlertsErrors, EvaluateScreenAlertsResponses, GetScreenAlertData, GetScreenAlertErrors, GetScreenAlertResponses, GetScreenAlertRunResultData, GetScreenAlertRunResultErrors, GetScreenAlertRunResultResponses, GetScreenData, GetScreenErrors, GetScreenJobResultData, GetScreenJobResultErrors, GetScreenJobResultResponses, GetScreenMetricRangesData, GetScreenMetricRangesErrors, GetScreenMetricRangesResponses, GetScreenResponses, ListScreenAlertEventsData, ListScreenAlertEventsErrors, ListScreenAlertEventsResponses, ListScreenAlertsData, ListScreenAlertsErrors, ListScreenAlertsResponses, ListScreenMetricsData, ListScreenMetricsErrors, ListScreenMetricsResponses, ListScreenPresetsData, ListScreenPresetsErrors, ListScreenPresetsResponses, ListScreensData, ListScreensErrors, ListScreensResponses, RunScreenData, RunScreenErrors, RunScreenResponses, SaveScreenAsUniverseData, SaveScreenAsUniverseErrors, SaveScreenAsUniverseResponses, SetScreenAlertData, SetScreenAlertErrors, SetScreenAlertResponses, SizeScreenData, SizeScreenErrors, SizeScreenResponses, SubmitScreenJobData, SubmitScreenJobErrors, SubmitScreenJobResponses, UpdateScreenData, UpdateScreenErrors, UpdateScreenResponses } from '../types.gen';
 
 /**
  * List Screen Alerts
@@ -37,7 +37,8 @@ export const evaluateScreenAlerts = <ThrowOnError extends boolean = false>(optio
 /**
  * List Screen Alert Events
  *
- * When your screens found new names, newest first.
+ * When your screens found new names, or names dropped out of one that
+ * reports it, newest first.
  */
 export const listScreenAlertEvents = <ThrowOnError extends boolean = false>(options?: Options<ListScreenAlertEventsData, ThrowOnError>): RequestResult<ListScreenAlertEventsResponses, ListScreenAlertEventsErrors, ThrowOnError> => (options?.client ?? client).get<ListScreenAlertEventsResponses, ListScreenAlertEventsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -104,6 +105,22 @@ export const listScreenPresets = <ThrowOnError extends boolean = false>(options?
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/screener/presets',
     ...options
+});
+
+/**
+ * Screen Metric Ranges
+ *
+ * The lowest and highest value of each metric among a screen's
+ * candidates, before its metric filters: a hint next to each filter.
+ */
+export const getScreenMetricRanges = <ThrowOnError extends boolean = false>(options: Options<GetScreenMetricRangesData, ThrowOnError>): RequestResult<GetScreenMetricRangesResponses, GetScreenMetricRangesErrors, ThrowOnError> => (options.client ?? client).post<GetScreenMetricRangesResponses, GetScreenMetricRangesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/screener/ranges',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**

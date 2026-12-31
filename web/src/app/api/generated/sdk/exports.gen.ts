@@ -3,7 +3,7 @@
 import type { RequestResult } from '../client';
 import { client } from '../client.gen';
 import type { Options } from '../sdk.gen';
-import type { ExportCashFlowsData, ExportCashFlowsErrors, ExportCashFlowsResponses, ExportFillsData, ExportFillsErrors, ExportFillsResponses, ExportJournalData, ExportJournalErrors, ExportJournalResponses, ExportLabTrialsData, ExportLabTrialsErrors, ExportLabTrialsResponses, ExportOrdersData, ExportOrdersErrors, ExportOrdersResponses, ExportPeriodReportData, ExportPeriodReportErrors, ExportPeriodReportResponses, ExportPnlData, ExportPnlErrors, ExportPnlResponses, ExportPositionsData, ExportPositionsErrors, ExportPositionsResponses, ExportRoundTripsData, ExportRoundTripsErrors, ExportRoundTripsResponses, ExportSnapshotsData, ExportSnapshotsErrors, ExportSnapshotsResponses } from '../types.gen';
+import type { ExportCashFlowsData, ExportCashFlowsErrors, ExportCashFlowsResponses, ExportFillsData, ExportFillsErrors, ExportFillsResponses, ExportJournalData, ExportJournalErrors, ExportJournalResponses, ExportLabTrialsData, ExportLabTrialsErrors, ExportLabTrialsResponses, ExportOrdersData, ExportOrdersErrors, ExportOrdersResponses, ExportPeriodReportData, ExportPeriodReportErrors, ExportPeriodReportResponses, ExportPnlData, ExportPnlErrors, ExportPnlResponses, ExportPositionsData, ExportPositionsErrors, ExportPositionsResponses, ExportRoundTripsData, ExportRoundTripsErrors, ExportRoundTripsResponses, ExportSnapshotsData, ExportSnapshotsErrors, ExportSnapshotsResponses, ExportUniverseHistoryData, ExportUniverseHistoryErrors, ExportUniverseHistoryResponses, ExportUniverseMembersData, ExportUniverseMembersErrors, ExportUniverseMembersResponses } from '../types.gen';
 
 /**
  * Deposits and withdrawals as CSV
@@ -120,5 +120,28 @@ export const exportRoundTrips = <ThrowOnError extends boolean = false>(options?:
 export const exportSnapshots = <ThrowOnError extends boolean = false>(options?: Options<ExportSnapshotsData, ThrowOnError>): RequestResult<ExportSnapshotsResponses, ExportSnapshotsErrors, ThrowOnError> => (options?.client ?? client).get<ExportSnapshotsResponses, ExportSnapshotsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/exports/snapshots',
+    ...options
+});
+
+/**
+ * A universe's membership spans as CSV
+ *
+ * Who joined and left the universe, when, latest change first.
+ */
+export const exportUniverseHistory = <ThrowOnError extends boolean = false>(options: Options<ExportUniverseHistoryData, ThrowOnError>): RequestResult<ExportUniverseHistoryResponses, ExportUniverseHistoryErrors, ThrowOnError> => (options.client ?? client).get<ExportUniverseHistoryResponses, ExportUniverseHistoryErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/exports/universe-history',
+    ...options
+});
+
+/**
+ * A universe's members on a date as CSV
+ *
+ * The members of a universe on ``as_of`` (default today in UTC), point
+ * in time, with their names and exchanges.
+ */
+export const exportUniverseMembers = <ThrowOnError extends boolean = false>(options: Options<ExportUniverseMembersData, ThrowOnError>): RequestResult<ExportUniverseMembersResponses, ExportUniverseMembersErrors, ThrowOnError> => (options.client ?? client).get<ExportUniverseMembersResponses, ExportUniverseMembersErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/exports/universe-members',
     ...options
 });

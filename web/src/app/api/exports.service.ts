@@ -14,6 +14,8 @@ import {
   exportPositions,
   exportRoundTrips,
   exportSnapshots,
+  exportUniverseHistory,
+  exportUniverseMembers,
 } from './generated/sdk/exports.gen';
 import { exportStrategyHistory, exportStrategyInventory } from './generated/sdk/strategies.gen';
 
@@ -29,7 +31,9 @@ export type ExportKind =
   | 'cash-flows'
   | 'lab-trials'
   | 'strategy-inventory'
-  | 'strategy-history';
+  | 'strategy-history'
+  | 'universe-members'
+  | 'universe-history';
 
 export type ExportFormat = 'csv' | 'json';
 
@@ -41,6 +45,9 @@ export interface ExportOptions {
   /** The strategy of a `strategy-history` file, and its format. */
   strategyId?: string;
   format?: ExportFormat;
+  /** The universe of a `universe-members` or `universe-history` file, and the members' day. */
+  universeId?: string;
+  asOf?: string;
 }
 
 /**
@@ -61,7 +68,7 @@ export interface CsvFile {
 /**
  * CSV downloads of the picked portfolio (orders, fills, journal, round
  * trips, snapshots, P&L, positions, cash flows, period reports), of the lab's trial results,
- * and an admin's files of the strategies (the inventory, one strategy's history). They ride on
+ * of a universe's members and spans, and an admin's files of the strategies (the inventory, one strategy's history). They ride on
  * the session like any other call, then the page saves the blob.
  */
 @Injectable({ providedIn: 'root' })
@@ -121,6 +128,19 @@ export class ExportsService {
             query: { format: options.format ?? 'csv' },
             ...AS_BLOB,
           }),
+        );
+        break;
+      case 'universe-members':
+        got = await unwrapBlob(
+          exportUniverseMembers({
+            query: { universe_id: options.universeId ?? '', as_of: options.asOf || null },
+            ...AS_BLOB,
+          }),
+        );
+        break;
+      case 'universe-history':
+        got = await unwrapBlob(
+          exportUniverseHistory({ query: { universe_id: options.universeId ?? '' }, ...AS_BLOB }),
         );
         break;
     }
@@ -193,6 +213,8 @@ function asBlob(data: unknown): Blob {
 function fileScope(kind: ExportKind, options: ExportOptions): string | null {
   if (kind === 'lab-trials') return options.runId ?? 'all';
   if (kind === 'strategy-inventory') return 'all';
+  if (kind === 'universe-members' || kind === 'universe-history')
+    return options.universeId ?? 'all';
   return kind === 'strategy-history' ? (options.strategyId ?? 'all') : null;
 }
 

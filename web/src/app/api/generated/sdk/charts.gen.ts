@@ -50,7 +50,10 @@ export const getReturnLines = <ThrowOnError extends boolean = false>(options: Op
  *
  * Bars of one ticker (the latest ``limit`` in the window), your fills
  * of it in one of your portfolios (default your own book; none when you
- * have no portfolio) and every strategy's signal events for it.
+ * have no portfolio) and every strategy's signal events for it. The
+ * minutes of the live stream are there only for someone who may see its
+ * prices. Everyone else gets them after the close, from the vendor's final
+ * ones.
  */
 export const getChart = <ThrowOnError extends boolean = false>(options: Options<GetChartData, ThrowOnError>): RequestResult<GetChartResponses, GetChartErrors, ThrowOnError> => (options.client ?? client).get<GetChartResponses, GetChartErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

@@ -140,3 +140,16 @@ def test_a_split_since_the_last_look_never_fires(setup, lake):
     )
     # 99 yesterday is 49.5 in today's shares, already under the level
     assert setup.price(49.0) == []
+
+
+def test_a_live_price_never_checks_a_date_alert(setup):
+    """An earnings alert reads the calendar: no price fires it or spends it."""
+    setup.state.execute(
+        "INSERT INTO price_alert_rules (id, owner_id, target_kind, ticker, condition, days_ahead,"
+        " created_at, updated_at) VALUES ('pal_e', ?, 'ticker', 'UP.US', 'earnings_within', 7,"
+        " '2026-01-01', '2026-01-01')",
+        [setup.alice],
+    )
+    assert setup.price(99.5) == [] and setup.price(500.0, 1) == []
+    assert setup.sent == []
+    assert setup.state.sql("SELECT 1 FROM price_alert_state") == []
