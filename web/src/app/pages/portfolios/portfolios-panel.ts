@@ -4,6 +4,7 @@ import {
   type ElementRef,
   computed,
   inject,
+  output,
   signal,
   viewChild,
 } from '@angular/core';
@@ -18,6 +19,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { formatDate, formatMoney } from '../../core/format/format';
 import { DataTable, TableCell } from '../../shared/ui/data-table/data-table';
 import { DetailGroups, RowDetail } from '../../shared/ui/data-table/row-detail';
+import { IntradaySheet } from './intraday-sheet';
 import { PORTFOLIO_COLUMNS, portfolioDetail } from './portfolio-columns';
 import { PortfolioLimitsSheet } from './portfolio-limits-sheet';
 import { ShareSheet } from './share-sheet';
@@ -100,6 +102,7 @@ const STATUS_MOVES: Record<BookStatus, BookStatus[]> = {
     Sheet,
     ShareSheet,
     TradingScopeSheet,
+    IntradaySheet,
     PortfolioLimitsSheet,
     EmptyState,
     ErrorState,
@@ -232,6 +235,17 @@ const STATUS_MOVES: Record<BookStatus, BookStatus[]> = {
                 >
                   {{ 'What it may trade' | t }}
                 </button>
+                @if (!atBroker(p)) {
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-compact"
+                    [disabled]="!canOpen()"
+                    [attr.aria-label]="'Trade during the day: {name}' | t: { name: p.name }"
+                    (click)="intradaySheet.open(p)"
+                  >
+                    {{ 'Trade during the day' | t }}
+                  </button>
+                }
                 <button
                   type="button"
                   class="btn btn-ghost btn-compact"
@@ -328,6 +342,7 @@ const STATUS_MOVES: Record<BookStatus, BookStatus[]> = {
     </section>
 
     <app-trading-scope-sheet #scopeSheet />
+    <app-intraday-sheet #intradaySheet (changed)="intradayChanged.emit()" />
     <app-portfolio-limits-sheet #limitsSheet />
     <app-share-sheet #shareSheet />
     <app-sheet
@@ -517,6 +532,8 @@ export class PortfoliosPanel {
   protected readonly changePermission = changePortfolioPermission;
   protected readonly canChange = (p: PortfolioRef) =>
     this.session.can(changePortfolioPermission(p));
+  /** Trading during the day was set up, changed or turned off. */
+  readonly intradayChanged = output<void>();
 
   protected readonly newName = signal('');
   protected readonly newCash = signal('');

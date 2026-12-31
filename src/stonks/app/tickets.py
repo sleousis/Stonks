@@ -427,6 +427,7 @@ class TicketService:
         # positions never wait on the account checks.
         from stonks.accounts.real_money import require_real_money
 
+        self._count_splits(principal, body.ticket_ids)
         with self._ctx.state() as state, _errors():
             if not self._only_close(state, principal, body.ticket_ids):
                 if isinstance(principal, Principal):
@@ -438,6 +439,23 @@ class TicketService:
                     continuing=True,
                 )
         return self._decide(principal, body.ticket_ids, approve=True, reason=body.reason)
+
+    def _count_splits(self, principal: Who, ids: list[str]) -> None:
+        """Work waiting tickets out again after a split, so the yes is to
+        the shares that go out (REQ-LEAD-PLAN-12). A lake that cannot be
+        read leaves them as they are: the submit counts again."""
+        from stonks.production.ticket_splits import lake_split_reader, rescale_waiting_tickets
+
+        with self._ctx.state() as state, _errors():
+            mine = self._portfolios(state, principal)
+            books = {get_ticket(state, i).portfolio_id for i in ids} & mine.keys()
+            for portfolio_id in sorted(books):
+                rescale_waiting_tickets(
+                    state,
+                    lake_split_reader(self._ctx.lake),
+                    self._clock().date(),
+                    portfolio_id=portfolio_id,
+                )
 
     def _only_close(self, state: SqliteState, principal: Who, ids: list[str]) -> bool:
         from stonks.production.submit import _reduces
@@ -483,8 +501,10 @@ class TicketService:
         require(principal, Permission.OPERATIONS_RUN)
         from stonks.production.corporate_actions import actions_reader
         from stonks.production.live.gap import lake_quote_reader
+        from stonks.production.not_trading import not_trading_reader
         from stonks.production.settings_builder import submit_broker_opener
         from stonks.production.submit import submit_tickets
+        from stonks.production.ticket_splits import lake_split_reader, rescale_waiting_tickets
 
         with self.order_gate.send(), self._ctx.state() as state:
             settings = self._ctx.settings
@@ -494,6 +514,7 @@ class TicketService:
                 "order_ticket",
                 details={"reason": body.reason},
             )
+            rescale_waiting_tickets(state, lake_split_reader(self._ctx.lake), self._clock().date())
             result = submit_tickets(
                 state,
                 submit_broker_opener(settings, state),
@@ -501,6 +522,7 @@ class TicketService:
                 live=settings.production.live,
                 actions_for=actions_reader(self._ctx.lake),
                 lake_quotes=lake_quote_reader(self._ctx.lake),
+                not_trading=not_trading_reader(self._ctx.lake, settings.production.universe),
             )
         return TicketSubmitResult(
             sent=result.sent,

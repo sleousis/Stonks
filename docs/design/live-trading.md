@@ -118,6 +118,8 @@ The move to `live_small` freezes the expectation in `live_expectations`: the str
 
 `stonks live record <portfolio>`, `GET /api/portfolios/{id}/live/record` and the going-live page show the three lines from the same start with the test's range, the gap in one sentence, one phrase (On track, Below what its test suggested, Too early to tell), whether the result is proof yet, the frozen expectation, and every change, deposit, manual order and halt with its date and reason. None of these restarts the record.
 
+**Why the two results differ.** The gate days job also splits each session's gap between the portfolio and its replayed test into causes, in money, and keeps it in `live_gap_days`: commissions and taxes, price, currency, orders a rule blocked or rounded, orders not filled, halts and human actions, revised data, and what no cause explains. A quantity that was missed or blocked stays with its cause until the two hold the same again. Both are kept in the portfolio's currency, so an exchange rate only counts for shares they do not both hold. The page adds the sessions up per calendar month. A month is Explained when the last part stays within 10 basis points of the value or 20% of the gap, whichever is larger (REQ-LEAD-GAP-10). When that part passes `[production.live.return_gap_alert] limit_pct` (0.5%) over 20 sessions, the owner gets one alert and trading goes on (REQ-LEAD-GAP-11).
+
 ## 2. The IBKR broker adapter
 
 ### Why ib_async and IB Gateway
@@ -287,7 +289,7 @@ The client runs `ib_async` on its own event loop in one thread per gateway (`ses
 | 1101, 1102 | link restored (1101 means market data lost) | resume, re-subscribe snapshots |
 | 2104, 2106, 2158 | data farm OK | info only, never an error |
 | 10197 | competing session (someone logged in with the same user) | `BrokerUnavailable` plus a high-urgency alert that names the cause |
-| 201 | order rejected | `OrderRejectedError` with IBKR's text |
+| 201 | order rejected | `OrderRejectedError`, stored as one plain sentence with the reason ([operations](../operations.md#when-a-broker-refuses)) |
 | 110 | price does not fit the minimum tick | bug in our rounding: reject and alert the admin |
 | 354 | no market data subscription | quote marked missing, band falls back |
 | 103 | duplicate order id | re-sync the next valid id, then re-check by `orderRef` before any retry |
@@ -623,11 +625,17 @@ sequenceDiagram
 | Stuck order at EOD | high | owner |
 | Order rejected by IBKR | high (owner decision NOTIF8) | owner |
 | Orders not reconciled | high | owner |
+| A holding no longer trades (delisted, taken over or suspended) | high | owner |
+| A holding trades again | normal | owner |
 | TCA gap outside the band for 20 fills | normal | owner, admins |
 | Stage demoted from real money | high | owner, admins |
 | Any other stage change | normal | owner, and admins when it reaches real money |
 
 "TCA gap outside the band" means the whole 95% interval of the mean gap of the newest 20 filled orders lies above `[production.live.tca_alert] band_bps`. The whole portfolio, each strategy and each order type is checked on its own newest 20, and one alert names the strategies and order types. `tca_gap_alerts` keeps what was said, so each is named again only after 20 new fills. The admins' copies name no portfolio, strategy or order type.
+
+"No longer trades" (REQ-LEAD-BRK-14, `production/not_trading.py`) reads the instrument's delisting flag, or a session its whole market traded and it did not. The check runs after each trading run and after the nightly price top-up, for portfolios with real money and linked accounts. A market whose prices are late alerts nobody. New buys stop, closes still go out, and Stonks books no cash and no new shares until the broker reports them.
+
+Such a holding also has no fresh price. Once its last one is older than `max_price_staleness_days` (7 by default), its portfolio opens nothing new in any name (REQ-DATA-LOSS-4, the `price_loss` gate) until the broker books the holding away or it trades again. Closes still go out.
 
 High urgency skips quiet hours, as the notification design says.
 
@@ -738,7 +746,7 @@ Wave 1 landed 19.1, 19.4, 19.6 and 19.7, plus the deploy side of 20.6. Where it 
 - **Gateway health.** The `broker_health` job runs in the scheduler, so the scheduler joins the internal `ibkr` network too. Metrics are labelled by gateway and mode, never by account. A gateway down for two sessions, or with a real fault, pauses the auto subscriptions of the portfolios listed on it (`[brokers.ibkr.gateways.<name>] portfolios`). `SocketProbe` only checks the port. The adapter adds a login and account check (19.2).
 - **One migration.** Everything wave 1 stores is in SQLite migration 028: live order and fill columns, halt kinds, `live_allocations`, `broker_gateway_status`, `account_profiles`, `settlement_ledger`, `account_restricted` and `product_documents`.
 - **Order state machine.** `orders.state` holds the fine state: `pending`, `submitted`, `accepted`, `partially_filled`, `filled`, `pending_cancel`, `cancelled`, `expired`, `rejected` and `unknown`. `status` follows it, so every reader keeps working. Changes go through one transition table (`execution/order_state.py`) with a property test, and reconciliation refuses a report the table forbids. IBKR statuses map onto it in `execution/brokers/ibkr/status.py`. The tick's own writers move over with the submit split (19.8).
-- **Timed-out orders.** A submit, cancel or modify whose outcome is unknown becomes `unknown`. Nothing is sent for it again until reconciliation resolves it by client id. `startup_reconcile` and `require_reconciled` are the gate a submit window waits for (19.8 calls them).
+- **Timed-out orders.** A submit, cancel or modify whose outcome is unknown becomes `unknown`. Nothing is sent for it again until reconciliation resolves it by client id. Until then every sender (the tick, the submit window, algo slices, protective stops and the intraday router) also holds any other order for that share (`unknown_tickers`, REQ-LEAD-BRK-4). `startup_reconcile` and `require_reconciled` are the gate a submit window waits for (19.8 calls them).
 - **Clock.** Phase 19 code takes a `Clock` (`core/clock.py`: system, fixed and fake) instead of calling the time itself.
 - **Instruments.** Wave 1 needed no contract details, so it adds no instrument model. The IBKR adapter uses the shared `InstrumentSpec` in `core/` (tick size, lot size, multiplier, currency, broker contract ids) when it lands.
 - **Protections.** Three more live rules, freqtrade style, off by default: `stop_cooldown` (no reopen of a ticker for some days after a stop-out), `stop_guard` (a strategy opens nothing after N stop-outs in a window) and `losing_lock` (a ticker whose last trades all lost is locked). They read the book's closed trades from its own fills. Until broker-side stops exist, a losing exit counts as a stop-out.
@@ -986,7 +994,7 @@ flowchart LR
 - **The margin type IBKR reports.** `LiveAccountState.reported_type` comes from the account values (`reported_account_type`): `TradingType-S` (`STKMRGN`, `STKCASH`), `TradingType`, `MarginType` or `AccountType` when it names the type. A tag that says cash wins, and no tag means unknown, so a doubt never reads as margin. The live contract test `test_live_account_reports_its_margin_type` records which tag a real account sends.
 - **Buying power from the what-if.** The account rules get the broker's `what_if` (`AccountRuleInputs.margin_preview`). `margin_what_if` runs last, so IBKR prices the quantity every other rule left. The initial margin in use plus the order's change must stay within `1 - margin_buffer` of the equity with loan after it, and the maintenance margin within the same share of equity. The run's earlier orders count (`AccountBook.initial_margin`, `maintenance_margin`). An order is clipped to fit (margin is taken as linear in the quantity) or dropped. A what-if that fails, times out or warns drops it. A market order is priced at the run's reference price.
 - **Locates.** For a margin profile with shorts, `build_live_context` passes a `LocateMap` over the broker's borrow source (IBKR's shortable ticks with the lake's `borrow_rates` fee) as the Reg SHO locate. It asks IBKR only for the tickers a rule looks up, once each. No answer is no short. Hard to borrow names still wait for a person as tickets (19.16).
-- **Pattern day trader.** The `pdt` rule already binds US margin accounts under 25,000 USD. The margin view shows the broker's count.
+- **Pattern day trader.** The `pdt` rule binds margin accounts under 25,000 USD while the old count applies to them ([intraday](intraday.md#6-safety)). The margin view shows the broker's count.
 - **Monitoring.** The cushion is excess liquidity over equity (`LiveAccountState.cushion`). Levels from `[production.risk.rules.margin_call]`: `warn_cushion` 0.15 (a normal alert), `reduce_cushion` 0.10 (an urgent alert), `restore_cushion` 0.20, and `call` at 0. The tick of a live margin book and the `live_margin` job each write a `margin_checks` row (SQLite migration 045) and alert the owner once per level and day. The job reads each gateway's margin accounts on the reconcile client id and skips while there is none.
 - **Reducing before IBKR liquidates.** For a live margin account the `margin_call` rule reads IBKR's cushion instead of its model. Below `reduce_cushion` it drops opening orders and adds forced closes of the book's own positions, the largest maintenance first, until the cushion is back at `restore_cushion`. Above it, the what-if governs new orders and the model check is skipped. The owner's own positions are never sold. The reduction goes out with the next run, so the monitor's urgent alert is the call to act between runs.
 - **Financing.** Each tick of a short book at IBKR books the borrow fee of its own shorts since the last accrual (`live_short_financing`), at IBKR's rate for the day, into `financing_charges`. IBKR debits the real fee. The row puts it in the book's P&L the day it is owed. Debit interest is left to the broker's statement.

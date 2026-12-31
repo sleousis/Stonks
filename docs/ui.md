@@ -748,17 +748,25 @@ Journal) are palette entries too, and Notifications keeps `g n`.
   shown it stays on that device.
   `HaltStateService` (`core/halts/`) reads active halts again when the
   console event stream says halts moved, right after any halt action, and
-  every 30 s while that stream is down. A Stop trading turned on outside
+  every 8 s while that stream is down. A Stop trading turned on outside
   the console names where: "Trading stopped in Telegram".
 - **One live connection per browser.** `ConsoleEventsService`
   (`core/live/`) reads `GET /api/console/events`, which names a topic
-  (`halts`, `tickets`, `drafts`) each time one moves, whoever moved it
-  (another tab, Telegram, the CLI, a breaker). A browser opens at most 6
+  (`halts`, `tickets`, `drafts`, `follows`) each time one moves, whoever
+  moved it (another tab, Telegram, the CLI, a breaker). `follows` covers the
+  signed-in person's own follows and the status of the strategies in them:
+  nobody hears of another person's. A browser opens at most 6
   connections per host, so one tab holds the stream (a Web Lock picks it)
   and passes each change to the other tabs over a `BroadcastChannel`. When
   that tab closes, the next one takes over. The stream ends every minute
   and the console opens a new one, comparing versions so nothing moved in
-  between is missed. The halt state and the Approvals badge listen to it.
+  between is missed. A stream silent for 7 s counts as down. The halt state
+  and the Approvals badge listen to it.
+  A page that shows one of these topics calls `liveReads()`
+  (`shared/live-reads.ts`): it reads again when the topic moves, every 20 s
+  while the stream is down, and once when a hidden tab comes back. So a
+  halt, an approval or a follow changed anywhere shows within 30 s on
+  Today, Approvals, the strategy pages, Halts, Orders and Going live.
 - **Today loads in one call.** A phone pays a round trip for each API call,
   and Today's shell and sections ask for about 25 small things. On a page
   load of `/`, `FirstScreenService` (`core/http/first-screen.ts`) opens
@@ -1788,7 +1796,7 @@ flowchart LR
 - **Change and cancel.** "Your orders by hand" lists `GET /api/orders?origin=manual`. A working order (pending, submitted, partly filled) has **Change** (`<app-order-change-sheet>`: new quantity or limit and a reason, the same refusal panel) and **Cancel** (a reason, `<app-status-change-dialog>`).
 - **Suggested orders.** The Approvals page reads `GET /api/orders/drafts` once: pending ones under Waiting for you, the rest under History. `pages/tickets/suggested-orders.ts` shows them. **Approve** asks for a fresh code, shows the order ticket (the ticker typed for real money), then calls `.../approve`. A refused approval shows its reason on the card, and the order turns rejected. **Reject** takes an optional note.
 - **Notifications.** `<app-notifications-tabs>` is an underline tab row: Inbox, Price alerts and Settings (the Alert settings page). The standfirst counts the unread items. Each inbox row has its category's glyph in a sunk squircle, the title and message, and the time with Mark read and Open on the right. Unread rows carry a 3px accent edge and the word Unread.
-- **Price alerts.** The page says alerts read daily closing prices, and each alert's detail says when it is checked ("On daily closes, 40 min after the session close"). Alerts check each day's closing price after the evening data update, not live prices. The editor watches one ticker or a watchlist and fires when the price rises above or falls below a level, or moves by a percent either way over some days (`pct` is in percent, 8 means 8%). Changing an alert keeps its target and condition and starts it fresh. Firings are a server-paged table filtered by alert, with the ticker linking to its chart.
+- **Price alerts.** Alerts check each day's closing price after the evening data update. Those of the holder of the data key are also checked on real-time prices while the market is open, when the data plan has them. Each alert's detail says when it is checked ("On daily closes, 40 min after the session close", or "While the market is open, and on the close 40 min after it"). The editor watches one ticker or a watchlist and fires when the price rises above or falls below a level, or moves by a percent either way over some days (`pct` is in percent, 8 means 8%). Changing an alert keeps its target and condition and starts it fresh. Firings are a server-paged table filtered by alert, with the ticker linking to its chart.
 - **Telegram.** `<app-telegram-link>` (`pages/notifications/telegram-link.ts`) reads `GET /api/telegram/link`. **Get a link code** shows `/link CODE` once in `<app-one-time-secret>`, with **Open Telegram** (the bot's `t.me` link with the code in it, so Start links the chat) and the time it runs out. The panel reads the status again when the person comes back to the page. **Check the link** does it by hand. **Unlink** asks first. Without a bot on the server the panel says so and offers nothing, and an admin also gets the next step (the operations guide's Telegram section).
 - **Alert settings** (`pages/notifications/alert-settings.page.ts`) is its own page and the one home of every alert setting, the third tab of Notifications. Two groups, in this order: "Where alerts reach you" (`<app-telegram-link>` first, the main channel without a broker, then `<app-notification-settings>` (Push on this device), `<app-push-devices>` (Your devices), and More channels: Email and the webhook through `[only]="['webhook']"`), then "What reaches you, and when" (`<app-notification-prefs [only]="['channels', 'events', 'quiet']">`: Which alerts go where with a one-line hint per alert on wider screens and Send a test notification, upcoming events and economic releases with the countries folded, quiet hours, Hide money amounts in Telegram answers too, Briefings while the server has them on, and a Price alerts panel that links to the tab). The grid shows a column only for a channel that is set up: Push, Telegram once linked, Email and Webhook once added under More channels. The server's own `log` channel is never offered. Two columns on a desktop, one on a phone. Settings has no alerts section, and the Inbox no longer carries the devices list.
 - **Daily summary** (`pages/notifications/daily-summary.ts`) lists every category with its count of the last 7 days and a switch to get it once a day, plus the time. **Not delivered** (`failed-deliveries.ts`) lists messages no retry could deliver, with Send again. It shows only while there are some.

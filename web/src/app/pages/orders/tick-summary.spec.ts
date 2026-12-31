@@ -51,6 +51,21 @@ describe('tickNotes', () => {
       'Skipped tickers with open orders at the broker: MSFT.US.',
     ]);
     expect(tickNotes({ stale_buys_dropped: [] })).toEqual([]);
+    // the run stores a row per order it skipped, not a plain ticker
+    expect(
+      tickNotes({
+        open_order_conflicts: [
+          { ticker: 'MSFT.US', side: 'buy' },
+          { ticker: 'MSFT.US', side: 'sell' },
+        ],
+      }),
+    ).toEqual(['Skipped tickers with open orders at the broker: MSFT.US.']);
+  });
+
+  it('says which orders wait for an earlier one with no answer (REQ-LEAD-BRK-4)', () => {
+    expect(tickNotes({ unknown_held: ['UP.US'] })).toEqual([
+      'Held the other orders for UP.US: the broker has not answered an earlier one yet. The next run decides again.',
+    ]);
   });
 
   it('humanizes snake case', () => {

@@ -33,6 +33,15 @@ class Backfill:
         return len(tickers)
 
 
+class NoRecentMinutes(EodhdStreamSource):
+    """A feed whose vendor serves no closed minutes of the same day, as for
+    currencies and crypto: its gaps go through the REST ingest. Gaps the
+    source fills itself are in tests/unit/streaming/test_gaps.py."""
+
+    def serves_recent(self, ticker: str) -> bool:
+        return False
+
+
 def cfg(**kw) -> StreamingSettings:
     base = {
         "tickers": ["AAPL.US", "MSFT.US"],
@@ -69,7 +78,7 @@ def test_reconnects_after_a_drop_backfills_and_writes_bars(lake):
     # so the wall clock can never close a bar the trades have not closed.
     clock = FixedClock(datetime(2026, 9, 28, 13, 29, tzinfo=UTC))
     with FakeEodhdServer({"us": TRADES}, drop_first_after=5) as server:
-        src = EodhdStreamSource(server.api_key, url=server.url, heartbeat_seconds=0.05)
+        src = NoRecentMinutes(server.api_key, url=server.url, heartbeat_seconds=0.05)
         box: list[StreamRunner] = []
         backfill = Backfill()
         runner = StreamRunner(

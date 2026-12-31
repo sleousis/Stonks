@@ -27,6 +27,7 @@ export const HOLD_REASON: Readonly<Record<HoldReason, string>> = {
   stale_price: msg('No fresh price'),
   price_gap: msg('Two price sources disagree'),
   quarantine: msg('The newest price failed our checks'),
+  not_trading: msg('No longer trading'),
   backup_source: msg('The newest price came from a backup source'),
   source_gone: msg('Our price source gave no new prices'),
 };

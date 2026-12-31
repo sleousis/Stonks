@@ -31,6 +31,11 @@ export function pathTitle(item: Pick<PathItemView, 'key' | 'title'>): string {
  */
 export const PATH_SENTENCES: readonly string[] = [
   msg('No follow in this portfolio yet.'),
+  msg('Resume the plan. Stonks counts each session it holds its mix on paper.'),
+  msg('Keep the plan on paper. Stonks counts each session it holds its mix.'),
+  msg('Let the plan ask you first or act by itself, on paper.'),
+  msg('A fixed mix has no strategy to replay.'),
+  msg('A fixed mix needs no lab test.'),
   msg('Follow an approved strategy here on Paper.'),
   msg('Keep the follow on Paper. Stonks counts each session.'),
   msg('There is nothing to replay before a strategy trades here.'),
@@ -52,6 +57,8 @@ export const PATH_SENTENCES: readonly string[] = [
 ];
 
 const STILL_NEEDED = 'Still needed: ';
+/** A fixed mix plan counts from its first day, also at 0. */
+const PLAN_DAYS = 'Paper days of your plan: ';
 
 /** The one action that clears a gate, except for the admin's own commands. */
 function pathAction(item: PathItemView): string {
@@ -67,7 +74,7 @@ export function pathDetail(item: PathItemView): string {
   const count = { n: Number(item.value ?? 0), need: Number(item.required ?? 0) };
   const counted = item.required != null && item.value != null;
   let where = t(item.detail);
-  if (item.key === 'paper_days' && counted && count.n > 0) {
+  if (item.key === 'paper_days' && counted && (count.n > 0 || item.detail.startsWith(PLAN_DAYS))) {
     where = t('{n} of {need} paper days.', { ...count, n: Math.min(count.n, count.need) });
   } else if (item.key === 'broker_paper_sessions' && counted && item.state !== 'later') {
     where = t("{n} of {need} sessions at the broker's paper account.", {
@@ -104,6 +111,8 @@ export function pathLink(place: PathItemView['place'], portfolioId: string): Ste
       return { label: t('Open Today'), path: '/' };
     case 'strategies':
       return { label: t('Browse strategies'), path: '/strategies' };
+    case 'plans':
+      return { label: t('Open your plans'), path: '/plans' };
     case 'connections':
       return { label: t('Connect a broker'), path: '/connections' };
     case 'profile':

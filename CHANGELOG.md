@@ -25,6 +25,7 @@ Going back to 1.0.0 after this upgrade means restoring the backup taken before i
 - state migration 073: old assistant chats become a tree of messages, and turns a crash left running are closed.
 - state migration 078: an API token without an end date gets one.
 - state migration 141: the answers kept for repeated requests in the last 24 hours are cleared.
+- state migration 169: how each investing plan acts is stored in a new form.
 
 ### Code strategies and lab workers
 
@@ -63,7 +64,7 @@ Response fields that gained a value since 1.0.0. Clients show a value they do no
 - Notification preference `category`: `briefing`, `deploy`, `fill`.
 - Cash flow `source`: `plan`.
 - Tax and account `jurisdiction`: `cy`.
-- Scheduled job `off_reason`: `offsite_off`, `streaming_off`.
+- Scheduled job `off_reason`: `offsite_off`, `checked_in_app`, `live_prices_off`, `no_intraday_portfolio`.
 - System setting `group`: `accounts`, `assistant`, `data`, `intraday`, `studio`.
 - Account `role`: `deputy`.
 - Go-live check `name`: `crisis_window`, `short_borrow_costs`. Go-live report `source`: `sleeve`.

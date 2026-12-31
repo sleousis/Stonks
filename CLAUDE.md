@@ -96,7 +96,8 @@ uv run stonks halts clear ID --reason "..."    # circuit-breaker or operational 
 uv run stonks reconcile list [--portfolio ID] | show ID | run --portfolio ID [--kind adhoc|sod|submit|eod] | months --portfolio ID   # broker vs ledger drift, months checked against the statement
 uv run stonks halts drill [--json-out F --portfolio ID --no-record]   # kill switch dry run: scratch state, simulated broker, run recorded for the stage gates
 uv run stonks live soak-report --portfolio ID [--days 20 --strict]   # paper soak summary
-uv run stonks record declare|list|show|seal|correct|verify|timestamps|stamp   # declared and sealed records of a portfolio, outside timestamps (docs/operations.md)
+uv run stonks record declare|list|show|seal|correct|verify|timestamps|stamp|progress|reports   # declared and sealed records of a portfolio, outside timestamps (docs/operations.md)
+uv run stonks record preview ID --label L --out DIR | publishing show|legal-check|data-agreement|switch   # public files and the install's gate, never publishes (docs/public-records.md)
 uv run stonks live reconcile --portfolio ID    # sync open orders with the broker now (read only)
 uv run stonks pnl [--since YYYY-MM-DD] [--strategy <shadow-id>] [--portfolio ID]
 uv run stonks report [--backtest <job-or-strategy> --start ... --end ...]
@@ -110,6 +111,7 @@ uv run stonks tickets list|show|approve|reject [--user E]   # order tickets; app
 uv run stonks live stage show|report|promote|demote PORTFOLIO [--to STAGE --reason "..."]   # live stages and gates
 uv run stonks live preview PORTFOLIO   # the live book's next orders through the broker's what-if, never sent
 uv run stonks price-alerts list|create|delete|events --user E | run   # price alerts, run = the scheduler job
+uv run stonks plans list|show|dates|create|change|pause|resume|skip|end|rebalance|replay --user E | run   # regular investing plans (docs/regular-investing.md)
 uv run stonks telegram link-code|status|unlink --user E | poll [--once]
 uv run stonks tax gains|dividends|pack --year Y [--portfolio ID] | lots [--as-of D] | settings [--preview] | files [ID] | rebuild --year Y   # tax CSVs, see docs/tax.md
 uv run stonks ingest fx [--pairs EURUSD,GBPUSD --since ...]   # FX rates into the lake, default: the pairs the portfolios need

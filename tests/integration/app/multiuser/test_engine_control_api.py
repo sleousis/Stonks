@@ -93,6 +93,18 @@ def test_a_start_is_refused_while_the_engine_is_off(launcher, client, people, se
         "/api/stream/engine/start", json={"reason": "try"}, headers=people["ada"]["headers"]
     )
     assert off.status_code == 409
+    assert "intraday trading is off" in off.text
+    assert launcher.calls == []
+
+
+def test_a_start_is_refused_while_live_prices_are_off(
+    engine_on, launcher, client, people, settings
+):
+    settings.streaming.enabled = False
+    off = client.post(
+        "/api/stream/engine/start", json={"reason": "try"}, headers=people["ada"]["headers"]
+    )
+    assert off.status_code == 409 and "real-time prices are off" in off.text
     assert launcher.calls == []
 
 

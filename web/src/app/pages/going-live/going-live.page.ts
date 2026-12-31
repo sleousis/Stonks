@@ -23,6 +23,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { liveReads } from '../../shared/live-reads';
 import { type LiveStage, STAGES, STAGE_WORDS, stageWords } from '../../shared/live-stages';
 import { DayPipe } from '../../shared/format.pipes';
 import { GuardedSection } from '../../shared/ui/guarded-section';
@@ -44,6 +45,7 @@ import { BrokerNotes } from './broker-notes';
 import { LiveRecordCard } from './live-record-card';
 import { LiveSettings, type SettingsChange } from './live-settings';
 import { lastPreview } from './preview-memory';
+import { SealedRecordsCard } from './sealed-records-card';
 
 /**
  * Going live: one page per portfolio for the whole road from paper to real
@@ -78,6 +80,7 @@ import { lastPreview } from './preview-memory';
     BrokerNotes,
     LiveRecordCard,
     LiveSettings,
+    SealedRecordsCard,
     RiskLimitsPanel,
     TranslatePipe,
   ],
@@ -330,6 +333,8 @@ import { lastPreview } from './preview-memory';
               </span>
             </summary>
             <app-live-record-card id="record" [portfolioId]="p.id" />
+            <!-- Declared, sealed records and publishing one (REQ-LEAD-PUB-1). -->
+            <app-sealed-records-card id="sealed-records" [portfolioId]="p.id" />
           </details>
 
           <!-- Real-money settings of a portfolio at a broker (was /profile/live/:id). -->
@@ -872,6 +877,7 @@ export class GoingLivePage {
 
   constructor() {
     void this.ctx.load();
+    liveReads('follows', () => [this.follows, this.path]);
     // Arriving with a fragment: its section renders only after the reads, and
     // the steps above it push it down. Once per link, so a later read of the
     // steps never moves the page.
@@ -929,6 +935,7 @@ export class GoingLivePage {
 /** The fold a section of this page sits in. The steps are never folded away. */
 function foldOf(id: string | null): 'record' | 'limits' | 'settings' | null {
   if (!id || id === 'steps-title') return null;
+  if (id === 'sealed-records') return 'record';
   return id === 'record' || id === 'limits' ? id : 'settings';
 }
 

@@ -20,6 +20,7 @@ import type {
   OrderView,
   PnlRowView,
   QuitRuleView,
+  ReturnLineView,
   StrategyReviewView,
   ShadowDecisionView,
   StatusChangeView,
@@ -38,6 +39,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { formatDate, formatDateTime, formatMoney, formatPercent } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { CompareWith, compareLines } from '../../shared/chart/compare-with';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
 import { type CheckRow, checkRow, traderChecks } from '../../shared/golive-checks';
 import {
@@ -104,7 +106,8 @@ import {
   testedOver,
   utcTime,
 } from './strategy-format';
-import { curveSeries, curveSummary, resultTiles } from './tearsheet-data';
+import { curveSeries, curveSummary, rerunSeries, resultTiles } from './tearsheet-data';
+import { TrialRerun } from './trial-rerun';
 import { TradingViewScriptPanel } from '../studio/tradingview-script';
 import { openWord } from '../../core/http/open-enum';
 
@@ -359,6 +362,8 @@ export function tierWords(r: StrategyReviewView | null | undefined): string {
     FiguresNote,
     RefreshNote,
     TimeSeriesChart,
+    CompareWith,
+    TrialRerun,
     LiveRecordCard,
     DataTable,
     TableCell,
@@ -629,6 +634,29 @@ export class StrategyDetailPage {
   protected readonly chartSeries = computed(() =>
     curveSeries(this.curve(), this.sheetValue()?.currency),
   );
+  /** The lines the person added to the Results chart (REQ-LEAD-GAP-8). */
+  protected readonly compared = signal<readonly ReturnLineView[]>([]);
+  protected readonly curveRange = computed(() => {
+    const curve = this.curve();
+    const start = curve[0]?.day;
+    const end = curve.at(-1)?.day;
+    return start && end && start < end ? { start, end } : null;
+  });
+  /** The Results chart: the test book, its weekly rerun and the added lines,
+   *  each from the test book's first value. */
+  protected readonly resultsSeries = computed(() => {
+    const curve = this.curve();
+    const currency = this.sheetValue()?.currency;
+    const start = curve[0]?.total_value;
+    if (start === undefined) return this.chartSeries();
+    const [value, ...below] = this.chartSeries();
+    return [
+      value,
+      ...rerunSeries(this.sheetValue()?.rerun, curve, currency),
+      ...compareLines(this.compared(), { start, currency }),
+      ...below,
+    ];
+  });
   protected readonly chartSummary = computed(() => {
     const p = this.performance();
     if (!p) return null;

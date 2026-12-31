@@ -32,6 +32,7 @@ from datetime import date
 from typing import Any, Literal
 
 from stonks.accounts.paper import TradedFollow, traded_follows
+from stonks.plans.books import MixPlan, mix_plan_running
 from stonks.production.live.gates import (
     GateCheck,
     GateFacts,
@@ -50,7 +51,7 @@ from stonks.store.state import SqliteState
 PathState = Literal["done", "todo", "waiting", "later"]
 #: Where the action lives in the console.
 PathPlace = Literal[
-    "follows", "strategies", "connections", "profile", "stage", "allocation", "admin"
+    "follows", "plans", "strategies", "connections", "profile", "stage", "allocation", "admin"
 ]
 
 #: The items, in the order a person clears them.
@@ -142,10 +143,13 @@ def real_money_path(
     past_first_gate = here >= stage_index("gateway_readonly")
     past_paper = here > stage_index("broker_paper")
     subs = traded_follows(state, portfolio_id, today=today)
+    plan = mix_plan_running(state, portfolio_id)
     items = [
-        _paper_days(subs, settings.min_paper_days, past_first_gate),
-        _replay(report),
-        _go_live(subs, timeline),
+        _paper_days(subs, settings.min_paper_days, past_first_gate)
+        if plan is None
+        else _plan_paper_days(plan, settings.min_paper_days, past_first_gate),
+        _replay(report, mix=plan is not None),
+        _go_live(subs, timeline) if plan is None else _MIX_NEEDS_NO_TEST,
         _broker(facts.broker_linked),
         _account(account_blockers),
         _stage_item("gateway_readonly", here, report),
@@ -166,7 +170,9 @@ def real_money_path(
         )
     dates = path_dates(
         stage=current,
-        fewest_paper_days=min((f.paper_days for f in subs), default=0),
+        fewest_paper_days=plan.paper_days
+        if plan is not None
+        else min((f.paper_days for f in subs), default=0),
         timeline=timeline,
         metrics=report.metrics,
         settings=settings,
@@ -213,7 +219,37 @@ def _paper_days(subs: Sequence[TradedFollow], need: int, passed: bool) -> PathIt
     )
 
 
-def _replay(report: GateReport) -> PathItem:
+def _plan_paper_days(plan: MixPlan, need: int, passed: bool) -> PathItem:
+    """The paper days of the fixed mix plan that runs the portfolio
+    (REQ-LEAD-PLAN-3)."""
+    done = passed or plan.paper_days >= need
+    todo = (
+        "Resume the plan. Stonks counts each session it holds its mix on paper."
+        if plan.status != "active"
+        else "Keep the plan on paper. Stonks counts each session it holds its mix."
+        if plan.acts
+        else "Let the plan ask you first or act by itself, on paper."
+    )
+    return PathItem(
+        "paper_days",
+        "Paper days",
+        "done" if done else "todo",
+        f"Paper days of your plan: {min(plan.paper_days, need) if done else plan.paper_days}"
+        f" of {need}.",
+        None if done else todo,
+        None if done else "plans",
+        value=plan.paper_days,
+        required=need,
+    )
+
+
+#: A fixed mix claims no edge, so there is nothing to approve (LEAD4).
+_MIX_NEEDS_NO_TEST = PathItem(
+    "go_live", "Approval check", "done", "A fixed mix needs no lab test.", None, None
+)
+
+
+def _replay(report: GateReport, *, mix: bool = False) -> PathItem:
     """The replay of recent sessions. One that had nothing to replay blocks
     no promotion, but it is not done either (U-15)."""
     title = "Recent replay"
@@ -237,6 +273,10 @@ def _replay(report: GateReport) -> PathItem:
             f"The replay of recent sessions did not pass: {check.detail}.",
             "Fix what the replay names, then check again.",
             "stage",
+        )
+    if check.passed is None and check.detail == NO_STRATEGY and mix:
+        return PathItem(
+            "recent_replay", title, "done", "A fixed mix has no strategy to replay.", None, None
         )
     if check.passed is None and check.detail == NO_STRATEGY:
         return PathItem(

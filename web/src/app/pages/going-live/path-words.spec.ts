@@ -42,6 +42,11 @@ describe('path words', () => {
     expect(pathDetail(item)).toMatch(/^Still needed: Paper days done, Account profile saved\./);
   });
 
+  it('leads a fixed mix to its plans', () => {
+    expect(pathLink('plans', 'pf_b')).toMatchObject({ path: '/plans' });
+    expect(pathLink('admin', 'pf_b')).toBeNull();
+  });
+
   it('never claims a replay that did not run', () => {
     const off = { ...gate('recent_replay'), value: null, detail: 'The replay is switched off.' };
     expect(pathDetail(off)).toBe('The replay is switched off.');

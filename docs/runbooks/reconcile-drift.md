@@ -21,6 +21,7 @@ flowchart LR
 - A difference it cannot explain opens a `broker_drift` halt on the portfolio. It stops every new order until a person clears it.
 - Orders that already wait at the broker and open a position are cancelled when the halt opens, and the owner is told of each one. Exits and protective stops stay. If the alert says that a cancel is not confirmed, or that an order is still at the broker, look at that order first: it may still fill.
 - The halt never clears by itself.
+- Shares of a name that was delisted or taken over, which the broker then removes, are explained and halt nothing (REQ-LEAD-BRK-14). Stonks books no sale and no cash for them. The cash or the new shares show when the broker reports them. A name that is only suspended is still a difference.
 - Grafana or any Prometheus client can watch `stonks_reconcile_drift_items{severity="material"}`. Above 0 means a halt is open.
 
 ## Steps
