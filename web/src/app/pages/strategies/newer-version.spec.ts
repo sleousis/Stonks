@@ -78,7 +78,7 @@ describe('NewerVersion (REQ-LEAD-LIB-7)', () => {
     confirm.mockResolvedValue(true);
     button(el).click();
     const req = await nextRequest(controller, '/api/subscriptions/sub_1/move', 'POST');
-    expect(await new Response(req.request.body as BodyInit).json()).toEqual({ to: 'mom_2' });
+    expect(req.request.body).toEqual({ to: 'mom_2' });
     req.flush({ now: sub({ id: 'sub_2', strategy_id: 'mom_2' }), left: sub({ enabled: false }) });
     await tick();
     expect(moved).toBe(1);

@@ -46,7 +46,7 @@ def test_a_follower_reads_what_changed_and_moves(browse, stack, viewport):
     old, new = two_versions(stack, author.user_id, viewport)
 
     f = browse(follower)
-    book = f.api("POST", "/api/portfolios", data={"name": "My book", "kind": "simulated"}).json()
+    book = f.api("POST", "/api/portfolios", data={"name": "My book"}).json()
     made = f.api(
         "POST",
         "/api/subscriptions",

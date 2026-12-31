@@ -57,7 +57,7 @@ describe('VersionLinks (REQ-LEAD-LIB-7)', () => {
     expect(el.querySelector('select')!.value).toBe('old');
     el.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
     const req = await nextRequest(controller, URL, 'PUT');
-    expect(await new Response(req.request.body as BodyInit).json()).toEqual({ strategy_id: 'old' });
+    expect(req.request.body).toEqual({ strategy_id: 'old' });
     req.flush(versions({ can_link: true, older: OLD }));
     await tick();
     fixture.detectChanges();

@@ -128,7 +128,7 @@ def test_a_copied_draft_suggests_the_strategy_it_came_from(client, app, people):
         return draft.id, sid
 
     first, older = trial(name="Trend", spec=TREND)
-    _, newer = trial(name="Trend two", copy_of=first)
+    _, newer = trial(name="Trend two", spec=TREND | {"rank": {"by": "slow"}}, copy_of=first)
     seen = client.get(f"/api/strategies/{newer}/version-links", headers=alice["headers"]).json()
     assert seen["suggested"] == older
 
