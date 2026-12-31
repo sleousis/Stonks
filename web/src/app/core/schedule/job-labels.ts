@@ -39,6 +39,8 @@ export const JOB_LABELS: Readonly<Record<string, string>> = {
   live_stops: msg('Protective stops'),
   stop_watch: msg('Positions without a stop'),
   options_live: msg('Options expiries and rolls'),
+  options_strategies: msg('Options strategies'),
+  exchange_checks: msg('Crypto exchange checks'),
   live_gate_days: msg('Stage progress'),
   live_margin: msg('Margin check'),
   engine_start: msg('Intraday engine start'),

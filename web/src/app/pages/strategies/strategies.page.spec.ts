@@ -591,11 +591,11 @@ describe('StrategiesPage', () => {
     );
   });
 
-  it('offers All, Ranked and On trial, and To review only to those who may approve (F2)', async () => {
+  it('offers All, Library, Ranked and On trial, and To review only to those who may approve (F2)', async () => {
     (await nextRequest(controller, '/api/strategies')).flush(page(ALL));
     await settle();
     const tabs = [...el.querySelectorAll('[role="tab"]')].map((t) => t.textContent?.trim());
-    expect(tabs).toEqual(['All', 'Ranked', 'On trial']);
+    expect(tabs).toEqual(['All', 'Library', 'Ranked', 'On trial']);
     expect(el.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain('All');
   });
 

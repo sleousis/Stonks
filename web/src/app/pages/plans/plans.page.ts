@@ -266,7 +266,7 @@ type TargetKind = 'mix' | 'strategy';
             </div>
           </fieldset>
 
-          <app-plan-preview class="check" [ask]="ask()" />
+          <app-plan-preview class="check" [ask]="ask()" [(brokerPlan)]="brokerPlan" />
 
           @if (errors()['form']; as e) {
             <p class="callout" data-tone="error" role="alert">{{ e }}</p>
@@ -405,6 +405,8 @@ export class PlansPage {
   readonly strategy = signal('');
   readonly acts = signal<PlanActs>('remind');
   readonly name = signal('');
+  /** The broker's own plan buys it. Offered beside the preview where the broker has one. */
+  readonly brokerPlan = signal(false);
   readonly busy = signal(false);
   readonly errors = signal<Record<string, string>>({});
 
@@ -442,6 +444,7 @@ export class PlansPage {
 
   pickPortfolio(id: string): void {
     this.portfolio.set(id);
+    this.brokerPlan.set(false);
     const found = (this.portfolios.value() ?? []).find((p) => p.id === id);
     if (found) this.currency.set(found.base_currency.toUpperCase());
   }
@@ -476,6 +479,7 @@ export class PlansPage {
         first_date: this.first(),
         target,
         acts: this.acts(),
+        broker_plan: this.brokerPlan() && this.acts() === 'remind' && this.targetKind() === 'mix',
         portfolio_id: this.portfolio(),
       },
     };

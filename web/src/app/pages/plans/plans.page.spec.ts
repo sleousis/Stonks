@@ -15,6 +15,7 @@ const PREVIEW = {
     trade_date: '2026-12-31',
     skipped: false,
     amount: 200,
+    currency: 'EUR',
     carried: 0,
     lines: [
       {
@@ -154,6 +155,41 @@ describe('PlansPage', () => {
     expect(said).toContain('cuts VWCE.XETRA from 3 to 2 shares');
     expect(said).toContain('You may buy all of it with real money.');
     http.expectNone((r) => r.url === '/api/plans' && r.method === 'POST'); // nothing saved
+  });
+
+  it("offers the broker's own plan first when it fits better, and saves the choice (REQ-LEAD-BUY-9)", async () => {
+    const el = await render();
+    type(el, '#plan-portfolio', 'pf_1');
+    setTickers(fixture, 'plan-ticker-0', ['VWCE.XETRA']);
+    await tick(PREVIEW_DEBOUNCE_MS + 20);
+    const own_plan = {
+      broker: 'Interactive Brokers',
+      better: true,
+      idle_share: 0.8,
+      running: false,
+      cadence: 'monthly',
+      first_date: '2026-12-31',
+      currency: 'EUR',
+      min_amount: 10,
+      min_currency: 'EUR',
+      clients_of: 'Interactive Brokers Ireland',
+      lines: [{ ticker: 'VWCE.XETRA', amount: 200, currency: 'EUR', below_minimum: false }],
+    };
+    (await nextRequest(http, '/api/plans/preview', 'POST')).flush({ ...PREVIEW, own_plan });
+    await tick();
+    fixture.detectChanges();
+    const said = el.querySelector('app-plan-own')!;
+    expect(said.textContent).toContain("Your broker's own plan fits this better.");
+    expect(said.textContent).toContain('about 80% of each amount would wait');
+    expect(said.querySelector('details')!.open).toBe(true);
+    said.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+    fixture.detectChanges();
+    el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+    const req = await nextRequest(http, '/api/plans', 'POST');
+    expect(req.request.body).toMatchObject({ acts: 'remind', broker_plan: true });
+    req.flush({ id: 'pln_1', next: { due_date: '2026-12-31' } });
+    await tick();
+    http.match('/api/plans/preview').forEach((r) => r.flush(PREVIEW));
   });
 
   it('offers the three ways to act and starts with a reminder', async () => {

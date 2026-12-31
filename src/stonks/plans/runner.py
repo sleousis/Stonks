@@ -37,8 +37,11 @@ date up to today:
      reports, then one order ticket per line, then one message. Ask me
      first holds the tickets for the person's approval. The date stays
      ``working`` until every ticket has its outcome, which a later run
-     reads. While the money is short the date waits and looks again on each
-     of the 5 trading days that follow.
+     reads. While the money is short, or the broker login has lapsed, the
+     date waits and looks again on each of the 5 trading days that follow.
+     A date missed for want of money asks what to do
+     (:func:`choose_money`), and three business days before a date the
+     person is told when its money is not there yet.
 
 A plan on a followed strategy only adds money for the strategy to invest
 (REQ-LEAD-PLAN-9): it deposits, or reminds, and never buys.
@@ -58,7 +61,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Literal, Protocol
 
 from stonks.core.clock import SYSTEM_CLOCK, iso_now
@@ -73,25 +76,33 @@ from stonks.plans.sizing import REASONS, BuyRules, size_lines
 from stonks.plans.splits import apply_splits, looks_old, splits_needed
 from stonks.plans.stops import TickerStop, mark_told, open_stops, sync_stops, untold_stops
 from stonks.plans.terms import MixTarget, PlanTerms
-from stonks.portfolio.plan_cash import plan_spend, short_cash_step
+from stonks.portfolio.plan_cash import (
+    MissedChoice,
+    plan_spend,
+    short_cash_step,
+    short_cash_warning_day,
+)
 from stonks.scheduling.calendar import MarketCalendar
 from stonks.store.state import SqliteState
 
 __all__ = [
     "CATCH_UP_TRADING_DAYS",
     "REPEAT_AFTER_DAYS",
+    "BrokerTrade",
     "Fill",
     "PlanActions",
     "PlanRow",
     "PlanStopped",
     "PlanTotals",
     "PlanWaits",
+    "PlannedCost",
     "RunSummary",
     "Ticketed",
     "Version",
     "answer_date",
     "carried",
     "catch_up",
+    "choose_money",
     "close_date",
     "deposit_note",
     "holdings",
@@ -116,6 +127,14 @@ CATCH_UP_TRADING_DAYS = 5
 #: An unanswered list is repeated once after this many days (REQ-LEAD-MSG-3).
 REPEAT_AFTER_DAYS = 2
 
+#: A trade of the broker's own recurring plan is looked for from the day
+#: before a date until this many days after it (REQ-LEAD-BUY-9).
+BROKER_PLAN_DAYS = 7
+#: How far the money of such a trade may be from the line's, as a fraction.
+BROKER_PLAN_TOLERANCE = 0.1
+#: Days a conversion's real cost is still asked for after its date.
+_COST_DAYS = 14
+
 DateState = Literal["working", "bought", "reminded", "carried", "skipped", "missed"]
 LineMark = Literal["done", "changed", "skipped"]
 
@@ -134,6 +153,9 @@ MONEY_MISSED = "the money was not at your broker within 5 trading days, so nothi
 #: The broker did not answer, or answered in another currency. Stonks does not
 #: know then whether the money is there, and never says that it is not.
 CASH_UNKNOWN = "your broker did not say how much money is free in the plan's currency"
+#: The broker's weekly login ran out (REQ-LEAD-PLAN-13).
+LOGIN_WAITS = "your broker login has lapsed, so the date waits for you to approve it"
+LOGIN_MISSED = "the broker login was not approved within 5 trading days, so nothing was bought"
 CASH_UNKNOWN_MISSED = (
     "your broker did not say within 5 trading days how much money is free in the plan's"
     " currency, so nothing was bought"
@@ -214,6 +236,27 @@ class Ticketed:
     reason: str | None = None
 
 
+@dataclass(frozen=True)
+class BrokerTrade:
+    """A buy a broker sync brought that is not a Stonks order. ``price``
+    and ``fee`` are in the plan's currency."""
+
+    id: int
+    ticker: str
+    day: date
+    shares: float
+    price: float
+    fee: float = 0.0
+
+
+@dataclass(frozen=True)
+class PlannedCost:
+    """What a date's buys are expected to cost, in the plan's currency."""
+
+    fee: float
+    conversion: float
+
+
 class PlanActions(Protocol):
     """What working a date needs from the rest of Stonks. The app gives
     the real one (:mod:`stonks.app.plan_actions`), tests a fake."""
@@ -257,6 +300,28 @@ class PlanActions(Protocol):
     def free_cash(self, plan: PlanRow) -> float | None:
         """The settled free cash the broker reports, in the plan's currency
         (``None`` when it cannot be read)."""
+        ...
+
+    def login_ok(self, plan: PlanRow) -> bool:
+        """Whether the broker login works now. True for a broker that has
+        no login that runs out."""
+        ...
+
+    def planned_cost(
+        self, plan: PlanRow, book: PlanBook, buys: Mapping[str, tuple[float, float]], day: date
+    ) -> PlannedCost | None:
+        """What ``buys`` (ticker to shares and price in the plan's currency)
+        should cost, or ``None`` when that is not known."""
+        ...
+
+    def conversion_cost(self, plan: PlanRow, due: date) -> float | None:
+        """What the date's currency conversions really cost, as the broker
+        reported it, or ``None`` until it did."""
+        ...
+
+    def broker_trades(self, plan: PlanRow, since: date, until: date) -> Sequence[BrokerTrade]:
+        """The synced buys of the plan's tickers in its portfolio that are
+        no Stonks order."""
         ...
 
     def tickets(
@@ -660,8 +725,11 @@ def _run_one(
             _work(state, actions, plan, version, due, today, crash)
             summary.worked += 1
             _count(summary, state, plan_id, due)
+    _real_costs(state, actions, plan, today)
     if shut is not None:
         return
+    _match_broker_plan(state, actions, plan, all_versions, today)
+    _warn_short(state, actions, plan, all_versions, today)
     _repeat(state, actions, plan, all_versions, today)
     _paper_day(state, actions, plan, today)
 
@@ -779,10 +847,53 @@ def _count(summary: RunSummary, state: SqliteState, plan_id: str, due: date) -> 
         summary.states[key] = summary.states.get(key, 0) + 1
 
 
-def catch_up(state: SqliteState, actions: PlanActions, plan_id: str, due: date, today: date) -> str:
+def choose_money(
+    state: SqliteState,
+    actions: PlanActions,
+    plan_id: str,
+    due: date,
+    today: date,
+    choice: MissedChoice,
+) -> str:
+    """The person's answer to a date missed for want of money
+    (REQ-LEAD-CASH-4). ``skip`` leaves it missed for good, which is also
+    what no answer does. ``invest_what_arrived`` buys with the money that is
+    there now, up to the date's amount and carry-over. ``wait`` looks again
+    for 5 trading days. Returns the date's state."""
+    plan = load_plan(state, plan_id)
+    row = _date_row(state, plan_id, due)
+    if row is None or row["state"] != "missed" or row["money_choice"] != "asked":
+        raise ValueError("this date does not ask about its money")
+    if choice == "skip":
+        with state.transaction():
+            state.execute(
+                "UPDATE invest_plan_dates SET money_choice = 'skip', updated_at = ?"
+                " WHERE plan_id = ? AND due_date = ? AND money_choice = 'asked'",
+                [_now(), plan_id, due.isoformat()],
+            )
+        return "missed"
+    if choice == "invest_what_arrived":
+        cash = actions.free_cash(plan)
+        if cash is None:
+            raise ValueError(f"{CASH_UNKNOWN}. Try again in a moment")
+        if cash <= 0:
+            raise ValueError("no money has arrived at your broker yet")
+    return catch_up(state, actions, plan_id, due, today, choice=choice)
+
+
+def catch_up(
+    state: SqliteState,
+    actions: PlanActions,
+    plan_id: str,
+    due: date,
+    today: date,
+    *,
+    choice: MissedChoice | None = None,
+) -> str:
     """Work a missed date because the person tapped it: once, and only a
     date that was missed. Returns the date's final state. When it cannot
-    start now it stays missed, so the person can tap it again."""
+    start now it stays missed, so the person can tap it again. ``choice``
+    is the answer of :func:`choose_money`."""
     plan = load_plan(state, plan_id)
     if plan.status == "ended":
         raise ValueError("the plan has ended")
@@ -800,13 +911,14 @@ def catch_up(state: SqliteState, actions: PlanActions, plan_id: str, due: date, 
             cur = state.execute(
                 "UPDATE invest_plan_dates SET state = 'working', reason = NULL, work_date = ?,"
                 " carried_in = ?, amount = ?, book = ?, answer = NULL, answered_at = NULL,"
-                " repeated_at = NULL, notified_at = NULL, updated_at = ?"
+                " repeated_at = NULL, notified_at = NULL, money_choice = ?, updated_at = ?"
                 " WHERE plan_id = ? AND due_date = ? AND state = 'missed'",
                 [
                     today.isoformat(),
                     carried(state, plan_id, book),
                     version.terms.amount,
                     book,
+                    choice,
                     _now(),
                     plan_id,
                     due.isoformat(),
@@ -825,6 +937,12 @@ def catch_up(state: SqliteState, actions: PlanActions, plan_id: str, due: date, 
         left = _date_row(state, plan_id, due)
         if row["state"] == "missed" and left and not _started(state, plan_id, due, left):
             _give_up(state, plan_id, due, "missed", row["reason"])
+            if row["money_choice"] is not None:  # the question stands again
+                state.execute(
+                    "UPDATE invest_plan_dates SET money_choice = ? WHERE plan_id = ?"
+                    " AND due_date = ? AND state = 'missed'",
+                    [row["money_choice"], plan_id, due.isoformat()],
+                )
         raise
     final = _date_row(state, plan_id, due)
     return str(final["state"]) if final else "working"
@@ -1138,6 +1256,8 @@ def _work_broker(job: _Job, row: Mapping[str, Any]) -> None:
     assert isinstance(target, MixTarget)
     if not job.lines():
         job, row = _same_book(job, row)
+        if _waits_for_login(job, row):
+            return
         wanted = _money(row)
         cash = job.actions.free_cash(job.plan)
         spend = plan_spend(
@@ -1147,6 +1267,12 @@ def _work_broker(job: _Job, row: Mapping[str, Any]) -> None:
         )
         began = date.fromisoformat(row["work_date"])
         waited = trading_days_after(_main_calendar(job.terms, job.actions), began, job.today)
+        put_in = float(row["amount"] or 0.0)
+        if row["money_choice"] == "invest_what_arrived" and spend.short and spend.money > 0:
+            # only what is there now was put in, never the plan's full amount
+            put_in = round(max(0.0, spend.money - float(row["carried_in"] or 0.0)), 2)
+            job.mark(amount=put_in)
+            wanted, spend = spend.money, replace(spend, short_by=0.0)
         step = short_cash_step(cash_ok=not spend.short, trading_days_after=waited)
         if step == "retry":
             why, tell = (
@@ -1160,11 +1286,12 @@ def _work_broker(job: _Job, row: Mapping[str, Any]) -> None:
             return
         if step == "missed":
             why = CASH_UNKNOWN_MISSED if cash is None else MONEY_MISSED
-            job.mark(state="missed", reason=why, amount=0)
-            _tell_missed(job.state, job.actions, job.plan, [job.due])
+            job.mark(state="missed", reason=why, amount=0, money_choice="asked")
+            if _publish(job.actions, job.plan, messages.money_missed_event(job.plan, job.due)):
+                job.mark(notified_at=_now())
             return
         job.mark(reason=None)
-        _lines(job, target, wanted)
+        _lines(job, target, wanted, put_in)
         job.crash("lines")
     waiting = job.lines("status = 'open' AND shares > 0 AND ticket_id IS NULL")
     if waiting:
@@ -1182,6 +1309,58 @@ def _work_broker(job: _Job, row: Mapping[str, Any]) -> None:
         _finish(job)
 
 
+def _waits_for_login(job: _Job, row: Mapping[str, Any]) -> bool:
+    """A date whose broker login has lapsed (REQ-LEAD-PLAN-13): the person
+    is told each trading day, the plan tries again for 5 of them, and once
+    the login is back it still waits for a fresh price. True: nothing more
+    to do with the date today."""
+    from stonks.production.plan_login import lapsed_login_event, lapsed_login_step
+
+    ok = job.actions.login_ok(job.plan)
+    if ok and row["reason"] != LOGIN_WAITS:
+        return False
+    now = datetime.combine(job.today, time(23, 59), UTC)
+    step = lapsed_login_step(
+        due=date.fromisoformat(row["work_date"]),
+        today=job.today,
+        calendar=_main_calendar(job.terms, job.actions),
+        login_ok=ok,
+        ordered=False,
+        price_at=now if ok and _fresh_prices(job) else None,
+        now=now,
+        max_price_age=timedelta(days=1),
+    )
+    if step.action == "send":
+        return False
+    missed = step.action == "missed"
+    if missed:
+        job.mark(state="missed", reason=LOGIN_MISSED, amount=0)
+    else:
+        job.mark(reason=LOGIN_WAITS)
+    if step.notify:
+        event = lapsed_login_event(
+            plan_id=job.plan.id,
+            label=job.plan.label,
+            portfolio_id=job.plan.portfolio_id,
+            due=job.due,
+            today=job.today,
+            step=step,
+        )
+        event = replace(event, live=job.book == "real")
+        if _publish(job.actions, job.plan, event) and missed:
+            job.mark(notified_at=_now())
+    return True
+
+
+def _fresh_prices(job: _Job) -> bool:
+    """Every ticker's price is of the last session of its exchange, or newer."""
+    quotes = job.actions.prices(job.terms.tickers, job.today, job.terms.currency)
+    return bool(quotes) and all(
+        day >= job.actions.calendar(ticker).previous_session(job.today).date
+        for ticker, (_, day) in quotes.items()
+    )
+
+
 def _same_book(job: _Job, row: Mapping[str, Any]) -> tuple[_Job, Mapping[str, Any]]:
     """The date on the book its orders go to now. A date that waited for its
     money while the portfolio moved from the broker's paper account to real
@@ -1194,8 +1373,9 @@ def _same_book(job: _Job, row: Mapping[str, Any]) -> tuple[_Job, Mapping[str, An
     return replace(job, book=book), dict(row) | {"book": book, "carried_in": carry}
 
 
-def _lines(job: _Job, target: MixTarget, money: float) -> None:
-    """Write the date's list, once."""
+def _lines(job: _Job, target: MixTarget, money: float, put_in: float | None = None) -> None:
+    """Write the date's list, once, with what it should cost. ``put_in``:
+    the new money of the date (default: the plan's amount)."""
     if job.lines():
         return
     state, plan, due = job.state, job.plan, job.due
@@ -1205,7 +1385,7 @@ def _lines(job: _Job, target: MixTarget, money: float) -> None:
         target.weights,
         {t: q[0] for t, q in quotes.items()},
         holdings(state, plan.id, job.book),
-        amount=job.terms.amount,
+        amount=job.terms.amount if put_in is None else put_in,
         stopped=open_stops(state, plan.id).keys() & set(target.weights),
         reserved=reserved(state, plan.id, job.book, before=due),
         rules=job.actions.rules(plan, job.book, list(target.weights)),
@@ -1238,6 +1418,18 @@ def _lines(job: _Job, target: MixTarget, money: float) -> None:
                     now,
                 ],
             )
+    buys = {
+        ln.ticker: (ln.shares, ln.price)
+        for ln in sizing.lines
+        if ln.shares > 0 and ln.price is not None
+    }
+    try:
+        cost = job.actions.planned_cost(plan, job.book, buys, job.today) if buys else None
+    except Exception as exc:  # a figure to compare with never holds up a buy
+        _log.warning("plans.cost_unknown", plan_id=plan.id, error=type(exc).__name__)
+        cost = None
+    if cost is not None:
+        job.mark(planned_fee=round(cost.fee, 2), planned_conversion=round(cost.conversion, 2))
 
 
 def _filled(job: _Job, ticker: str, fill: Fill) -> None:
@@ -1359,6 +1551,98 @@ def _carry_reason(job: _Job) -> str:
     return "carried to the next date. " + "; ".join(parts)
 
 
+# ---- what a date cost, and the broker's own plan ------------------------------------------
+
+
+def _real_costs(state: SqliteState, actions: PlanActions, plan: PlanRow, today: date) -> None:
+    """Read what recent conversions really cost (REQ-LEAD-COST-4). The
+    broker reports it after the order, so a later run asks again."""
+    rows = state.sql(
+        "SELECT due_date FROM invest_plan_dates WHERE plan_id = ? AND conversion_fee IS NULL"
+        " AND book IN ('broker_paper', 'real') AND work_date >= ?"
+        " AND state NOT IN ('missed', 'skipped')",
+        [plan.id, (today - timedelta(days=_COST_DAYS)).isoformat()],
+    )
+    for r in rows:
+        paid = actions.conversion_cost(plan, date.fromisoformat(r["due_date"]))
+        if paid is None:
+            continue
+        with state.transaction():
+            state.execute(
+                "UPDATE invest_plan_dates SET conversion_fee = ?, updated_at = ?"
+                " WHERE plan_id = ? AND due_date = ?",
+                [round(paid, 2), _now(), plan.id, r["due_date"]],
+            )
+
+
+def _match_broker_plan(
+    state: SqliteState,
+    actions: PlanActions,
+    plan: PlanRow,
+    all_versions: Sequence[Version],
+    today: date,
+) -> None:
+    """Fill in the lists the broker's own recurring plan bought
+    (REQ-LEAD-BUY-9). A synced buy belongs to a line when it is of its
+    ticker, on a day near the date, and for about its money. Several fills
+    of one day are one buy. A buy that fits no line is left alone: it may be
+    the person's own."""
+    ours = {v.version for v in all_versions if v.terms.broker_plan}
+    if not ours:
+        return
+    rows = state.sql(
+        "SELECT l.*, d.version FROM invest_plan_lines l JOIN invest_plan_dates d"
+        " ON d.plan_id = l.plan_id AND d.due_date = l.due_date"
+        " WHERE l.plan_id = ? AND l.status = 'open' AND d.book = 'own' AND l.due_date >= ?"
+        " ORDER BY l.due_date, l.ticker",
+        [plan.id, (today - timedelta(days=4 * BROKER_PLAN_DAYS)).isoformat()],
+    )
+    rows = [r for r in rows if int(r["version"]) in ours]
+    if not rows:
+        return
+    first = date.fromisoformat(rows[0]["due_date"]) - timedelta(days=1)
+    used = {
+        int(r["broker_trade_id"])
+        for r in state.sql(
+            "SELECT broker_trade_id FROM invest_plan_lines WHERE broker_trade_id IS NOT NULL"
+        )
+    }
+    buys: dict[tuple[str, date], list[BrokerTrade]] = {}
+    for t in actions.broker_trades(plan, first, today):
+        buys.setdefault((t.ticker, t.day), []).append(t)
+    free = {k: v for k, v in buys.items() if min(t.id for t in v) not in used}
+    for r in rows:
+        due, money = date.fromisoformat(r["due_date"]), float(r["money"] or 0.0)
+        until = due + timedelta(days=BROKER_PLAN_DAYS)
+        for (ticker, day), trades in sorted(free.items(), key=lambda kv: kv[0][1]):
+            if ticker != r["ticker"] or not due - timedelta(days=1) <= day <= until:
+                continue
+            shares = sum(t.shares for t in trades)
+            paid = sum(t.shares * t.price for t in trades)
+            if money <= 0 or abs(paid - money) > BROKER_PLAN_TOLERANCE * money:
+                continue
+            with state.transaction():
+                mark_line(
+                    state,
+                    plan.id,
+                    due,
+                    ticker,
+                    "changed",
+                    shares=shares,
+                    price=paid / shares,
+                    fee=sum(t.fee for t in trades),
+                    counted="new",
+                    today=day,
+                )
+                state.execute(
+                    "UPDATE invest_plan_lines SET broker_trade_id = ? WHERE plan_id = ?"
+                    " AND due_date = ? AND ticker = ?",
+                    [min(t.id for t in trades), plan.id, r["due_date"], ticker],
+                )
+            del free[ticker, day]
+            break
+
+
 # ---- messages --------------------------------------------------------------------------
 
 
@@ -1411,6 +1695,33 @@ def _tell_missed(
         )
 
 
+def _warn_short(
+    state: SqliteState,
+    actions: PlanActions,
+    plan: PlanRow,
+    all_versions: Sequence[Version],
+    today: date,
+) -> None:
+    """Say three business days ahead that the money of the next date at the
+    broker is not there yet (REQ-LEAD-CASH-4). Once per date: the message
+    has one key. A broker that gives no answer is not told as missing money."""
+    if plan.status != "active":
+        return
+    due = next_date(state, plan, all_versions, today)
+    if due is None or due <= today or plan.skip_date == due:
+        return
+    terms = terms_on(plan, all_versions, due)
+    book = plan_book(state, plan.portfolio_id, terms)
+    if book not in AT_BROKER or today < short_cash_warning_day(ready_day(terms, due, actions)):
+        return
+    cash = actions.free_cash(plan) if actions.login_ok(plan) else None
+    if cash is None:
+        return
+    carry = carried(state, plan.id, book, before=due)
+    if plan_spend(terms.amount, carry=carry, settled_free_cash=cash).short:
+        _publish(actions, plan, messages.money_ahead_event(plan, due))
+
+
 def _repeat(
     state: SqliteState,
     actions: PlanActions,
@@ -1440,8 +1751,8 @@ def _repeat(
     if row["answer"] != "waiting" and not untouched:
         return
     version = next((v for v in all_versions if v.version == row["version"]), None)
-    if version is None:
-        return
+    if version is None or version.terms.broker_plan:
+        return  # the broker's own plan buys: there is nothing to answer
     due = date.fromisoformat(row["due_date"])
     if _publish(actions, plan, messages.repeat_event(plan, version.terms, due)):
         with state.transaction():

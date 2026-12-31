@@ -248,6 +248,9 @@ class ManualOrder:
     #: What the person chose, when a change resends the price band's limit of
     #: a market order. ``None``: ``order_type`` and ``limit_price`` say it.
     asked: AskedPrice | None = None
+    #: The broad fund a fixed mix plan may hold whole (REQ-PORT-RULE-5). Only
+    #: the plans service sets it, for its own buy. No request can.
+    whole_fund: str | None = None
 
 
 @dataclass(frozen=True)
@@ -506,18 +509,20 @@ def place_manual_order(
         universe=[order.ticker],
         volumes=priced.volumes,
     )
+    plain = RiskContext(
+        portfolio=portfolio,
+        prices=prices,
+        asset_classes=asset_classes,
+        policy=book.risk,
+        portfolio_id=book.portfolio_id,
+        as_of=as_of,
+        allow_short=book.allow_short,
+    )
+    if order.whole_fund is not None:
+        context = replace(context or plain, whole_fund=order.whole_fund)
     if _discipline_on(book.risk):
         context = replace(
-            context
-            or RiskContext(
-                portfolio=portfolio,
-                prices=prices,
-                asset_classes=asset_classes,
-                policy=book.risk,
-                portfolio_id=book.portfolio_id,
-                as_of=as_of,
-                allow_short=book.allow_short,
-            ),
+            context or plain,
             manual=manual_context(
                 state,
                 book.portfolio_id,

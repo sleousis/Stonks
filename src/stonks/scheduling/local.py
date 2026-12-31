@@ -63,7 +63,7 @@ from __future__ import annotations
 import contextlib
 from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
-from datetime import UTC, date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -505,6 +505,25 @@ def record_timestamps_outcome(settings: Any) -> JobOutcome:
     state = SqliteState(settings.state.path)
     try:
         out = run_record_timestamps(state, settings.records.timestamps)
+    finally:
+        state.close()
+    if out.get("skipped"):
+        return JobOutcome("skipped", {"reason": out["reason"]})
+    return JobOutcome("succeeded", out)
+
+
+def exchange_checks_outcome(settings: Any, now: datetime) -> JobOutcome:
+    """One pass over the connected crypto exchanges (REQ-LEAD-COIN-7, -9)
+    on the state file of ``settings``, shared by every backend. A key or a
+    register nobody could read is in the outcome and alerts by itself."""
+    from stonks.connections.exchange_checks import run_exchange_checks
+    from stonks.connections.settings import ConnectionsConfig
+    from stonks.core.clock import FixedClock
+    from stonks.store.state import SqliteState
+
+    state = SqliteState(settings.state.path)
+    try:
+        out = run_exchange_checks(state, ConnectionsConfig.load(), clock=FixedClock(now))
     finally:
         state.close()
     if out.get("skipped"):
@@ -956,6 +975,13 @@ def connections_sync_action(ctx: RunContext) -> JobOutcome:
     return JobOutcome("failed" if failed else "succeeded", detail)
 
 
+@register_action("exchange_checks")
+def exchange_checks_action(ctx: RunContext) -> JobOutcome:
+    """What each connected crypto exchange key may do, and whether the
+    exchange is still in the EU register (REQ-LEAD-COIN-7, -9)."""
+    return exchange_checks_outcome(ctx.settings, ctx.now)
+
+
 @register_action("broker_health")
 def broker_health_action(ctx: RunContext) -> JobOutcome:
     """Probe every configured IB Gateway (skipped when none is configured)."""
@@ -1186,14 +1212,13 @@ def options_live_action(ctx: RunContext) -> JobOutcome:
     """Live options (roadmap 17.8). ``params.phase``: ``plan`` (after the
     close: book assignments, plan expiry closes and rolls as held tickets)
     or ``watch`` (expiry day: alert on a short option still held in or near
-    the money). Skips while ``[production.options] live = false``."""
+    the money). Skips while no portfolio trades options. While an admin has
+    live options off nothing opens, and closes and alerts go on."""
     from stonks.options.live.run import run_options_live
     from stonks.production.settings_builder import submit_broker_opener
     from stonks.store.state import SqliteState
 
     settings = ctx.settings.production.options
-    if not settings.live:
-        return JobOutcome("skipped", {"reason": "options_live_off"})
     phase = "watch" if ctx.params.get("phase") == "watch" else "plan"
     state = SqliteState(ctx.settings.state.path)
     try:
@@ -1212,6 +1237,28 @@ def options_live_action(ctx: RunContext) -> JobOutcome:
     if not result.portfolios:
         return JobOutcome("skipped", {"reason": "no_option_portfolios", **detail})
     return JobOutcome("failed" if result.errors else "succeeded", detail)
+
+
+def options_strategies_outcome(service: Any, as_of: Any) -> JobOutcome:
+    """One day of every running options strategy (REQ-LEAD-OPT-1), shared
+    by the local and the in-process backend."""
+    view = service.evaluate(as_of)
+    detail = {"runs": view.runs, "failed": view.failed, "strategies": view.detail}
+    if view.skipped:
+        return JobOutcome("skipped", {"reason": "no_option_strategies"})
+    return JobOutcome("failed" if view.failed else "succeeded", detail)
+
+
+@register_action("options_strategies")
+def options_strategies_action(ctx: RunContext) -> JobOutcome:
+    """The options strategies that run each day (REQ-LEAD-OPT-1): the
+    paper broker's day and the next orders. Skips while none runs."""
+    from stonks.app.context import AppContext
+    from stonks.app.option_strategies import OptionStrategyService
+
+    return options_strategies_outcome(
+        OptionStrategyService(AppContext(ctx.settings)), ctx.fire.as_of
+    )
 
 
 @register_action("live_stops")

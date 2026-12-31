@@ -113,6 +113,19 @@ describe('HoldingsSection', () => {
     expect(bars[1]).toBeCloseTo(1.5);
   });
 
+  it('marks the part below one share that only the broker sells (REQ-LEAD-BUY-10)', async () => {
+    const el = await render(
+      portfolio([
+        position({ ticker: 'SXR8.XETRA', quantity: 3.3512, sell_at_broker: 0.3512 }),
+        position({ ticker: 'MSFT.US', quantity: 2 }),
+      ]),
+    );
+    const [part, whole] = [...el.querySelectorAll('.holdings li')].map((r) => r.textContent!);
+    expect(part).toContain('3.3512 shares');
+    expect(part).toContain('Sell this part at your broker: 0.3512');
+    expect(whole).not.toContain('Sell this part');
+  });
+
   it('rounds paper shares to two decimals (NB-14)', async () => {
     const el = await render(portfolio([position({ quantity: 139.9214, market_value: 139.92 })]));
     expect(el.querySelector('.qty')?.textContent).toBe('139.92 shares');

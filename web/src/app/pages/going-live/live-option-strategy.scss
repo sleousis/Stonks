@@ -1,0 +1,118 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+p {
+  max-width: 70ch;
+  margin: 0;
+}
+
+h3 {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.start {
+  display: grid;
+  gap: var(--space-3);
+  align-items: end;
+
+  @include bp.from-tablet {
+    grid-template-columns: minmax(0, 28rem) auto;
+    justify-content: start;
+  }
+}
+
+.docs {
+  border-top: 1px solid var(--rule);
+
+  summary {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--touch-min);
+    font-weight: var(--weight-semibold);
+    cursor: pointer;
+  }
+}
+
+.doc-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: grid;
+    grid-template-columns: 7rem auto minmax(0, 1fr) auto;
+    gap: var(--space-1) var(--space-3);
+    align-items: center;
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--rule);
+    font-size: var(--text-sm);
+
+    @include bp.phone {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+  }
+}
+
+.doc-note {
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+
+  @include bp.phone {
+    grid-column: 1 / -1;
+  }
+}
+
+.when {
+  color: var(--muted);
+}
+
+.doc-form {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 40rem;
+  padding-top: var(--space-2);
+}
+
+fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  legend {
+    padding: 0;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+  }
+
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--touch-min);
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}

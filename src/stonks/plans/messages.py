@@ -34,6 +34,8 @@ __all__ = [
     "cleared_event",
     "due_event",
     "missed_event",
+    "money_ahead_event",
+    "money_missed_event",
     "money_short_event",
     "repeat_event",
     "stopped_event",
@@ -102,6 +104,11 @@ def _due(plan: PlanRow, terms: PlanTerms, due: date, *, at_broker: bool, buys: B
 
 
 def _due_by_hand(terms: PlanTerms, day: str, buys: bool) -> str:
+    if terms.broker_plan:
+        return (
+            f"Your broker's own plan buys for {day}. Stonks sends no order. The list fills itself"
+            " in when your broker's sync brings the buys."
+        )
     if not isinstance(terms.target, MixTarget):
         return (
             f"The date {day} has come. Add the money to the portfolio at your broker for"
@@ -194,6 +201,33 @@ def money_short_event(plan: PlanRow, due: date) -> Event:
         f"The money for {due.isoformat()} is not at your broker yet. The plan looks again each"
         " trading day for 5 trading days and then marks the date missed.",
         f"{due.isoformat()}:money",
+        on=due,
+        level="warning",
+    )
+
+
+def money_ahead_event(plan: PlanRow, due: date) -> Event:
+    """Three business days before a date (REQ-LEAD-CASH-4)."""
+    return _event(
+        plan,
+        "Money for the plan is not there yet",
+        f"The money for {due.isoformat()} is not at your broker yet. If your standing order is on"
+        " its way there is nothing to do. The plan never borrows and never sells to pay for a"
+        " date.",
+        f"{due.isoformat()}:money-ahead",
+        on=due,
+    )
+
+
+def money_missed_event(plan: PlanRow, due: date) -> Event:
+    """The money never came. Nothing happens without an answer."""
+    return _event(
+        plan,
+        "Plan date missed",
+        f"The money for {due.isoformat()} did not reach your broker within 5 trading days, so"
+        " nothing was bought. You can skip the date, invest what arrived or wait longer. If you"
+        " do nothing it is skipped.",
+        f"missed:{due.isoformat()}",
         on=due,
         level="warning",
     )

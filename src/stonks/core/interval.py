@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import calendar
 import functools
+import math
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from typing import ClassVar
@@ -171,6 +172,12 @@ class Interval:
     def amount(self) -> int:
         """Number of units in one bar (``5`` for ``5m``)."""
         return int(self.code[: -len(self.unit)])
+
+    def daily_bars(self, bars: int) -> int:
+        """The daily bars that ``bars`` bars of this length span (a week
+        holds five sessions). A day or less counts as it is."""
+        days = self.seconds // _SECONDS_PER_DAY
+        return bars if days <= 1 else math.ceil(bars * days * 5 / 7)
 
     @property
     def is_intraday(self) -> bool:

@@ -373,12 +373,22 @@ class ManualOrdersService:
     # ---- entry points --------------------------------------------------------------
 
     def place(
-        self, who: Who, body: ManualOrderRequest, *, confirm_live: bool = False
+        self,
+        who: Who,
+        body: ManualOrderRequest,
+        *,
+        confirm_live: bool = False,
+        whole_fund: str | None = None,
     ) -> ManualOrderResult:
+        """Place the order. ``whole_fund``: the broad fund a fixed mix plan
+        may hold whole, which only the plans service passes for its own buy
+        (REQ-PORT-RULE-5)."""
         if self.order_gate.closed:
             self._hold(who, body)
         with self.order_gate.send():
-            return self._place(who, body, preview=False, confirm_live=confirm_live)
+            return self._place(
+                who, body, preview=False, confirm_live=confirm_live, whole_fund=whole_fund
+            )
 
     def _hold(self, who: Who, body: ManualOrderRequest) -> None:
         """The app prepares to restart: nothing is sent. A person's order
@@ -577,7 +587,13 @@ class ManualOrdersService:
     # ---- internals -------------------------------------------------------------------
 
     def _place(
-        self, who: Who, body: ManualOrderRequest, *, preview: bool, confirm_live: bool
+        self,
+        who: Who,
+        body: ManualOrderRequest,
+        *,
+        preview: bool,
+        confirm_live: bool,
+        whole_fund: str | None = None,
     ) -> ManualOrderResult:
         if body.order_type in ("limit", "stop_limit") and body.limit_price is None:
             raise ValidationError(f"a {body.order_type} order needs limit_price")
@@ -609,6 +625,7 @@ class ManualOrdersService:
                 trigger_price=body.trigger_price,
                 time_in_force=body.time_in_force,
                 override_id=body.override_id,
+                whole_fund=whole_fund,
             )
             now = self._clock()
             at_broker: BrokerPreviewView | None = None

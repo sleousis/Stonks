@@ -87,7 +87,9 @@ def test_providers_lists_real_providers_and_marks_the_enabled_ones(client):
     assert resp.status_code == 200
     by_name = {p["name"]: p for p in resp.json()}
     # An admin sees the turned-off real providers, never a turned-off test one.
-    assert set(by_name) == {"alpaca", "etoro", "fake", "fake_portal", "ibkr", "snaptrade"}
+    assert set(by_name) == {
+        "alpaca", "etoro", "fake", "fake_portal", "ibkr", "kraken", "snaptrade",
+    }  # fmt: skip
     assert {n for n, p in by_name.items() if p["enabled"]} == {"fake", "fake_portal"}
     assert by_name["fake"]["auth_flow"] == "api_key"
     assert by_name["fake"]["credential_fields"] == ["token"]

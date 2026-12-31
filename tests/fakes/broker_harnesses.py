@@ -15,9 +15,15 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Any
 
+import requests
+
 from stonks.backtest.simulated_broker import SimulatedBroker
 from stonks.core.types import Order, Portfolio
 from stonks.execution.brokers.alpaca import AlpacaBroker
+from stonks.execution.brokers.crypto.account import CryptoAccount
+from stonks.execution.brokers.crypto.broker import CryptoBroker
+from stonks.execution.brokers.crypto.library import LibraryClient
+from stonks.execution.brokers.crypto.profiles.kraken import KrakenProfile
 from stonks.execution.brokers.etoro.account import EtoroAccount
 from stonks.execution.brokers.etoro.broker import EtoroBroker, request_id
 from stonks.execution.brokers.etoro.client import EtoroClient
@@ -27,6 +33,9 @@ from stonks.execution.brokers.ibkr.broker import IbkrBroker
 from tests.fakes.etoro_server import API_KEY, USER_KEY, FakeEtoro
 from tests.fakes.ib_gateway import T0 as IB_T0
 from tests.fakes.ib_gateway import FakeIbGateway
+from tests.fakes.kraken_server import API_KEY as KRAKEN_KEY
+from tests.fakes.kraken_server import PRIVATE_KEY as KRAKEN_PRIVATE_KEY
+from tests.fakes.kraken_server import FakeKraken
 
 TICKER = "AAPL.US"
 QUANTITY = 10.0
@@ -254,6 +263,81 @@ class EtoroHarness(Harness):
         return len(self.fake.orders)
 
 
+# ---- Kraken ------------------------------------------------------------------------
+
+
+@dataclass
+class KrakenHarness(Harness):
+    name: str = "kraken"
+    fake: FakeKraken = field(default_factory=lambda: FakeKraken(fill_mode="rest"))
+    _broker: CryptoBroker | None = None
+
+    def __post_init__(self) -> None:
+        self.differs = {
+            "rate_limit": (
+                "rejected",
+                "Kraken takes no order it rate limits, and the adapter leaves the next try to "
+                "the next trading run instead of sending again by itself",
+            ),
+        }
+        self._broker = self._new()
+
+    def _new(self) -> CryptoBroker:
+        keys = {"api_key": KRAKEN_KEY, "private_key": KRAKEN_PRIVATE_KEY}
+        client = LibraryClient(KrakenProfile(), keys, transport=self.fake)
+        return CryptoBroker(CryptoAccount(client, "EUR"), account_id="kraken-1")
+
+    @property
+    def broker(self) -> CryptoBroker:
+        assert self._broker is not None
+        return self._broker
+
+    def order(self, client_id: str) -> Order:
+        return Order(client_id=client_id, ticker="BTC-EUR.CC", side="buy", quantity=0.01,
+                     decision_price=50_000.0)  # fmt: skip
+
+    def _orders(self, client_id: str) -> list[str]:
+        ref = KrakenProfile().order_ref(client_id)
+        return [txid for txid, o in self.fake.orders.items() if o["cl_ord_id"] == ref]
+
+    def fill(self, client_id: str) -> tuple[float, float]:
+        (txid,) = self._orders(client_id)
+        self.fake.fill(txid, 0.01, 50_000.0)
+        return 0.01, 50_000.0
+
+    def partial_fill(self, client_id: str) -> tuple[float, float]:
+        (txid,) = self._orders(client_id)
+        self.fake.fill(txid, 0.004, 50_000.0)
+        return 0.004, 50_000.0
+
+    def reject_next(self) -> None:
+        self.fake.script["AddOrder"].append("EOrder:Insufficient funds")
+
+    def break_login(self) -> None:
+        self.fake.revoked = True
+
+    def heal_login(self) -> None:
+        self.fake.revoked = False
+
+    def rate_limit_next(self) -> None:
+        self.fake.script["AddOrder"].append("EOrder:Rate limit exceeded")
+
+    def restart(self) -> None:
+        self._broker = self._new()
+
+    def lose_next_reply(self) -> None:
+        self.fake.lose_answers = True
+
+    def time_out_next(self) -> None:
+        self.fake.script["AddOrder"].append(requests.ConnectTimeout("connect timeout"))
+
+    def sent(self, client_id: str) -> int:
+        return len(self._orders(client_id))
+
+    def held(self) -> int:
+        return len(self.fake.orders)
+
+
 # ---- Alpaca ------------------------------------------------------------------------
 
 
@@ -316,8 +400,6 @@ class AlpacaHarness(Harness):
         self._broker = self._new()
 
     def lose_next_reply(self) -> None:
-        import requests
-
         client = self.client
         submit = type(client).submit_order
 
@@ -329,8 +411,6 @@ class AlpacaHarness(Harness):
         client.submit_order = lost
 
     def time_out_next(self) -> None:
-        import requests
-
         self.client.submit_errors.extend([requests.Timeout("connect timeout")] * 3)
 
     def sent(self, client_id: str) -> int:
@@ -387,6 +467,7 @@ def harnesses() -> dict[str, Callable[[], Harness]]:
     return {
         "ibkr": IbkrHarness,
         "etoro": EtoroHarness,
+        "kraken": KrakenHarness,
         "alpaca": AlpacaHarness,
         "simulated": SimulatedHarness,
     }

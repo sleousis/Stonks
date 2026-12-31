@@ -86,6 +86,7 @@ from stonks.logging import get_logger
 from stonks.production import send_lock as send_locks
 from stonks.production.corporate_actions import load_corporate_actions
 from stonks.production.ledger import ledger_columns
+from stonks.production.live.practice import own_fills
 from stonks.production.rules._stop_settings import ProtectiveStopSettings
 from stonks.production.share_basis import order_in_new_shares, share_basis
 from stonks.store.bars import bars_relation
@@ -445,6 +446,7 @@ def load_ledger_fills(
         manual = " AND 1 = 0" if by_hand else ""
     else:
         manual = f" AND o.origin {'=' if by_hand else '<>'} 'manual'"
+    manual += own_fills(state, portfolio_id)
     rows = state.sql(
         "SELECT f.order_client_id, o.strategy_id, f.ticker, o.side, f.quantity, f.price,"
         " f.split_factor, f.filled_at"

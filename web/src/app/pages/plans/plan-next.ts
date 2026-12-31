@@ -36,22 +36,59 @@ import { sharesText } from './plan-text';
         <dt>{{ 'What it costs' | t }}</dt>
         <dd class="num">
           {{ cash(n.amount) }}
+          @if (n.minimum_conversion_fee) {
+            <span class="muted">{{ conversionLine(n) }}</span>
+          }
           @if (n.estimated_fees !== null && n.estimated_fees !== undefined) {
             <span class="muted">{{
-              t('plus about {fees} in fees ({share} of the amount)', {
-                fees: cash(n.estimated_fees),
-                share: pct(n.fee_share),
+              n.conversion_fee
+                ? t('plus about {fees} in fees. Together {share} of the amount', {
+                    fees: cash(n.estimated_fees),
+                    share: pct(n.fee_share),
+                  })
+                : t('plus about {fees} in fees ({share} of the amount)', {
+                    fees: cash(n.estimated_fees),
+                    share: pct(n.fee_share),
+                  })
+            }}</span>
+          }
+          @if (n.conversion_fee && n.conversion_charged === false) {
+            <span class="muted">{{
+              'Paper does not charge for changing money. Real money does.' | t
+            }}</span>
+          }
+          @if (n.unknown_currencies?.length) {
+            <span class="muted">{{
+              t('No exchange rate for {list}, so what changing money costs is not known.', {
+                list: n.unknown_currencies!.join(', '),
               })
             }}</span>
           }
           @if (n.fee_warning) {
             <span class="warn" role="note">{{
-              'Fees are above 1% of the amount. Fewer tickers or a larger amount would cost less.'
-                | t
+              n.conversion_fee
+                ? ('Costs are above 1% of the amount. Fewer tickers, a larger amount or fewer dates would cost less.'
+                  | t)
+                : ('Fees are above 1% of the amount. Fewer tickers or a larger amount would cost less.'
+                  | t)
             }}</span>
           }
         </dd>
       </div>
+      @if (n.standing_order_by; as by) {
+        <div>
+          <dt>{{ 'Your standing order' | t }}</dt>
+          <dd class="num">
+            {{ cash(n.amount) }}
+            <span class="muted">{{
+              t(
+                'Set it up at your bank, to leave by {date} at the latest. Stonks never moves money from your bank or card.',
+                { date: date(by) }
+              )
+            }}</span>
+          </dd>
+        </div>
+      }
       @if (!first()) {
         <div>
           <dt>{{ 'Carried over' | t }}</dt>
@@ -196,4 +233,14 @@ export class PlanNext {
   protected readonly price = (v: number | null | undefined) => formatPrice(v, this.currency());
   protected readonly pct = (v: number | null | undefined) => formatPercent(v ?? null);
   protected readonly shares = sharesText;
+
+  /** The least the date pays to change money, said before the rest (REQ-LEAD-COST-3). */
+  protected conversionLine(n: PlanNextView): string {
+    const least = this.cash(n.minimum_conversion_fee ?? 0);
+    const about = this.cash(n.conversion_fee ?? 0);
+    return t(
+      'at least {least} to change money, once per currency for the whole date: about {about}',
+      { least, about },
+    );
+  }
 }

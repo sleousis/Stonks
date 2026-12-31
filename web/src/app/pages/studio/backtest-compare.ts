@@ -11,6 +11,7 @@ import {
 } from '../../shared/lab-results/compare-results';
 import { TOO_FEW, benchmarkName, numOrNa, pctOrNa } from '../../shared/lab-results/result-figures';
 import { settingLabel, settingText } from '../../shared/lab-results/trial-settings';
+import type { MeasureName } from './block-names';
 import { intervalWord } from './rule-spec';
 import { type SpecLine, specLines } from './spec-words';
 
@@ -45,9 +46,9 @@ function costWords(r: Request): string {
 }
 
 /** The rules a backtest ran: a rule draft's spec, or a code draft's settings. */
-function ruleLines(job: Job): SpecLine[] {
+function ruleLines(job: Job, nameOf: MeasureName): SpecLine[] {
   const strategy = job.params['strategy'] as { params?: { spec?: unknown } } | undefined;
-  if (strategy?.params?.spec) return specLines(strategy.params.spec);
+  if (strategy?.params?.spec) return specLines(strategy.params.spec, nameOf);
   const params = (job.params['params'] ?? {}) as Record<string, unknown>;
   return Object.entries(params).map(([k, v]) => ({ label: settingLabel(k), text: settingText(v) }));
 }
@@ -79,7 +80,12 @@ function judged(r: BacktestResult, text: () => string): string {
 }
 
 /** The figures, the rules and the test setup of two backtests of one draft. */
-export function backtestGroups(a: DraftBacktest, b: DraftBacktest, tries: number): CompareGroup[] {
+export function backtestGroups(
+  a: DraftBacktest,
+  b: DraftBacktest,
+  tries: number,
+  nameOf: MeasureName,
+): CompareGroup[] {
   const row = (label: string, value: (r: BacktestResult) => string, help?: string): CompareRow => ({
     label,
     a: value(a.result),
@@ -114,7 +120,11 @@ export function backtestGroups(a: DraftBacktest, b: DraftBacktest, tries: number
         ),
       ],
     },
-    { title: msg('Rules'), rows: zipLines(ruleLines(a.job), ruleLines(b.job)), marks: true },
+    {
+      title: msg('Rules'),
+      rows: zipLines(ruleLines(a.job, nameOf), ruleLines(b.job, nameOf)),
+      marks: true,
+    },
     { title: msg('Test setup'), rows: zipLines(setup(a), setup(b)), marks: true },
   ].filter((g) => g.rows.length);
 }

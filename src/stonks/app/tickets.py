@@ -24,7 +24,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal, NamedTuple
@@ -101,6 +101,44 @@ def _scope(who: Who) -> Scope:
     return who.scope if isinstance(who, Principal) else who
 
 
+class WorstLoss(BaseModel):
+    """The most the position an options strategy opens can lose, known
+    before entry (REQ-LEAD-OPT-3). One figure for the whole order: every
+    leg's ticket carries the same one."""
+
+    amount: float
+    currency: str
+    eur: float
+    covered_by: Literal["cash", "shares"] = Field(
+        description="What pays for it: free cash, or the shares the account holds."
+    )
+
+
+def _worst_loss(t: Ticket) -> WorstLoss | None:
+    p = t.preview
+    if p.get("max_loss") is None or p.get("max_loss_eur") is None:
+        return None
+    return WorstLoss(
+        amount=p["max_loss"],
+        currency=p["max_loss_currency"],
+        eur=p["max_loss_eur"],
+        covered_by=p["covered_by"],
+    )
+
+
+class PlanTicketCost(BaseModel):
+    """What a plan's buy should cost, in the plan's currency, worked out when
+    the ticket was written."""
+
+    currency: str
+    commission: float
+    conversion: float = Field(
+        description="Its part of the date's one currency conversion, by its money."
+    )
+    share: float = Field(description="Both over the money of the buy, as a fraction.")
+    warn: bool = Field(description="The cost is above 1% of the money.")
+
+
 class TicketView(StrategyNamed, BookStamped, Priced):
     """One order ticket: the order a live book decided, why, and what
     became of it."""
@@ -133,6 +171,12 @@ class TicketView(StrategyNamed, BookStamped, Priced):
     notional: float | None = Field(description="quantity x (limit, else the reference price).")
     what_if: dict[str, Any] | None = Field(
         description="The broker's preview: commission and margin (when it has one)."
+    )
+    option_strategy: str | None = Field(
+        default=None, description="The options strategy that asked for it (REQ-LEAD-OPT-1)."
+    )
+    worst_loss: WorstLoss | None = Field(
+        default=None, description="Set on an order an options strategy opens."
     )
     reason: dict[str, Any] = Field(description="Signal score, rank, target weight, trigger.")
     rules: list[dict[str, Any]] = Field(description="The risk and account rules that touched it.")
@@ -171,6 +215,9 @@ class TicketView(StrategyNamed, BookStamped, Priced):
     estimated_costs: OrderCostEstimate | None = Field(
         default=None,
         description="The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8).",
+    )
+    plan_cost: PlanTicketCost | None = Field(
+        default=None, description="Only on a regular investing plan's buy (REQ-LEAD-COST-1)."
     )
     exchange_time_zone: str | None = Field(
         default=None,
@@ -274,6 +321,8 @@ def _view(
         reference_price=reference,
         notional=t.preview.get("notional"),
         what_if=None if shared else t.preview.get("what_if"),
+        option_strategy=t.preview.get("option_strategy"),
+        worst_loss=None if shared else _worst_loss(t),
         shared_by=shared.owner_name if shared else None,
         shared_currency=shared.base_currency if shared else None,
         reason=reason,
@@ -300,9 +349,15 @@ def _view(
         )
         if costs is not None
         else None,
+        plan_cost=_plan_cost(reason),
         exchange_time_zone=exchange_zone(t.ticker),
         **stamps.get(t.portfolio_id, t.strategy_id).fields(),
     )
+
+
+def _plan_cost(reason: Mapping[str, Any]) -> PlanTicketCost | None:
+    found = reason.get("plan_cost")
+    return PlanTicketCost.model_validate(found) if isinstance(found, dict) else None
 
 
 class _Decision(NamedTuple):

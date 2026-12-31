@@ -78,6 +78,9 @@ import { ticketStatusDetail } from '../tickets/ticket-words';
       padding: var(--space-3) 0;
       border-bottom: 1px solid var(--rule);
     }
+    li:last-child {
+      margin-bottom: var(--space-5);
+    }
     .what {
       display: flex;
       flex-wrap: wrap;

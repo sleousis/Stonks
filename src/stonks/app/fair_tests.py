@@ -26,7 +26,7 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, nullcontext, suppress
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 from pydantic import BaseModel, Field
@@ -35,6 +35,7 @@ from pydantic import ValidationError as PydanticValidationError
 from stonks.app.errors import SaidError, ValidationError
 from stonks.app.lab_lockbox import LabLockbox
 from stonks.app.serialize import UtcDatetime
+from stonks.app.studio_flow import document_of
 from stonks.core.interval import Interval
 from stonks.lab.backtesting import LAB_INITIAL_CASH
 from stonks.lab.governance import add_months
@@ -42,14 +43,18 @@ from stonks.lab.lineage import Lineage, LineageStore, Look
 from stonks.lab.trials import LineageEvidence
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
+from stonks.strategies.flow import open_rules
+from stonks.strategies.flow.notes import notes_of
 from stonks.strategies.rules.meaning import RuleInside, meaning_hash, rule_inside, shipped_meanings
 from stonks.strategies.rules.templates import Said
 
 __all__ = [
     "ASKED_END",
+    "ChosenNames",
     "FairTests",
     "Flow",
     "FlowChecksView",
+    "LockboxDoubt",
     "PracticeMoveView",
     "Sender",
     "SignalWindow",
@@ -87,6 +92,15 @@ class Sender:
 
 
 @dataclass(frozen=True)
+class ChosenNames:
+    """The strategy's names were chosen knowing what happened later
+    (REQ-FLOW-BLOCK-16)."""
+
+    #: The newest list, ``None`` when a list has no date.
+    made_on: date | None
+
+
+@dataclass(frozen=True)
 class Past:
     """How often a strategy was checked before, as its file carries it."""
 
@@ -101,6 +115,13 @@ class Flow:
 
     lineage: Lineage
     rule: RuleInside
+    names: ChosenNames | None = None
+
+
+#: Why a check of the months kept back would not be clean: the names were
+#: chosen after those months began, their list has no date, or an earlier test
+#: already read those months.
+LockboxDoubt = Literal["list_made_later", "list_undated", "months_seen"]
 
 
 class TestCheck(BaseModel):
@@ -121,6 +142,14 @@ class TestCheck(BaseModel):
     n_checks: int = 1
     #: The same with every setting a lab run tried: what the luck bar counts.
     n_tries: int = 1
+    #: The names do not change with time: chosen knowing what happened later.
+    names_chosen: bool = False
+    #: The day they were chosen, when it is known.
+    names_chosen_on: date | None = None
+    #: This test read the months kept back.
+    lockbox_opened: bool = False
+    #: Why that was not a clean check. Empty when it was one.
+    lockbox_doubts: list[LockboxDoubt] = Field(default_factory=list)
 
 
 class SignalWindow(BaseModel):
@@ -143,6 +172,11 @@ class FlowChecksView(BaseModel):
     """How often a strategy was checked and which months are kept back."""
 
     n_checks: int = Field(description="Results of this strategy seen so far, with its copies.")
+    n_checks_before: int = Field(
+        default=0,
+        description="Results already seen of the strategy this one was copied from, when it was "
+        "copied. 0 for a strategy that is no copy of somebody else's.",
+    )
     n_checks_person: int = Field(
         description="Results its maker saw in the last 12 months, over all strategies."
     )
@@ -160,6 +194,17 @@ class FlowChecksView(BaseModel):
     )
     clean_from: date | None = Field(
         description="With seen_until: from this day on there are enough new months for a final check."
+    )
+    names_chosen: bool = Field(
+        default=False, description="Its names were chosen knowing what happened later."
+    )
+    names_chosen_on: date | None = Field(
+        default=None, description="With names_chosen: the day of the list, when it is known."
+    )
+    lockbox_doubts: list[LockboxDoubt] = Field(
+        default_factory=list,
+        description="Why a final check of the months kept back would not be clean today. Empty "
+        "when it would be.",
     )
     earlier_checks: int = Field(
         default=0,
@@ -247,7 +292,45 @@ class FairTests:
         with self._state.transaction():
             lineage = self._lineage(rule, sender, strategy_id)
             self._store.add_meaning(lineage.id, rule.meaning)
-        return Flow(lineage=lineage, rule=rule)
+        names = self._chosen_names(sender.draft_id, rule.spec, strategy_id)
+        return Flow(lineage=lineage, rule=rule, names=names)
+
+    def _chosen_names(
+        self, draft_id: str | None, spec: dict[str, Any] | None, strategy_id: str | None
+    ) -> ChosenNames | None:
+        """Read off the notes every view shows beside the blocks: the
+        draft's own, else those of the rules, dated by their registration."""
+        rows = self._state.sql(
+            "SELECT * FROM strategy_drafts WHERE id = ? AND kind = 'rule'", [draft_id]
+        )
+        if rows:
+            document = document_of(rows[0])
+        elif spec is None:
+            return None
+        else:
+            made = self._state.sql("SELECT created_at FROM strategies WHERE id = ?", [strategy_id])
+            made_on = str(made[0]["created_at"])[:10] if made else None
+            document = open_rules(spec, made_on=made_on).document
+        notes = notes_of(document)
+        if not notes:
+            return None
+        days = [date.fromisoformat(n.made_on) for n in notes if n.made_on is not None]
+        return ChosenNames(max(days) if len(days) == len(notes) else None)
+
+    def _doubts(self, lineage: Lineage, names: ChosenNames | None) -> list[LockboxDoubt]:
+        """Why reading the months kept back would not be a clean check
+        (REQ-FLOW-BLOCK-16, REQ-FLOW-MIG-5)."""
+        start, end = self._lockbox.start(), lineage.practice_end
+        if start is None or end is None:
+            return []
+        doubts: list[LockboxDoubt] = []
+        if names is not None and names.made_on is None:
+            doubts.append("list_undated")
+        elif names is not None and names.made_on is not None and names.made_on > end:
+            doubts.append("list_made_later")
+        if lineage.seen_until is not None and lineage.seen_until >= start:
+            doubts.append("months_seen")
+        return doubts
 
     def _lineage(self, rule: RuleInside, sender: Sender, strategy_id: str | None) -> Lineage:
         own = self._of_draft(sender.draft_id)
@@ -256,7 +339,7 @@ class FairTests:
         if own is None and same is None:
             same = self._of_own_strategy(owner, strategy_id)
         if own is None:
-            own = same or self._start(owner, strategy_id)
+            own = self._after_author(same or self._start(owner, strategy_id), strategy_id)
         elif same is not None and same.id != own.id:
             older, newer = sorted((own, same), key=lambda x: (x.created_at, x.id))
             own = self._store.join(newer, older)
@@ -331,6 +414,32 @@ class FairTests:
                 end = min(end, date.fromisoformat(rows[0][0]))
         return self._store.start(owner, practice_end=end)
 
+    def _after_author(self, lineage: Lineage, strategy_id: str | None) -> Lineage:
+        """``lineage`` with what was already seen of ``strategy_id``, when
+        somebody else made it (REQ-LEAD-LIB-6): the best of many tries stays
+        the best of many tries, whoever tests it next."""
+        if strategy_id is None:
+            return lineage
+        rows = self._state.sql(
+            "SELECT lineage_id FROM strategy_drafts WHERE registered_strategy_id = ?"
+            " AND kind = 'rule' AND lineage_id IS NOT NULL ORDER BY created_at, id LIMIT 1",
+            [strategy_id],
+        )
+        if not rows:
+            return lineage
+        try:
+            author = self._store.get(str(rows[0][0]))
+        except KeyError:  # gone with an erased person
+            return lineage
+        if author.id == lineage.id or author.owner_id == lineage.owner_id:
+            return lineage
+        self._store.keep_copied(
+            lineage.id,
+            looks=self._store.n_looks(author.id) + author.copied_looks,
+            tries=self._store.evidence(author.id).n_before,
+        )
+        return self._store.get(lineage.id)
+
     def _with_practice_end(self, lineage: Lineage) -> Lineage:
         """Fix the practice end at the first use after an upgrade, or after
         the lockbox is turned on."""
@@ -370,6 +479,7 @@ class FairTests:
             if same is None:
                 same = self._of_own_strategy(owner, strategy_id)
             lineage = self._with_practice_end(same or self._start(owner, strategy_id))
+            self._after_author(lineage, strategy_id)
             if meaning is not None:
                 self._store.add_meaning(lineage.id, meaning)
             self._state.execute(
@@ -442,8 +552,10 @@ class FairTests:
         end, seen = lineage.practice_end, lineage.seen_until
         past = end is not None and seen is not None and seen > end
         months = int(self._settings.lab.lockbox.months)
+        names = self._chosen_names(draft_id, None, None)
         return FlowChecksView(
             n_checks=self._store.n_looks(lineage.id),
+            n_checks_before=lineage.copied_looks,
             n_checks_person=self._store.n_looks_of(
                 lineage.owner_id, since=datetime.now(UTC).date() - PERSON_WINDOW
             ),
@@ -461,6 +573,9 @@ class FairTests:
             clean_from=(
                 add_months(seen, months) + timedelta(days=1) if past and seen and latest else None
             ),
+            names_chosen=names is not None,
+            names_chosen_on=names.made_on if names is not None else None,
+            lockbox_doubts=self._doubts(lineage, names),
             earlier_checks=lineage.earlier_checks,
             earlier_unknown=lineage.earlier_unknown,
             lockbox_opened_at=(
@@ -492,6 +607,10 @@ class FairTests:
             )
         self._store.move_practice_end(lineage.id, day, moved_by=moved_by)
         _log.info("flow.practice_end_moved", lineage_id=lineage.id, to_day=str(day))
+
+    def lockbox_start(self) -> date | None:
+        """The first day the lab keeps back, ``None`` when it keeps none."""
+        return self._lockbox.start()
 
     # ---- where the window ends ---------------------------------------------------
 
@@ -607,7 +726,8 @@ class FairTests:
             fingerprint=fingerprint,
             n_trials=n_trials,
         )
-        if self.opens_lockbox(request):
+        opened = self.opens_lockbox(request)
+        if opened:
             self._store.opened_lockbox(flow.lineage.id)
         asked = sender.asked_end
         return TestCheck(
@@ -617,6 +737,11 @@ class FairTests:
             data_changed=changed,
             n_checks=self._store.n_looks(flow.lineage.id),
             n_tries=n_before + max(1, n_trials),
+            names_chosen=flow.names is not None,
+            names_chosen_on=flow.names.made_on if flow.names is not None else None,
+            lockbox_opened=opened,
+            # ``flow.lineage`` is from before this test read anything.
+            lockbox_doubts=self._doubts(flow.lineage, flow.names) if opened else [],
         )
 
     def _look_key(self, rule: RuleInside, request: Any, costs: Any) -> str:

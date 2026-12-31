@@ -71,7 +71,7 @@ PAGES: dict[str, str] = {"Today": "/", "Portfolio": "/portfolios", "Strategies":
 #: each one's layout shift, which fails the build.
 MAIN_PAGES: dict[str, str] = {
     **PAGES,
-    "Build a strategy": "/studio",
+    "Strategy Studio": "/studio",
     "Lab": "/lab",
     "Orders": "/orders",
     "Insights": "/insights",

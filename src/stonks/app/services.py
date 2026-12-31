@@ -60,6 +60,7 @@ from stonks.app.market import MarketDataService
 from stonks.app.model_versions import ModelVersionService
 from stonks.app.notifications import NotificationsAppService
 from stonks.app.operations import OperationsService
+from stonks.app.option_strategies import OptionStrategyService
 from stonks.app.options import OptionsService
 from stonks.app.order_drafts import OrderDraftService
 from stonks.app.orders import OrdersService
@@ -373,6 +374,9 @@ class Services:
     #: Trained ranking models, each a factor for a system (REQ-LEAD-RANK-18).
     ranking_models: RankingModelService
     options: OptionsService
+    #: Options strategies that run each day, on paper or for real
+    #: (REQ-LEAD-OPT-1).
+    option_strategies: OptionStrategyService
     calendars: CalendarService
     #: The iCalendar feed behind a revocable token (REQ-UNIV-CAL-17).
     calendar_feeds: CalendarFeedService
@@ -600,6 +604,7 @@ class Services:
             ranking=RankingService(context, runner),
             ranking_models=RankingModelService(context, runner),
             options=OptionsService(context, runner, portfolio),
+            option_strategies=OptionStrategyService(context),
             calendars=CalendarService(context, runner, after_refresh=calendar_push.push_all),
             calendar_feeds=calendar_feeds,
             calendar_push=calendar_push,
