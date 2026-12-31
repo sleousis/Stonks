@@ -28,6 +28,11 @@ describe('console language (REQ-QUAL-I18N-9)', () => {
     expect(t('A sentence nobody translated')).toBe('A sentence nobody translated');
   });
 
+  it('has one Greek word for a broker (docs/design/vocabulary.md)', () => {
+    const wrong = Object.entries(EL).filter(([, greek]) => /μεσίτ/i.test(greek));
+    expect(wrong.map(([english]) => english)).toEqual([]);
+  });
+
   it('fills named values after translating', () => {
     expect(t('{count} approved', { count: 4 })).toBe('4 approved');
     activeLanguage.set('el');

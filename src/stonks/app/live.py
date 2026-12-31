@@ -56,7 +56,7 @@ from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.errors import AppError, ConflictError, NotFoundError, ValidationError
 from stonks.app.live_record import LiveRecordView
-from stonks.app.manual_orders import api_broker
+from stonks.app.manual_orders import BrokerClosedError, api_broker
 from stonks.app.order_costs import taxed_costs
 from stonks.app.portfolio import PortfolioView
 from stonks.app.price_currency import Priced, price_views
@@ -661,6 +661,11 @@ class LivePreviewView(BookStamped):
 BrokerOpener = Callable[[Portfolio], Any]
 
 
+def _closed_why(exc: Exception) -> str:
+    """Why the broker could not be opened, without the words around it."""
+    return exc.reason if isinstance(exc, BrokerClosedError) else str(exc)
+
+
 class LiveService:
     def __init__(self, context: AppContext, *, brokers: BrokerOpener | None = None) -> None:
         self._ctx = context
@@ -812,7 +817,7 @@ class LiveService:
                 else api_broker(self._ctx, portfolio)
             )
         except Exception as exc:
-            return None, str(exc)
+            return None, _closed_why(exc)
         if broker is None:
             return None, "the portfolio has no broker"
         try:
@@ -852,7 +857,10 @@ class LiveService:
             )
         except Exception as exc:
             return BrokerCapabilitiesView(
-                portfolio_id=portfolio_id, has_broker=True, read_error=str(exc), capabilities=[]
+                portfolio_id=portfolio_id,
+                has_broker=True,
+                read_error=_closed_why(exc),
+                capabilities=[],
             )
         if broker is None:
             return BrokerCapabilitiesView(

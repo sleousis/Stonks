@@ -350,6 +350,16 @@ def filter_long_table(page: Page, text: str) -> None:
         box.first.fill(text)
 
 
+def open_fold(page: Page, name: str) -> None:
+    """Open a fold of Going live (``settings``, ``record`` or ``limits``).
+    All start closed, unless the address names a section inside one."""
+    fold = page.locator(f"#{name}-fold")
+    expect(fold).to_be_visible()
+    if fold.get_attribute("open") is None:
+        fold.locator("> summary").click()
+    expect(fold).to_have_attribute("open", "")
+
+
 def settle(page: Page) -> None:
     """Wait for finite motion to end. Axe reads colours as painted: a toast
     or panel still fading in has opacity below 1 and fails contrast it passes

@@ -77,7 +77,7 @@ export class FirstUse {
         'Follow a strategy and its signals show up here. You need no broker and no money.',
       ),
       action: msg('Follow a strategy'),
-      link: this.session.can('portfolio.manage') ? '/welcome' : '/strategies',
+      link: '/welcome',
     };
   });
 }

@@ -17,6 +17,7 @@ import {
   SubscriptionsService,
 } from '../../api/subscriptions.service';
 import { ConnectionsService } from '../../api/connections.service';
+import { followPermission } from '../../core/auth/paper-access';
 import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { type ConfirmOptions, ConfirmService } from '../../core/confirm/confirm.service';
@@ -28,6 +29,7 @@ import { MODES, modeLabel } from '../governance-labels';
 import { RISK_NOTICE } from '../risk-notice';
 import { strategyDisplayName } from '../strategy-names';
 import { HelpTip } from '../ui/help-tip';
+import { PermissionNote } from '../ui/permission-note';
 import {
   blockerDetail,
   gateChecklist,
@@ -63,7 +65,7 @@ type Confirmed = Pick<SubscriptionUpdate, 'reason' | 'confirm_portfolio_name'>;
 @Component({
   selector: 'app-follow-control',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [HelpTip, TranslatePipe],
+  imports: [HelpTip, PermissionNote, TranslatePipe],
   template: `
     <div class="head">
       <div class="name"><ng-content /></div>
@@ -102,6 +104,7 @@ type Confirmed = Pick<SubscriptionUpdate, 'reason' | 'confirm_portfolio_name'>;
       }
     </fieldset>
 
+    <app-permission-note [permission]="permission()" />
     @if (paused(); as note) {
       <p class="note callout" data-tone="warn">{{ note }}</p>
     }
@@ -297,8 +300,18 @@ export class FollowControl {
   protected readonly current = linkedSignal(() => this.sub());
   protected readonly busy = signal(false);
 
-  /** Switching on or off and changing modes. */
-  protected readonly canManage = computed(() => this.session.can('portfolio.manage'));
+  /**
+   * Switching on or off and changing modes, by the server's rule: alerts and
+   * Paper are open to everyone, what can reach a broker to traders (U-02).
+   */
+  protected readonly permission = computed(() => {
+    const sub = this.current();
+    const book = sub.portfolio_id
+      ? this.portfolios.options().find((p) => p.id === sub.portfolio_id)
+      : null;
+    return followPermission(sub.mode, book);
+  });
+  protected readonly canManage = computed(() => this.session.can(this.permission()));
   /** Automatic trades without asking: its own permission. */
   protected readonly canAuto = computed(() => this.session.can('subscription.auto_enable'));
 

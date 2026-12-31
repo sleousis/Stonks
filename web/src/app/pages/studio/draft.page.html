@@ -469,6 +469,7 @@
       [shown]="activeTab() === 'ship'"
       [ensureSaved]="ensureSaved"
       (changed)="onDraftChanged($event)"
+      (goTo)="goTo($event)"
     />
     @if (d.kind === 'rule') {
       <app-tradingview-script

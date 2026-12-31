@@ -31758,6 +31758,11 @@
               }
             ]
           },
+          "approved_by_override": {
+            "default": false,
+            "title": "Approved By Override",
+            "type": "boolean"
+          },
           "book_trades": {
             "title": "Book Trades",
             "type": "integer"
@@ -70392,6 +70397,12 @@
             "title": "Applicable Asset Classes",
             "type": "array"
           },
+          "approved_by_override": {
+            "default": false,
+            "description": "Approved without a passing approval check, by an override with a reason.",
+            "title": "Approved By Override",
+            "type": "boolean"
+          },
           "author": {
             "anyOf": [
               {
@@ -70545,7 +70556,7 @@
           },
           "status_label": {
             "default": "",
-            "description": "The status in the console's words: On trial, Approved or Retired.",
+            "description": "The status in the console's words: On trial, Approved, Approved by override or Retired.",
             "title": "Status Label",
             "type": "string"
           },
@@ -70656,7 +70667,7 @@
           },
           "too_early": {
             "default": false,
-            "description": "On trial for fewer days than min_days: say 'Day N of at least M', never the return or the Sharpe ratio.",
+            "description": "Fewer days on its test book than min_days, whatever its status: say 'Day N of at least M', never the return or a ratio such as the Sharpe.",
             "title": "Too Early",
             "type": "boolean"
           },
@@ -71361,6 +71372,12 @@
             "title": "Applicable Asset Classes",
             "type": "array"
           },
+          "approved_by_override": {
+            "default": false,
+            "description": "Approved without a passing approval check, by an override with a reason.",
+            "title": "Approved By Override",
+            "type": "boolean"
+          },
           "class_path": {
             "title": "Class Path",
             "type": "string"
@@ -71463,7 +71480,7 @@
           },
           "status_label": {
             "default": "",
-            "description": "The status in the console's words: On trial, Approved or Retired.",
+            "description": "The status in the console's words: On trial, Approved, Approved by override or Retired.",
             "title": "Status Label",
             "type": "string"
           },
