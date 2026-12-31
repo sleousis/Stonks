@@ -41,10 +41,11 @@ const C = 2 * Math.PI * R;
   styles: `
     :host {
       display: inline-flex;
-      align-items: center;
+      align-items: baseline;
       gap: 8px;
     }
     svg {
+      align-self: center;
       flex: none;
       width: 16px;
       height: 16px;

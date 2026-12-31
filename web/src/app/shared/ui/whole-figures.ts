@@ -26,8 +26,9 @@ export function textRuns(text: string): TextRun[] {
 }
 
 /**
- * The value of a ticket line: it wraps on a narrow screen, and no price, date
- * or quantity in it breaks in two (WCAG 1.4.10).
+ * Text with figures in it, such as a ticket line or the period of a return:
+ * it wraps on a narrow screen, and no price, date or quantity in it breaks in
+ * two (WCAG 1.4.10).
  *
  *   <app-whole-figures [text]="line.value" />
  */
