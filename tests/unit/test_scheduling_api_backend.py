@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 from contextlib import suppress
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 
 import httpx2
 import pytest
@@ -20,7 +21,7 @@ from stonks.scheduling.api_client import (
 )
 from stonks.scheduling.backends import BackendConfigError, build_executor
 from stonks.scheduling.config import SchedulerConfig, resolve_backend
-from stonks.scheduling.jobs import JobSpec, RunContext
+from stonks.scheduling.jobs import JobLeftRunning, JobSpec, RunContext
 from stonks.scheduling.local import LocalExecutor
 from stonks.scheduling.triggers import Fire, SessionTrigger
 
@@ -478,8 +479,6 @@ def test_stop_abandons_the_wait():
 
 
 def test_an_update_given_up_on_is_asked_to_stop():
-    from datetime import timedelta
-
     api = FakeApi(job_statuses=("running",))
     now = [0.0]
     ex, _ = _executor(api, monotonic=lambda: now[0])
@@ -514,8 +513,6 @@ def test_an_outage_reaches_the_scheduler(down):
 @pytest.mark.parametrize("backend", ["api", "in_process"])
 def test_a_job_that_failed_for_every_ticker_still_says_why(down, backend):
     """REQ-DATA-ING-21: the job fails, and an outage is still asked again."""
-    from types import SimpleNamespace
-
     from stonks.scheduling.api_backend import ingest_job_outcome
     from stonks.scheduling.in_process import InProcessExecutor
 
@@ -541,7 +538,6 @@ def test_a_job_that_failed_for_every_ticker_still_says_why(down, backend):
 def test_the_app_stops_a_slow_update_but_not_while_it_shuts_down(slow, cancelled):
     """``wait`` returns early while the app stops: that job goes on later."""
     import time
-    from types import SimpleNamespace
 
     from stonks.scheduling.in_process import InProcessExecutor
 
@@ -563,3 +559,119 @@ def test_the_app_stops_a_slow_update_but_not_while_it_shuts_down(slow, cancelled
             job, "lab", None
         )
     assert asked == cancelled  # only an update the trading lane waits for
+
+
+# ---- an API that does not answer for a while -------------------------------------------
+
+
+class AwayApi(FakeApi):
+    """Answers a poll with each of ``answers`` in turn: a status code, "drop"
+    for a lost connection or "ok". The last one repeats."""
+
+    def __init__(self, *answers, path="/api/jobs/", **kw):
+        super().__init__(**kw)
+        self.answers = list(answers)
+        self.away_path = path
+
+    def handler(self, request: httpx2.Request) -> httpx2.Response:
+        if request.method == "GET" and self.away_path in request.url.path:
+            answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+            if answer == "drop":
+                raise httpx2.ReadTimeout("no answer")
+            if answer != "ok":
+                return httpx2.Response(answer, json={"title": "Service Unavailable"})
+        return super().handler(request)
+
+    @property
+    def started(self) -> int:
+        return sum(method == "POST" for method, _, _ in self.requests)
+
+
+STORED = {"run_id": 7, "status": "ok", "tickers_ok": 1, "tickers_failed": 0}
+
+
+def _timed(api: FakeApi) -> tuple[ApiExecutor, list[float]]:
+    """An executor whose waits move a clock of its own."""
+    now = [0.0]
+    ex, _ = _executor(api, monotonic=lambda: now[0])
+    ex._sleep = lambda seconds: now.__setitem__(0, now[0] + seconds)
+    return ex, now
+
+
+@pytest.mark.parametrize("answer", [502, 503, 504, "drop"])
+def test_a_poll_without_an_answer_does_not_end_the_run(answer):
+    """A short restart of the app: its job goes on after it."""
+    api = AwayApi("ok", *[answer] * 20, "ok", result=STORED)
+    ex, _ = _timed(api)
+    out = ex.execute(_ctx(ex, "ingest_prices", FRIDAY)[0])
+    assert out.status == "succeeded" and out.detail["ingest_run_id"] == 7
+    assert api.started == 1
+
+
+def test_a_finished_job_whose_result_is_not_there_yet_is_asked_again():
+    api = AwayApi(503, "drop", "ok", path="/result", job_statuses=("succeeded",), result=STORED)
+    ex, _ = _timed(api)
+    assert ex.execute(_ctx(ex, "ingest_prices", FRIDAY)[0]).status == "succeeded"
+
+
+@pytest.mark.parametrize("answer", [401, 404, 500])
+def test_an_answer_that_says_no_ends_the_run(answer):
+    api = AwayApi(answer)
+    ex, _ = _timed(api)
+    with pytest.raises(SchedulerApiError):
+        ex.execute(_ctx(ex, "ingest_prices", FRIDAY)[0])
+
+
+def test_a_long_silence_ends_the_try_and_names_the_job():
+    api = AwayApi("ok", "drop")
+    ex, now = _timed(api)
+    with pytest.raises(JobLeftRunning, match="not known") as err:
+        ex.execute(_ctx(ex, "tick", FRIDAY)[0])
+    assert err.value.job_id == "job_1"
+    assert 5 * 60 <= now[0] <= 15 * 60
+
+
+def _scheduled(tmp_path, ex: ApiExecutor, retries: int):
+    from stonks.scheduling.runs import RunStore
+    from stonks.scheduling.scheduler import Scheduler
+
+    store = RunStore(tmp_path / "state.sqlite")
+    store.migrate()
+    spec = JobSpec("prices", "ingest_prices", SessionTrigger("XNYS"), retries=retries)
+    at = datetime(2026, 9, 25, 21, tzinfo=UTC)
+    notifier = Recorder()
+    scheduler = Scheduler(
+        [spec],
+        store,
+        settings=Settings(production={"universe": ["AAPL.US"]}),
+        notifier=notifier,
+        executor=ex,
+        sleep=lambda seconds: False,
+    )
+    fire = Fire(at - timedelta(minutes=1), FRIDAY, FRIDAY.isoformat())
+    return scheduler.run_one(spec, fire), store.get("prices", fire.key), notifier
+
+
+def test_a_retry_waits_for_the_job_the_last_try_left_at_work(tmp_path):
+    """The update runs once and spends the vendor's calls once."""
+    api = AwayApi("ok", *["drop"] * 420, "ok", result=STORED)
+    ex, _ = _timed(api)
+    result, row, notifier = _scheduled(tmp_path, ex, retries=3)
+    assert result.status == "succeeded" and row.detail["attempts"] == 2
+    assert row.detail["job_id"] == "job_1"
+    assert api.started == 1 and notifier.sent == []
+
+
+def test_a_run_that_lost_sight_of_its_job_is_reported_with_the_job(tmp_path):
+    ex, _ = _timed(AwayApi("ok", "drop"))
+    result, row, notifier = _scheduled(tmp_path, ex, retries=0)
+    assert result.status == "failed" and row.detail["job_id"] == "job_1"
+    [sent] = notifier.sent
+    assert "may still be running" in sent.message
+
+
+def test_a_retry_starts_a_new_job_when_the_app_lost_the_old_one(tmp_path):
+    api = AwayApi("ok", *["drop"] * 420, 404, "ok", result=STORED)
+    ex, _ = _timed(api)
+    result, _, _ = _scheduled(tmp_path, ex, retries=3)
+    assert result.status == "succeeded" and api.started == 2

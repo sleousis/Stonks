@@ -72,6 +72,7 @@ from stonks.scheduling.config import GENERAL_LANE, SchedulerConfig
 from stonks.scheduling.deadman import DeadlineWatchdog, NullPinger, Pinger
 from stonks.scheduling.jobs import (
     JobExecutor,
+    JobLeftRunning,
     JobOutcome,
     JobParkedForRestart,
     JobSpec,
@@ -621,7 +622,9 @@ class Scheduler:
                 break
             attempts += 1
             begun = self.clock.now()
-            outcome = self._execute(spec, fire, run_id, begun, log, outcome.retry_tickers)
+            outcome = self._execute(
+                spec, fire, run_id, begun, log, outcome.retry_tickers, outcome.resume
+            )
         if outcome.detail.get(RERUN_KEY):
             return self._paused_outcome(attempts - 1, outcome.detail), attempts, None
         if spec.retries:
@@ -744,6 +747,11 @@ class Scheduler:
             return JobOutcome(
                 "skipped",
                 {"reason": "paused_for_restart", "job_id": exc.job_id, "detail": str(exc)},
+            )
+        except JobLeftRunning as exc:
+            log.warning("scheduler.job_left_running", job_id=exc.job_id, error=str(exc))
+            return JobOutcome(
+                "failed", {"job_id": exc.job_id, "error": str(exc)}, resume=exc.resume
             )
         except Exception as exc:
             log.error("scheduler.run_raised", error=str(exc), error_type=type(exc).__name__)

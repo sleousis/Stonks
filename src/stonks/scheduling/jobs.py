@@ -106,7 +106,8 @@ class RunContext:
     #: (:attr:`JobOutcome.retry_tickers`). Empty: all of them.
     retry_tickers: tuple[str, ...] = ()
     #: What this run had done when a restart paused it
-    #: (:attr:`RunPausedForRestart.resume`). Empty on a normal start.
+    #: (:attr:`RunPausedForRestart.resume`), or what the last try left at
+    #: work (:attr:`JobOutcome.resume`). Empty on a normal start.
     resume: Mapping[str, Any] = field(default_factory=dict)
 
     @property
@@ -123,6 +124,9 @@ class JobOutcome:
     #: What a retry asks for again. Never stored or sent, as it can name
     #: what somebody holds.
     retry_tickers: tuple[str, ...] = ()
+    #: What a retry needs to go on from here instead of starting over,
+    #: handed back as :attr:`RunContext.resume`. Never stored.
+    resume: Mapping[str, Any] = field(default_factory=dict)
 
 
 JobAction = Callable[[RunContext], JobOutcome]
@@ -147,6 +151,17 @@ class RunPausedForRestart(RuntimeError):
 
     def __init__(self, resume: Mapping[str, Any] | None = None) -> None:
         super().__init__("paused for a restart, starts again after it")
+        self.resume = dict(resume or {})
+
+
+class JobLeftRunning(TimeoutError):
+    """The run gave up on a job that may still be at work elsewhere. The try
+    failed, and a retry waits for that same job (``resume``) before it asks
+    for the work again."""
+
+    def __init__(self, message: str, job_id: str, resume: Mapping[str, Any] | None = None) -> None:
+        super().__init__(message)
+        self.job_id = job_id
         self.resume = dict(resume or {})
 
 
