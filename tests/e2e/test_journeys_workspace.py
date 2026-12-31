@@ -33,22 +33,26 @@ def test_a_new_trader_walks_the_first_run_guide(browse, stack, viewport):
     # (FR-01, REQ-UX-TODAY-10).
     page.locator("app-first-use").get_by_role("link", name="Follow a strategy").click()
     expect(page.get_by_role("heading", level=1)).to_have_text("Get set up")
-    expect(page.locator(".standfirst").first).to_contain_text("1 of 3 done")
+    expect(page.locator(".standfirst").first).to_contain_text("1 of 2 done")
     step = page.locator(".step.open")
-    # The no-broker path comes first: follow a strategy, then alerts.
+    # The no-broker path comes first: follow a strategy. This server can send
+    # neither push nor Telegram, so alerts are not a step to do (REQ-NOTIF-PREF-16).
     expect(step).to_contain_text("Follow a strategy")
     v.check_page("welcome")
 
     # Follow an approved strategy for signals.
     step.get_by_label("Alerts only").check()
     step.locator(".follow-list button").first.click()
-    expect(page.locator(".step.open")).to_contain_text("Turn on alerts")
-
-    # Skip alerts: the steps that matter are handled, the optional ones wait.
-    page.locator(".step.open").get_by_role("button", name="Skip this step").click()
+    # The steps that matter are handled, the optional ones wait.
     expect(page.get_by_text("You are set up")).to_be_visible()
-    expect(page.locator(".standfirst")).to_contain_text("2 of 3 done, 1 skipped")
+    expect(page.locator(".standfirst")).to_contain_text("2 of 2 done")
     expect(page.locator(".step.open")).to_contain_text("Open a paper portfolio")
+    # The alerts step says where alerts show, and offers nothing that cannot work.
+    page.locator("button[aria-controls=step-alerts]").click()
+    alerts = page.locator(".step.open")
+    expect(alerts).to_contain_text("Alerts show in your Inbox")
+    expect(alerts.get_by_role("button", name="Turn on notifications")).to_have_count(0)
+    page.locator("button[aria-controls=step-portfolio]").click()
     v.check_page("welcome-done")
 
     # The optional steps still work: a paper portfolio, then a watchlist.

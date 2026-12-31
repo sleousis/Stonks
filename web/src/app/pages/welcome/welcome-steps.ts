@@ -37,6 +37,27 @@ export const STEP_COPY: Record<OnboardingStepId, { title: string; lead: string; 
   },
 };
 
+/**
+ * The words of a step. With no way to send alerts on this server, the alerts
+ * step says where they show and asks for nothing (REQ-NOTIF-PREF-16).
+ */
+export function stepCopy(
+  id: OnboardingStepId,
+  view: Pick<OnboardingView, 'alert_channels'>,
+): { title: string; lead: string; done: string } {
+  if (id !== 'alerts' || canTurnOnAlerts(view)) return STEP_COPY[id];
+  return {
+    title: msg('Where alerts show'),
+    lead: msg('Alerts show in your Inbox. Push and Telegram are not set up on this server.'),
+    done: STEP_COPY.alerts.done,
+  };
+}
+
+/** Push or Telegram can be turned on here. True while the server has not said. */
+export function canTurnOnAlerts(view: Pick<OnboardingView, 'alert_channels'>): boolean {
+  return view.alert_channels ? view.alert_channels.length > 0 : true;
+}
+
 /** The admin's install checks: what each means and where to fix it. */
 export const SYSTEM_COPY: Record<
   SystemCheckView['id'],
@@ -98,7 +119,11 @@ export function showSetup(view: OnboardingView): boolean {
 
 /** The step to open first: the first still to do in the guide's order, else none. */
 export function currentStep(view: OnboardingView): OnboardingStepId | null {
-  return orderedSteps(view.steps).find((s) => s.state === 'todo')?.id ?? null;
+  return (
+    orderedSteps(view.steps).find(
+      (s) => s.state === 'todo' && (s.id !== 'alerts' || canTurnOnAlerts(view)),
+    )?.id ?? null
+  );
 }
 
 /** "2 of 3 done": the steps that matter, so the optional ones never hold it back (FR-01). */

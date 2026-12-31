@@ -62,7 +62,7 @@ describe('AlertSettingsPage', () => {
   afterEach(() => http.verify());
 
   /** Answer every read the page makes: two preference panels, devices, Telegram. */
-  async function render(): Promise<HTMLElement> {
+  async function render(view: unknown = VIEW): Promise<HTMLElement> {
     const fixture = TestBed.createComponent(AlertSettingsPage);
     fixture.detectChanges();
     for (let i = 0; i < 30; i++) {
@@ -70,7 +70,7 @@ describe('AlertSettingsPage', () => {
       for (const req of http.match((r) =>
         r.url.split('?')[0].endsWith('/api/notifications/preferences'),
       )) {
-        req.flush(VIEW);
+        req.flush(view as object);
       }
       for (const req of http.match((r) =>
         r.url.split('?')[0].endsWith('/api/push/subscriptions'),
@@ -131,6 +131,28 @@ describe('AlertSettingsPage', () => {
       'Price alerts',
     ]);
     expect(el.textContent).not.toMatch(/;/);
+  });
+
+  // REQ-NOTIF-PREF-16
+  it('says first that alerts stay in the Inbox, and offers no control that cannot work', async () => {
+    const el = await render({
+      ...VIEW,
+      outside_channels: ['webpush', 'email', 'telegram'].map((channel) => ({
+        channel,
+        available: false,
+        needs: 'STONKS_SOMETHING',
+      })),
+    });
+    const first = el.querySelector('.group')!.children[1];
+    expect(first.textContent).toContain('Alerts show in your Inbox only');
+    expect(el.textContent).not.toContain('STONKS_');
+    const panels = [...el.querySelectorAll('h3')].map((h) => h.textContent?.trim());
+    for (const gone of ['Telegram', 'Push on this device', 'Your devices']) {
+      expect(panels).not.toContain(gone);
+    }
+    const buttons = [...el.querySelectorAll('button')].map((b) => b.textContent?.trim());
+    expect(buttons).not.toContain('Turn on notifications');
+    expect(buttons).not.toContain('Send a test notification');
   });
 
   it('says price alerts check daily closes and links to them', async () => {

@@ -588,40 +588,21 @@ describe('NotificationPrefs', () => {
     expect(narrow).toMatch(/\.cell-channel(\[[^\]]*\])?\s*\{[^}]*display: ?inline/);
   });
 
-  // REQ-NOTIF-PREF-14
-  it('says only the Inbox works and names what the admin sets when no outside channel can send', async () => {
+  // REQ-NOTIF-PREF-16
+  it('offers no column, switch or test for a channel this server cannot send on', async () => {
     const el = await render({
       ...VIEW,
+      channels: ['inapp', 'webpush', 'email', 'telegram', 'webhook'],
       outside_channels: [
-        {
-          channel: 'webpush',
-          available: false,
-          needs: 'STONKS_VAPID_PUBLIC_KEY and STONKS_VAPID_PRIVATE_KEY',
-        },
-        { channel: 'email', available: false, needs: 'STONKS_SMTP_HOST and STONKS_SMTP_FROM' },
-        { channel: 'telegram', available: false, needs: 'STONKS_TELEGRAM_BOT_TOKEN' },
-      ],
-    });
-    const note = el.querySelector('[data-testid=inbox-only]')!;
-    expect(note.textContent).toContain('Only the Inbox works on this server');
-    const needs = [...note.querySelectorAll('li')].map((li) =>
-      li.textContent?.replace(/\s+/g, ' ').trim(),
-    );
-    expect(needs).toEqual([
-      'Push: STONKS_VAPID_PUBLIC_KEY and STONKS_VAPID_PRIVATE_KEY',
-      'Email: STONKS_SMTP_HOST and STONKS_SMTP_FROM',
-      'Telegram: STONKS_TELEGRAM_BOT_TOKEN',
-    ]);
-  });
-
-  it('says nothing about setup when one outside channel can send', async () => {
-    const el = await render({
-      ...VIEW,
-      outside_channels: [
-        { channel: 'webpush', available: true, needs: 'x' },
+        { channel: 'webpush', available: false, needs: 'x' },
         { channel: 'email', available: false, needs: 'y' },
+        { channel: 'telegram', available: false, needs: 'z' },
       ],
     });
-    expect(el.querySelector('[data-testid=inbox-only]')).toBeNull();
+    expect(el.querySelector('[data-testid=prefs-grid]')).toBeNull();
+    expect(button(el, 'Send a test notification')).toBeUndefined();
+    expect(el.querySelector('[data-testid=alert-email]')).toBeNull();
+    expect(el.textContent).toContain('Add a webhook under More channels');
+    expect(el.textContent).not.toContain('Turn on push on this device');
   });
 });

@@ -21,6 +21,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { ApiError } from '../../core/http/api-error';
 import { channelLabel } from '../channel-labels';
+import { canSend } from './outside-channels';
 import { PermissionNote } from './permission-note';
 import { ErrorState, LoadingState } from './states';
 
@@ -118,35 +119,20 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
               {{ 'Everything always shows in the Inbox. These choose what else reaches you.' | t }}
             </p>
             <app-permission-note permission="notifications.manage" />
-            <!-- REQ-NOTIF-PREF-14: say why the list is short, and what the admin sets. -->
-            @if (inboxOnly(); as missing) {
-              <div class="note" role="note" data-testid="inbox-only">
-                <p>
-                  {{
-                    'Only the Inbox works on this server for now, plus a webhook if you add one. Push, email and Telegram are not set up, so alerts cannot reach your phone or mail yet.'
-                      | t
-                  }}
-                </p>
-                <p>{{ 'To turn them on, an admin sets these on the server:' | t }}</p>
-                <ul class="needs">
-                  @for (n of missing; track n.channel) {
-                    <li>
-                      {{ channelLabel(n.channel) }}: <code class="num">{{ n.needs }}</code>
-                    </li>
-                  }
-                </ul>
-              </div>
-            }
             @if (offered().length === 0) {
               <p class="note">
                 {{ 'This server has no push, email or webhook delivery set up yet.' | t }}
               </p>
             } @else if (channels().length === 0) {
               <p class="note">
-                {{
-                  'Turn on push on this device or link Telegram, and a column for it shows here.'
-                    | t
-                }}
+                @if (outsideWorks()) {
+                  {{
+                    'Turn on push on this device or link Telegram, and a column for it shows here.'
+                      | t
+                  }}
+                } @else {
+                  {{ 'Add a webhook under More channels, and a column for it shows here.' | t }}
+                }
               </p>
             } @else {
               <div class="grid-scroll">
@@ -205,20 +191,23 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
                 </table>
               </div>
             }
-            <div class="test-row">
-              <button
-                type="button"
-                class="btn"
-                [disabled]="testing()"
-                [attr.aria-busy]="testing()"
-                (click)="sendTest()"
-              >
-                {{ testing() ? ('Sending…' | t) : ('Send a test notification' | t) }}
-              </button>
-              <span class="hint">{{
-                'Check that alerts reach your phone and your other channels.' | t
-              }}</span>
-            </div>
+            <!-- With nowhere to send, a test could not arrive (REQ-NOTIF-PREF-16). -->
+            @if (channels().length) {
+              <div class="test-row">
+                <button
+                  type="button"
+                  class="btn"
+                  [disabled]="testing()"
+                  [attr.aria-busy]="testing()"
+                  (click)="sendTest()"
+                >
+                  {{ testing() ? ('Sending…' | t) : ('Send a test notification' | t) }}
+                </button>
+                <span class="hint">{{
+                  'Check that alerts reach your phone and your other channels.' | t
+                }}</span>
+              </div>
+            }
           </div>
         </section>
       }
@@ -430,10 +419,7 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
                   <span>{{ 'Email' | t }}</span>
                 </label>
                 <p class="hint">
-                  {{
-                    'Adds an Email column to Which alerts go where. Email arrives once your admin sets up sending.'
-                      | t
-                  }}
+                  {{ 'Adds an Email column to Which alerts go where.' | t }}
                 </p>
                 <fieldset class="quiet" data-testid="alert-email">
                   <legend>{{ 'Alert email address' | t }}</legend>
@@ -678,15 +664,6 @@ const ALL_PARTS: readonly PrefsPart[] = ['channels', 'events', 'quiet', 'webhook
     .cell-channel {
       display: none;
     }
-    .needs {
-      margin: var(--space-1) 0 0;
-      padding-left: var(--space-5);
-    }
-    /* The names are longer than a phone is wide. */
-    .needs code {
-      overflow-wrap: anywhere;
-      white-space: normal;
-    }
     /* REQ-NOTIF-PREF-15: at 320px the grid stacks to one column. Each alert
        is a block, each channel a row of its own with its name beside the switch. */
     @media (max-width: 30rem) {
@@ -855,17 +832,11 @@ export class NotificationPrefs {
   );
   /** The channels the server offers people. */
   protected readonly offered = computed(
-    () => this.view()?.channels.filter((c) => !HIDDEN.has(c)) ?? [],
+    () =>
+      this.view()?.channels.filter(
+        (c) => !HIDDEN.has(c) && canSend(this.view()?.outside_channels, c),
+      ) ?? [],
   );
-  /**
-   * The outside channels this server cannot send on, when it can send on
-   * none of them: only the Inbox works (REQ-NOTIF-PREF-14). Null otherwise.
-   */
-  protected readonly inboxOnly = computed(() => {
-    const outside = this.view()?.outside_channels ?? [];
-    if (!outside.length || outside.some((c) => c.available)) return null;
-    return outside;
-  });
   /** Your Telegram link, read only when the grid could show a Telegram column. */
   private readonly telegramLink = resource({
     params: () =>
@@ -885,6 +856,10 @@ export class NotificationPrefs {
     () =>
       this.emailAdded() ||
       (this.view()?.preferences.some((p) => p.channel === 'email' && p.enabled) ?? false),
+  );
+  /** Push or Telegram can be turned on here (REQ-NOTIF-PREF-16). */
+  protected readonly outsideWorks = computed(() =>
+    this.offered().some((c) => c === 'webpush' || c === 'telegram'),
   );
   protected readonly hasEmail = computed(() => this.offered().includes('email'));
   /** The grid's columns: only the channels that are set up (FR-16). */

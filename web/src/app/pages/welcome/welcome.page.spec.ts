@@ -357,6 +357,31 @@ describe('WelcomePage', () => {
     expect(el.textContent).toContain('Get a link code');
   });
 
+  it('REQ-NOTIF-PREF-16: asks for nothing when this server can send no alert', async () => {
+    const base = guide({ account: 'done' });
+    const view = {
+      ...base,
+      alert_channels: [],
+      steps: base.steps.map((s) => (s.id === 'alerts' ? { ...s, optional: true } : s)),
+    };
+    expect(currentStep({ ...view, steps: view.steps.filter((s) => s.id === 'alerts') })).toBeNull();
+    const fixture = await render(TRADER, view, 'alerts');
+    const step: HTMLElement = fixture.nativeElement.querySelector('.step.open');
+    expect(step.textContent).toContain('Where alerts show');
+    expect(step.textContent).toContain('Alerts show in your Inbox.');
+    expect(step.textContent).not.toContain('Pick one');
+    expect(step.querySelector('app-notification-settings, app-telegram-link')).toBeNull();
+    expect(step.querySelectorAll('.step-panel button').length).toBe(0);
+  });
+
+  it('REQ-NOTIF-PREF-16: offers only the channel this server can send on', async () => {
+    const view = { ...guide({ account: 'done', follow: 'done' }), alert_channels: ['webpush'] };
+    const fixture = await render(TRADER, view, 'alerts');
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('app-notification-settings')).not.toBeNull();
+    expect(el.querySelector('app-telegram-link')).toBeNull();
+  });
+
   it('REQ-ACCT-ID-14: shows only the steps the server offers the role', async () => {
     const view = guide({ account: 'done' });
     const viewer = { ...view, steps: view.steps.filter((s) => s.id !== 'data') };
