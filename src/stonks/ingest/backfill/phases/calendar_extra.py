@@ -8,8 +8,13 @@ from collections.abc import Iterable, Sequence
 from datetime import date, timedelta
 from typing import Any
 
-from stonks.ingest.backfill.base import BackfillContext, BackfillPhase, Outcome
-from stonks.ingest.backfill.phases.calendars import month_window
+from stonks.ingest.backfill.base import (
+    BackfillContext,
+    BackfillPhase,
+    Outcome,
+    pipeline_outcome,
+)
+from stonks.ingest.backfill.phases.calendars import month_step, month_window
 from stonks.ingest.backfill.replay import ReplaySource
 from stonks.ingest.backfill.settings import BackfillSettings
 from stonks.ingest.backfill.state import Unit, UnitSpec
@@ -61,11 +66,6 @@ class CalendarExtraPhase(BackfillPhase):
             kind: ListingCalendarKind = unit.key  # type: ignore[assignment]
             pipeline = ctx.make_pipeline(ReplaySource(ctx.source.source_id, {kind: rows}))
             result = pipeline.run_listing_calendars(start, end, kinds=[kind])
-            if result.tickers_failed:
-                out[unit.key] = Outcome(error=f"ingest run {result.run_id} failed")
-            elif end >= ctx.today:
-                out[unit.key] = Outcome(rows=len(rows))
-            else:
-                nxt = (end + timedelta(days=1)).isoformat()
-                out[unit.key] = Outcome(rows=len(rows), finished=False, cursor=nxt)
+            step = month_step(len(rows), end, ctx.today)
+            out[unit.key] = pipeline_outcome(result, kind, len(rows), stored=step)
         return out

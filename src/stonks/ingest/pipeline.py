@@ -1531,8 +1531,10 @@ _UNIT_WORDS = {"macro": "indicator"}
 
 
 def _unit_name(context: dict[str, Any]) -> str:
-    """A unit's ticker, or its whole log context when it has none."""
-    return str(context.get("ticker", context))
+    """A unit's ticker. One without a ticker is named by what it is: a chain,
+    a currency pair, a macro series as ``USA:gdp_growth_annual``."""
+    ticker = context.get("ticker")
+    return str(ticker) if ticker is not None else ":".join(str(v) for v in context.values())
 
 
 def _unit_detail(context: dict[str, Any], failed: int) -> str | None:
