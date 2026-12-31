@@ -1,8 +1,9 @@
 """One sender per portfolio at a time.
 
-The submit pass holds a portfolio's send lock while it sends, so two passes
-(the scheduled ``live_submit`` and a console "send due tickets", say) never
-work the same tickets at once. The kill switch takes the same lock after its
+Every order goes out under its portfolio's send lock
+(:func:`stonks.execution.send.send_one`). The submit pass holds it for the
+whole pass, so two passes (the scheduled ``live_submit`` and a console "send
+due tickets", say) never work the same tickets at once. The kill switch takes the same lock after its
 first sweep: it waits for a send in flight to end, then sweeps again, so an
 order that left during the press is cancelled too. Reconciliation leaves a
 ``pending`` row alone while another holder is sending for its portfolio.
@@ -33,6 +34,8 @@ LEASE = timedelta(minutes=5)
 #: How long the kill switch waits for a send in flight before it sweeps
 #: anyway and leaves what is left to the ``halt_cancels`` job.
 KILL_WAIT_SECONDS = 30.0
+#: How long one order waits for another sender of its portfolio.
+SEND_WAIT_SECONDS = 10.0
 #: How often a waiting taker looks again.
 POLL_SECONDS = 0.1
 

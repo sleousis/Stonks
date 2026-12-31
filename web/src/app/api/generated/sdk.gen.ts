@@ -6157,12 +6157,18 @@ export const createOrderDraft = <ThrowOnError extends boolean = false>(options: 
  * Approve Order Draft
  *
  * Place a pending draft as a manual order, through the kill switch,
- * every halt and every risk rule. Needs a fresh second factor.
+ * every halt and every risk rule. Needs a fresh second factor. A large
+ * order answers 409 `large_order_unconfirmed` with the amount to type and
+ * keeps waiting: approve it again with confirm_amount.
  */
 export const approveOrderDraft = <ThrowOnError extends boolean = false>(options: Options<ApproveOrderDraftData, ThrowOnError>): RequestResult<ApproveOrderDraftResponses, ApproveOrderDraftErrors, ThrowOnError> => (options.client ?? client).post<ApproveOrderDraftResponses, ApproveOrderDraftErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/orders/drafts/{draft_id}/approve',
-    ...options
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**

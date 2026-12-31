@@ -68,7 +68,6 @@ from stonks.core.timeutil import as_datetime, day_start
 from stonks.core.types import Fill, Order, OrderSide, Portfolio
 from stonks.execution.brokers.base import (
     OrderCanceller,
-    OrderRejectedError,
     OrderStateSource,
     close_broker,
     refuses_stops,
@@ -82,8 +81,9 @@ from stonks.execution.order_state import (
     write_state,
 )
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES, reconcile_order
-from stonks.execution.refusals import rejection_words
+from stonks.execution.send import send_one
 from stonks.logging import get_logger
+from stonks.production import send_lock as send_locks
 from stonks.production.corporate_actions import load_corporate_actions
 from stonks.production.ledger import ledger_columns
 from stonks.production.live.practice import own_fills
@@ -703,8 +703,6 @@ def send_stop_plan(
     (REQ-LEAD-BRK-4): that order may have sold the shares already. A stop
     that was to be replaced then keeps working. The next sync, after
     reconciliation, does the rest."""
-    from stonks.production.tick import _record_order
-
     cancelled: list[str] = []
     placed: list[str] = []
     failed: list[str] = []
@@ -725,37 +723,36 @@ def send_stop_plan(
     refused = refuses_stops(broker)
     if refused is not None:
         unprotected += [(o.ticker, str(refused.sentence)) for o in plan.place]
-    for order in plan.place if refused is None else ():
-        cid = order.client_id
-        existing = current_state(state, cid)
-        if existing is not None and existing not in ("rejected", "cancelled"):
-            continue  # sent before (a crash after the send)
-        if order.ticker in unknown_tickers(state, portfolio_id):
-            _log.warning("stops.held_by_unknown", client_id=cid)
-            if order.ticker not in stopped:
-                unprotected.append((order.ticker, NO_ANSWER_YET))
-            continue
-        with state.transaction():
-            _record_order(state, order, status="pending", portfolio_id=portfolio_id)
-        try:
-            broker.place_order(order)  # type: ignore[attr-defined]
-        except OrderRejectedError as exc:
-            _log.warning("stops.rejected", client_id=cid, error=str(exc))
-            write_state(state, cid, "rejected", reason=rejection_words(exc), clock=clock)
-            failed.append(cid)
-            continue
-        except Exception as exc:
-            _log.warning("stops.no_answer", client_id=cid, error=str(exc))
-            mark_unknown(state, cid, f"submit outcome unknown: {exc}"[:500], clock=clock)
-            failed.append(cid)
-            continue
-        write_state(state, cid, "submitted", clock=clock)
-        placed.append(cid)
-        if isinstance(broker, OrderStateSource):
-            try:
-                reconcile_order(broker, state, cid, reject_unknown=False)
-            except Exception as exc:
-                _log.warning("stops.sync_failed", client_id=cid, error=str(exc))
+    to_place = plan.place if refused is None else ()
+    # One wait for another sender, however many stops: a stop never waits for
+    # good, it goes out even while another send holds the portfolio. The
+    # caller decided what a halt does to it.
+    wait = send_locks.SEND_WAIT_SECONDS if to_place else 0.0
+    with send_locks.send_lock(state, portfolio_id, wait=wait):
+        for order in to_place:
+            cid = order.client_id
+            existing = current_state(state, cid)
+            if existing is not None and existing not in ("rejected", "cancelled"):
+                continue  # sent before (a crash after the send)
+            if order.ticker in unknown_tickers(state, portfolio_id):
+                _log.warning("stops.held_by_unknown", client_id=cid)
+                if order.ticker not in stopped:
+                    unprotected.append((order.ticker, NO_ANSWER_YET))
+                continue
+            result = send_one(
+                state,
+                cast("Broker", broker),
+                order,
+                portfolio_id=portfolio_id,
+                clock=clock,
+                resend="ended",
+                wait=0.0,
+                without_lock=True,
+            )
+            if result.outcome == "sent":
+                placed.append(cid)
+            elif result.outcome != "known":
+                failed.append(cid)
     sync = StopSync(
         placed=tuple(placed),
         cancelled=tuple(cancelled),

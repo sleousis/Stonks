@@ -30,6 +30,8 @@ intraday broker (``engine/sim_broker.py``) and for IBKR:
   submit with no answer is ``unknown``: nothing more is sent for that
   ticker until reconciliation settles it, while other tickers still trade.
   A client id already in the ledger is ``known`` and never sent twice.
+  An order is ``held`` while another send of the portfolio runs, or when
+  a halt came into force since the step decided.
 - **One working order per ticker at a real broker** (``hold_working``).
   The step decides from what the book holds, and an order still working
   at the broker is not held yet, so the next bar would decide the same
@@ -89,10 +91,8 @@ from stonks.execution.order_state import (
     TERMINAL,
     ReconciliationPendingError,
     current_state,
-    mark_unknown,
     require_reconciled,
     unknown_tickers,
-    write_state,
 )
 from stonks.execution.reconcile import (
     NON_TERMINAL_STATUSES,
@@ -103,7 +103,7 @@ from stonks.execution.reconcile import (
     reconcile_orders,
     startup_reconcile,
 )
-from stonks.execution.refusals import rejection_words
+from stonks.execution.send import send_one
 from stonks.logging import get_logger
 from stonks.production.ledger import ledger_filter
 from stonks.store.state import SqliteState
@@ -114,6 +114,9 @@ _log = get_logger("stonks.engine.router")
 ROUTER_PRIORITY = -10
 #: How long an order of an intraday book can still be working (a day order).
 WORKING_WINDOW = timedelta(days=1)
+#: How long one order waits for another sender of the portfolio (seconds).
+#: A bar close never waits long: a held order is decided again on the next bar.
+ROUTE_WAIT_SECONDS = 1.0
 #: Times in force an intraday book may use: orders that end with the session.
 INTRADAY_TIFS: frozenset[TimeInForce] = frozenset({"day", "ioc"})
 
@@ -328,8 +331,6 @@ class IntradayRouter:
     def _route_one(
         self, order: Order, held: set[str], working: set[str], owner: str | None = None
     ) -> RouteAck:
-        from stonks.production.tick import _record_order
-
         cid = order.client_id
         existing = current_state(self.state, cid)
         if existing is not None:
@@ -352,39 +353,37 @@ class IntradayRouter:
                 order = self.collar(order)
             except OrderRejectedError as exc:
                 refused = exc  # on the ledger and to the owner, as a broker's refusal
-        with self.state.transaction():
-            _record_order(self.state, order, status="pending", portfolio_id=self.portfolio_id)
-            record_owner(self.state, cid, order.strategy_id or owner)
-        try:
+        ready = order
+
+        def deliver() -> None:
             if refused is not None:
                 raise refused
-            self.broker.place_order(order)
-        except OrderRejectedError as exc:
-            self._log.warning("router.rejected", client_id=cid, error=str(exc))
-            why = rejection_words(exc)
-            write_state(self.state, cid, "rejected", reason=why, clock=self.clock)
-            words = refused_words(order.side, order.ticker, why)
-            self._heard_reject(RejectedOrder(cid, order.side, order.ticker, words))
-            return RouteAck(cid, order.ticker, "rejected", "rejected", str(exc))
-        except Exception as exc:
-            # it may or may not have reached the broker: nothing more is
-            # sent for this ticker until reconciliation settles it
-            self._log.warning("router.no_answer", client_id=cid, error=str(exc))
-            mark_unknown(self.state, cid, f"submit outcome unknown: {exc}"[:500], clock=self.clock)
-            return RouteAck(cid, order.ticker, "unknown", "unknown", str(exc))
-        write_state(self.state, cid, "submitted", clock=self.clock)
-        try:
-            reconcile_order(
-                self.broker,
-                self.state,
-                cid,
-                now=self.clock.now(),
-                reject_unknown=False,
-                # fills of brokers with executions are booked from those only
-                book_fill=not isinstance(self.broker, ExecutionSource),
-            )
-        except Exception as exc:
-            self._log.warning("router.sync_failed", client_id=cid, error=str(exc))
+            self.broker.place_order(ready)
+
+        result = send_one(
+            self.state,
+            self.broker,
+            ready,
+            portfolio_id=self.portfolio_id,
+            clock=self.clock,
+            deliver=deliver,
+            halts_on=self.clock.now().astimezone(UTC).date(),
+            wait=ROUTE_WAIT_SECONDS,
+            # an intraday book ends the day flat: a close goes out anyway
+            without_lock=ready.position_effect == "close",
+            on_claim=lambda: record_owner(self.state, cid, ready.strategy_id or owner),
+        )
+        if result.outcome == "rejected":
+            reason = refused_words(ready.side, ready.ticker, result.reason)
+            self._heard_reject(RejectedOrder(cid, ready.side, ready.ticker, reason))
+            return RouteAck(cid, ready.ticker, "rejected", "rejected", result.reason)
+        if result.outcome == "unknown":
+            # nothing more is sent for this ticker until reconciliation settles it
+            return RouteAck(cid, ready.ticker, "unknown", "unknown", result.reason)
+        if result.held:
+            return RouteAck(cid, ready.ticker, "held", None, result.reason)
+        if result.outcome == "known":
+            return RouteAck(cid, ready.ticker, "known", current_state(self.state, cid))
         self._explain_ended([cid])
         return RouteAck(cid, order.ticker, "sent", current_state(self.state, cid))
 

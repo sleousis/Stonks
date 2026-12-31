@@ -215,7 +215,8 @@ def test_broker_rejection_ends_the_order_rejected(state, clock):
     router = IntradayRouter(broker, state, portfolio_id=PF, clock=clock)
     router.start()
     (ack,) = router.route([buy()])
-    assert (ack.status, ack.state, ack.reason) == ("rejected", "rejected", "no such ticker")
+    assert (ack.status, ack.state) == ("rejected", "rejected")
+    assert ack.reason == 'The reason given was: "no such ticker".'
     assert current_state(state, "c1") == "rejected"
 
 
