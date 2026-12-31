@@ -42,7 +42,8 @@
   [role='tab'][aria-selected='true'],
   [role='option'][aria-selected='true'],
   [role='radio'][aria-checked='true'],
-  [role='menuitemradio'][aria-checked='true'] {
+  [role='menuitemradio'][aria-checked='true'],
+  [aria-current='step']:not(:has(a, button)) {
     @include chosen;
   }
 
@@ -50,6 +51,13 @@
   [role='tab']:not([aria-selected='true']),
   .tabs a:not([aria-current]) {
     border-bottom-color: Canvas !important;
+  }
+
+  // A current row or step with links in it: a frame, so they keep their own colours and ring.
+  [aria-current='true']:not(a, button),
+  [aria-current='step']:has(a, button) {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
   }
 
   // A native radio or checkbox drawn as a chip: its label carries the state.

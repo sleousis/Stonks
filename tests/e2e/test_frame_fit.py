@@ -102,6 +102,40 @@ def test_the_rail_fits_every_width(browse, stack, language: str, who: str) -> No
     assert not found, "\n".join(found)
 
 
+@pytest.mark.parametrize("role", ["viewer", "trader"])
+def test_the_rail_keeps_its_height_on_a_tablet(browse, stack, role: str) -> None:
+    """REQ-UX-PAGE-8: 44 px controls arrive with the schedule and must not push the page."""
+    _scheduler(stack, True)
+    signed_in = browse(fresh_person(stack, role, f"rail-{role}@e2e.test", "Tab Let"))
+    page = signed_in.context.browser.new_context(
+        base_url=stack.base_url,
+        viewport={"width": 1180, "height": 820},
+        is_mobile=True,
+        has_touch=True,
+        service_workers="block",
+        storage_state=signed_in.context.storage_state(),
+    ).new_page()
+    try:
+        page.route(CONSOLE_EVENTS, lambda route: route.fulfill(status=204))
+        page.add_init_script(
+            """window.__heights = [];
+            const look = () => {
+              const h = document.querySelector('app-session-strip .rail')?.offsetHeight;
+              if (h && h !== window.__heights.at(-1)) window.__heights.push(h);
+              requestAnimationFrame(look);
+            };
+            look();"""
+        )
+        page.goto("/orders")
+        _settle(page, "/orders")
+        expect(page.locator("app-session-strip a.next")).to_be_visible()
+        assert page.evaluate("matchMedia('(pointer: coarse)').matches")
+        page.evaluate(_TWO_FRAMES)
+        assert page.evaluate("window.__heights") == [52]
+    finally:
+        page.context.close()
+
+
 def test_the_rail_check_finds_planted_faults(browse) -> None:
     page = browse().page
     page.set_viewport_size({"width": 800, "height": 300})

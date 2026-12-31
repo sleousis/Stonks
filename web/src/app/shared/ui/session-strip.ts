@@ -713,6 +713,21 @@ function runTime(iso: string, now: number): string {
       a.rail-chip {
         min-height: var(--touch-min);
       }
+      /* The height its 44px controls give it, from the first paint: the page
+         under it must not move when they arrive. */
+      @include bp.from-tablet {
+        .rail {
+          min-height: calc(var(--touch-min) + 2 * var(--space-1));
+        }
+      }
+    }
+    @media (forced-colors: active) {
+      .stop-mark,
+      .stopped-mark,
+      .unknown-mark {
+        background: CanvasText;
+        forced-color-adjust: none;
+      }
     }
     /*
      * Phones: line 1 the portfolio and a red Stop, line 2 one quiet status

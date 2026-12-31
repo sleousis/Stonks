@@ -1,6 +1,6 @@
 """REQ-UX-A11Y-16 in the real browser: with forced colours on (a Windows
 contrast theme) the browser drops every fill and author colour. The current
-page, the chosen tab, option or switch must still differ from its neighbours,
+page or step, the chosen tab, option or switch must still differ from its neighbours,
 the focus ring must show on them, and the wordmark must be readable.
 """
 
@@ -10,6 +10,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.e2e import frame
+from tests.e2e.stack import ACTIVE_IDS
 from tests.e2e.test_accessibility import _settle
 
 pytestmark = pytest.mark.e2e
@@ -34,6 +35,8 @@ PAGES = (
     "/assistant",
     "/studio",
     "/strategies",
+    f"/strategies/{ACTIVE_IDS['AAA.US']}",
+    "/going-live",
 )
 
 

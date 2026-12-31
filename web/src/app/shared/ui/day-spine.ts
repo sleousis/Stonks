@@ -249,6 +249,18 @@ export function placeLabels(
       background: var(--chrome);
       transform: translateX(-50%) rotate(45deg);
     }
+    /* A contrast theme drops every fill, and this line is made of fills. */
+    @media (forced-colors: active) {
+      .line,
+      .seg[data-kind='regular'],
+      .now {
+        background: CanvasText;
+        forced-color-adjust: none;
+      }
+      .now-label {
+        forced-color-adjust: auto;
+      }
+    }
     .label {
       position: absolute;
       top: 21px;
