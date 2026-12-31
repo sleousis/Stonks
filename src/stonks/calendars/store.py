@@ -31,6 +31,7 @@ from stonks.calendars.models import (
 )
 from stonks.ingest.calendar_schemas import DividendEventRow, EarningsEventRow, EconomicEventRow
 from stonks.logging import get_logger
+from stonks.store.versions import upsert_versioned
 
 if TYPE_CHECKING:  # pragma: no cover
     from stonks.store.lake import DuckDBLake
@@ -184,11 +185,14 @@ class CalendarStore:
         df = _frame(rows, source, _EARNINGS_COLS, stamp)
         if df.empty:
             return 0
+        # A NULL counts here: the row is the vendor's whole view of one report,
+        # and a report that moved has no time of day yet. What it said before
+        # stays in the versions.
         with self._lake.transaction():
-            count = self._lake._upsert(
-                df, table="earnings_calendar", cols=_EARNINGS_COLS, pk=_EARNINGS_PK
-            )
-            self._record_versions(df, "earnings_calendar", _EARNINGS_COLS, _EARNINGS_PK, stamp)
+            count = upsert_versioned(
+                self._lake, df, table="earnings_calendar", cols=_EARNINGS_COLS, pk=_EARNINGS_PK,
+                known_at=stamp, unversioned=("updated_at",), nulls_overwrite=True,
+            )  # fmt: skip
             self._relist(df, "earnings", stamp)
         return count
 
@@ -207,50 +211,12 @@ class CalendarStore:
         if df.empty:
             return 0
         with self._lake.transaction():
-            count = self._lake._upsert_preserve_nulls(
-                df, table="dividend_calendar", cols=_DIVIDEND_COLS, pk=_DIVIDEND_PK
-            )
-            self._record_versions(df, "dividend_calendar", _DIVIDEND_COLS, _DIVIDEND_PK, stamp)
+            count = upsert_versioned(
+                self._lake, df, table="dividend_calendar", cols=_DIVIDEND_COLS, pk=_DIVIDEND_PK,
+                known_at=stamp, unversioned=("updated_at",),
+            )  # fmt: skip
             self._relist(df, "dividends", stamp)
         return count
-
-    def _record_versions(
-        self,
-        df: pd.DataFrame,
-        table: str,
-        cols: tuple[str, ...],
-        pk: tuple[str, ...],
-        known_at: datetime,
-    ) -> None:
-        """Append the stored row of each upserted key to ``<table>_versions``
-        unless it equals that key's newest version. ``updated_at`` is not
-        part of a version: rewriting the same values adds none."""
-        values = tuple(c for c in cols if c != "updated_at")
-        keys = pd.DataFrame(df[list(pk)]).drop_duplicates()
-        key_match = " AND ".join(f"k.{c} = t.{c}" for c in pk)
-        same_key = " AND ".join(f"l.{c} = t.{c}" for c in pk)
-        unchanged = " AND ".join(f"l.{c} IS NOT DISTINCT FROM t.{c}" for c in values)
-        lake = self._lake
-        with lake._registered(keys, "_cal_keys"):
-            lake.con.execute(
-                f"""
-                INSERT INTO {table}_versions ({", ".join(values)}, known_at)
-                SELECT {", ".join(f"t.{c}" for c in values)}, CAST(? AS TIMESTAMP)
-                  FROM {table} t
-                 WHERE EXISTS (SELECT 1 FROM _cal_keys k WHERE {key_match})
-                   AND NOT EXISTS (
-                        SELECT 1 FROM (
-                            SELECT v.*, row_number() OVER (
-                                       PARTITION BY {", ".join(f"v.{c}" for c in pk)}
-                                       ORDER BY v.known_at DESC) AS rn
-                              FROM {table}_versions v
-                             WHERE v.ticker IN (SELECT DISTINCT ticker FROM _cal_keys)
-                        ) l
-                         WHERE l.rn = 1 AND {same_key} AND {unchanged})
-                ON CONFLICT DO NOTHING
-                """,
-                [known_at],
-            )
 
     def _relist(self, df: pd.DataFrame, calendar: WithdrawableCalendar, known_at: datetime) -> None:
         """Close the withdrawal of every event ``df`` lists again."""

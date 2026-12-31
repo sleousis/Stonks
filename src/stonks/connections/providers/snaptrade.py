@@ -90,8 +90,9 @@ _ACTIVITY_KINDS: dict[str, ActivityKind] = {
     "BUY": "trade",
     "SELL": "trade",
     "DIVIDEND": "dividend",
-    "STOCK_DIVIDEND": "dividend",
-    "REI": "dividend",
+    # shares, not cash: each is a buy (see _gained_shares)
+    "STOCK_DIVIDEND": "trade",
+    "REI": "trade",
     "CONTRIBUTION": "deposit",
     "DEPOSIT": "deposit",
     "WITHDRAWAL": "withdrawal",
@@ -261,6 +262,8 @@ class SnapTradeConnection(BrokerConnection, PortalFlow):
         self._client = client
         self._user = (credentials["user_id"], credentials["user_secret"])
         self._accounts: dict[str, dict[str, Any]] = {}
+        #: Cash rows by currency of each account, read by balances().
+        self._cash: dict[str, dict[str, dict[str, Any]]] = {}
 
     # ---- construction and the portal flow -----------------------------------
 
@@ -377,31 +380,37 @@ class SnapTradeConnection(BrokerConnection, PortalFlow):
             )
         return out
 
-    def balances(self, account_id: str) -> AccountBalances:
+    def _total(self, account_id: str) -> tuple[str, float | None]:
+        """The account's own currency, and SnapTrade's total in it."""
         if account_id not in self._accounts:
             self.accounts()
         account = self._accounts.get(account_id, {})
         total = (account.get("balance") or {}).get("total") or {}
-        currency = str(total.get("currency") or "USD").upper()
+        return str(total.get("currency") or "USD").upper(), finite_number(total.get("amount"))
+
+    def _cash_rows(self, account_id: str) -> dict[str, dict[str, Any]]:
         rows = _as_list(self._get("balances", f"/accounts/{_seg(account_id)}/balances"), "balances")
-        by_currency = {
-            str((r.get("currency") or {}).get("code") or "").upper(): r
-            for r in rows
-            if isinstance(r, dict)
-        }
-        row = by_currency.get(currency) or (next(iter(by_currency.values())) if by_currency else {})
+        found = {_code(r.get("currency")) or "": r for r in rows if isinstance(r, dict)}
+        self._cash[account_id] = found
+        return found
+
+    def balances(self, account_id: str) -> AccountBalances:
+        """The cash in the account's own currency. Cash in any other is a
+        holding of its own (:meth:`positions`), never counted as this one."""
+        currency, total = self._total(account_id)
+        row = self._cash_rows(account_id).get(currency, {})
         return AccountBalances(
             currency=currency,
             cash=readable(row.get("cash"), "a cash balance") or 0.0,
             buying_power=finite_number(row.get("buying_power")),
-            total_value=finite_number(total.get("amount")),
+            total_value=total,
         )
 
     def positions(self, account_id: str) -> list[ExternalPosition]:
         rows = _as_list(
             self._get("positions", f"/accounts/{_seg(account_id)}/positions"), "positions"
         )
-        out: list[ExternalPosition] = []
+        out = self._other_cash(account_id)
         for raw in rows:
             if not isinstance(raw, dict):
                 continue
@@ -430,6 +439,19 @@ class SnapTradeConnection(BrokerConnection, PortalFlow):
             )
         return out
 
+    def _other_cash(self, account_id: str) -> list[ExternalPosition]:
+        """Cash in every currency but the account's own."""
+        own, _ = self._total(account_id)
+        rows = self._cash.get(account_id)
+        if rows is None:
+            rows = self._cash_rows(account_id)
+        amounts = {
+            code: readable(row.get("cash"), f"a cash balance in {code}")
+            for code, row in rows.items()
+            if code and code != own
+        }
+        return [ExternalPosition.cash_in(code, cash) for code, cash in amounts.items() if cash]
+
     def activities(self, account_id: str, since: date) -> list[Activity]:
         rows = _as_list(
             self._get(
@@ -453,6 +475,10 @@ class SnapTradeConnection(BrokerConnection, PortalFlow):
             raw_symbol = str(sym.get("symbol") or sym.get("raw_symbol") or "").strip() or None
             currency = _code(raw.get("currency"))
             quantity = finite_number(raw.get("units"))
+            price = finite_number(raw.get("price"))
+            amount = finite_number(raw.get("amount"))
+            if vendor_type in ("REI", "STOCK_DIVIDEND"):
+                kind, quantity, price, amount = _gained_shares(vendor_type, quantity, price, amount)
             if quantity is not None and vendor_type in ("BUY", "SELL"):
                 quantity = abs(quantity) if vendor_type == "BUY" else -abs(quantity)
             out.append(
@@ -464,8 +490,8 @@ class SnapTradeConnection(BrokerConnection, PortalFlow):
                     raw_symbol=raw_symbol,
                     ticker=_ticker(sym, raw_symbol, currency) if raw_symbol else None,
                     quantity=quantity,
-                    price=finite_number(raw.get("price")),
-                    amount=finite_number(raw.get("amount")),
+                    price=price,
+                    amount=amount,
                     fee=finite_number(raw.get("fee")),
                     currency=currency,
                     settle_date=_date(raw.get("settlement_date")),
@@ -482,6 +508,25 @@ def _as_list(data: Any, op: str) -> list[Any]:
     if not isinstance(data, list):
         raise ProviderError(f"snaptrade {op}: unexpected response shape")
     return data
+
+
+def _gained_shares(
+    vendor_type: str, units: float | None, price: float | None, amount: float | None
+) -> tuple[ActivityKind, float | None, float | None, float | None]:
+    """A reinvested dividend is a buy that spends the dividend, which has a
+    row of its own. A stock dividend is a buy at no cost. A row that does
+    not say how many shares came cannot be a trade, and it is no cash
+    dividend either."""
+    if not units:
+        return "other", None, price, amount
+    units = abs(units)
+    if vendor_type == "STOCK_DIVIDEND":
+        return "trade", units, 0.0, 0.0
+    if not price and amount:
+        price = abs(amount) / units
+    if amount is None and price is not None:
+        amount = price * units
+    return "trade", units, price, -abs(amount) if amount is not None else None
 
 
 def _seg(value: str) -> str:
