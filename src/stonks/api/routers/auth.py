@@ -36,6 +36,7 @@ from stonks.api.deps import (
     get_api_config,
     get_signup,
     needs,
+    reads_open,
     require_permission,
     session_token,
 )
@@ -474,6 +475,9 @@ class SignupConfigView(BaseModel):
     captcha: CaptchaConfigView
     versions: LegalVersionsView
     password: PasswordRulesView
+    #: Reads need no sign-in from here (the dev profile on this machine), so a
+    #: console with nobody signed in opens instead of asking for a sign-in.
+    reads_open: bool
 
 
 class SignupRequest(_Secret):
@@ -765,9 +769,10 @@ def logout(request: Request, response: Response, auth: AuthDep) -> Response:
 
 
 @public_router.get("/signup", response_model=SignupConfigView, operation_id="getSignupConfig")
-def signup_config(signup: SignupDep) -> SignupConfigView:
+def signup_config(request: Request, signup: SignupDep) -> SignupConfigView:
     """Whether sign-up is open, whether this server can send email, the
-    captcha to show, the current legal versions and the password length."""
+    captcha to show, the current legal versions, the password length and
+    whether reads need a sign-in."""
     c = signup.config()
     return SignupConfigView(
         mode=c.mode,  # type: ignore[arg-type]
@@ -775,6 +780,7 @@ def signup_config(signup: SignupDep) -> SignupConfigView:
         captcha=CaptchaConfigView(provider=c.captcha_provider, site_key=c.captcha_site_key),  # type: ignore[arg-type]
         versions=LegalVersionsView(**c.versions),
         password=PasswordRulesView(min=c.password_min, max=c.password_max),
+        reads_open=reads_open(request),
     )
 
 

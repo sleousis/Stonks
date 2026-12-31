@@ -703,14 +703,12 @@ class LiveService:
                 raise ValidationError(str(exc)) from exc
         return self.get_allocation(principal, portfolio_id)
 
-    def get_profile(self, principal: Principal, portfolio_id: str) -> AccountProfileView:
+    def get_profile(self, principal: Principal, portfolio_id: str) -> AccountProfileView | None:
         require(principal, Permission.READ)
         with self._ctx.state() as state:
             self._owned(state, principal, portfolio_id)
             got = get_profile(state, portfolio_id)
-        if got is None:
-            raise NotFoundError(f"portfolio {portfolio_id!r} has no account profile")
-        return _profile_view(got)
+        return None if got is None else _profile_view(got)
 
     def set_profile(
         self, principal: Principal, portfolio_id: str, body: AccountProfileBody

@@ -69,12 +69,10 @@ class Refusal:
         return status == self.status and re.search(self.path, url) is not None
 
 
-#: Failed requests every signed-out visit makes on purpose. Anything else
-#: the console gets refused is an app issue: list it in docs/testing.md and
-#: here until it is fixed.
-KNOWN_NOISE: tuple[Refusal, ...] = (
-    Refusal(401, r"/api/auth/me$", "signed out: the console asks who is signed in"),
-)
+#: Failed requests every visit makes. None today: a console with nobody signed
+#: in no longer asks ``/api/auth/me``. Anything the console gets refused is an
+#: app issue: list it in docs/testing.md and here until it is fixed.
+KNOWN_NOISE: tuple[Refusal, ...] = ()
 
 
 #: axe violations the console has today, by (page path, rule). Each is an app

@@ -175,11 +175,6 @@ def _trader_pages(stack: Stack) -> tuple[str, ...]:
     return (*TRADER_PAGES, f"/going-live?portfolio={stack.trader_portfolio}")
 
 
-def _expect_live_settings_refusals(visit) -> None:
-    """Going live reads the account profile, which is 404 until saved."""
-    visit.guard.expect_refusal(404, r"/live/account-profile$", "no account profile saved yet")
-
-
 # Pages that hold an event stream open (the assistant follows the model slot's
 # events, CHAT-MODEL-2), so they never go network idle. The tasks page under it
 # is a plain page with no composer.
@@ -244,10 +239,8 @@ def test_every_signed_out_page_is_accessible(browse, viewport):
 def test_every_page_is_accessible(browse, stack, viewport):
     found: dict[str, list[str]] = {}
     admin = browse(stack.admin)
-    _expect_live_settings_refusals(admin)
     found |= _audit(admin, ADMIN_PAGES, "admin")
     trader = browse(stack.trader)
-    _expect_live_settings_refusals(trader)
     found |= _audit(trader, _trader_pages(stack), "trader")
     assert not found, report(found)
 
@@ -302,7 +295,6 @@ def test_every_viewer_page_is_accessible(browse, stack, viewport):
     # orders read the person's own book.
     viewer_portfolio(stack, person, f"Viewer paper book {viewport}")
     visit = browse(person)
-    _expect_live_settings_refusals(visit)
     found = _audit(visit, VIEWER_PAGES, "viewer")
     assert not found, report(found)
 

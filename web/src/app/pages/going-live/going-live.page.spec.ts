@@ -127,10 +127,7 @@ describe('GoingLivePage', () => {
       updated_at: '2026-09-27T10:00:00Z',
       updated_by: 'user:u',
     });
-    (await nextRequest(http, '/api/portfolios/pf_b/live/account-profile')).flush(
-      { detail: 'none' },
-      { status: 404, statusText: 'Not Found' },
-    );
+    (await nextRequest(http, '/api/portfolios/pf_b/live/account-profile')).flush(null);
     (await nextRequest(http, '/api/portfolios/pf_b/live/rules')).flush({
       portfolio_id: 'pf_b',
       safeguards: [{ name: 'capital_ramp', on: true, settings: {} }],
@@ -164,10 +161,7 @@ describe('GoingLivePage', () => {
       updated_at: '2026-09-27T10:00:00Z',
       updated_by: 'user:u',
     });
-    (await nextRequest(http, '/api/portfolios/pf_b/live/account-profile')).flush(
-      { detail: 'none' },
-      { status: 404, statusText: 'Not Found' },
-    );
+    (await nextRequest(http, '/api/portfolios/pf_b/live/account-profile')).flush(null);
     (await nextRequest(http, '/api/portfolios/pf_b/live/rules')).flush({
       portfolio_id: 'pf_b',
       safeguards: [],
