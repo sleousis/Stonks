@@ -664,6 +664,15 @@ Every backup step writes an `audit_log` row: `backup.create`, `backup.verify`, `
 
 A data load, a top-up, a retention run and a backup keep a reason in their `audit_log` row (REQ-QUAL-LIFT-2). The console always asks for one, and the API answers 422 to a person who gives none, except for a backup asked with an API token. At the shell, pass it as `stonks ingest --reason "a gap in May" prices ...`, `stonks retention run --reason "..."` or `stonks backup backup --reason "..."`. Without it the row says nobody gave one, so a script never stops.
 
+### A restore that was cut off
+
+A restore moves the live data aside, copies the lake, the bars and the artifacts, and puts the state DB in place last, when its sessions have ended and its live portfolios are halted. A power cut or a killed process in the middle leaves `restore-in-progress.json` beside the state DB. While that file is there, `stonks serve` and `stonks db init` refuse the folder and name the two ways out:
+
+- `uv run stonks backup undo-restore` removes what was copied and puts the old data back (`--data-dir` for another folder).
+- The same restore again with `--force` does that first and then starts over. Account deletions are read from the data people used last, not from the half restored one.
+
+The disaster restore from a restic snapshot goes through the same steps and checks, so it also refuses data from a newer version, and it refuses to run while the intraday engine runs on that data.
+
 ### What a restore does to the restored data
 
 A backup is older than the data it replaces, so a restore makes the restored state safe before anything starts on it. That holds for every way back: `stonks backup restore`, the console's restore, the server's disaster restore, a deploy that puts its snapshot back, `rollback.sh --with-data` and `stonks-deploy rollback --restore`:
