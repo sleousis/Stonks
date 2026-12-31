@@ -10,6 +10,7 @@ from stonks.assistant.turn.checks import AnswerChecks
 from stonks.assistant.turn.context import TurnContext, log
 from stonks.assistant.turn.grounding import GroundingCheck
 from stonks.assistant.turn.model_calls import ModelCalls
+from stonks.assistant.turn.strategy_tests import StrategyTests
 from stonks.assistant.turn.types import TurnDeadline
 from stonks.assistant.turn.writer import AnswerWriter
 
@@ -26,6 +27,7 @@ class Closing:
         checks: AnswerChecks,
         grounding: GroundingCheck,
         branch: Branch,
+        tests: StrategyTests,
     ) -> None:
         self.ctx = ctx
         self._writer = writer
@@ -33,10 +35,12 @@ class Closing:
         self._checks = checks
         self._grounding = grounding
         self._branch = branch
+        self._tests = tests
 
     def finish(self, turn: ModelTurn) -> None:
         s = self.ctx.state
         if turn.finish_reason == "length" and s.text.strip():
+            self._tests.note()
             self._writer.close_text(status="cut_off")
             s.ending = "length"
             return
@@ -49,6 +53,7 @@ class Closing:
                 else "answered"
             )
             return
+        self._tests.note()
         self._writer.close_text(status="complete")
         s.ending = "answered"
 
@@ -59,6 +64,7 @@ class Closing:
         self._writer.close_reasoning()
         self._drop_cut_calls()
         if self.ctx.time.over and s.text.strip():
+            self._tests.note()
             self._writer.close_text(status="cut_off")
             await self._grounding.check()
             s.ending = last_answer.DEADLINE
@@ -108,6 +114,7 @@ class Closing:
                 self._checks.claims(turn, retry=False)
                 self._checks.conduct(turn, retry=False)
                 cut = turn.finish_reason == "length"
+            self._tests.note()
             self._writer.close_text(status="cut_off" if cut else "complete")
         else:
             greek = any(last_answer.is_greek(t) for t in self._branch.own_words())

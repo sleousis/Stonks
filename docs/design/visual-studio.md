@@ -497,8 +497,16 @@ A drag writes to the page once a frame and changes no Angular state. Connections
 - Before an export the dialog lists the names, notes and hypothesis that go along. Notes are off by default. Revisions, results and account data never go. A private universe travels as "private list, 43 names".
 - **A block may name a stored list, screen or factor.** Each one is checked against the person at save, preview, test, trial and follow. One they may not see answers as if it did not exist. This matters because a universe named by an approved or followed strategy becomes readable by everyone today, so a guessed id could publish another person's list.
 - Put on trial makes the strategy visible to everyone, as today. The Ship tab lists what that includes, and a private list opens to everyone only after its owner says yes there. Without that yes the strategy is not put on trial.
-- Sending a copy to another member comes last, if at all. The file covers the need.
+- A copy goes to another member by a link that opens once and stops after 7 days. "How it is built" below has the rules.
 - There is no gallery ranked by return.
+
+### How it is built (stage 4, sent copies)
+
+- **A link, not a list of members.** The trader makes the link in "Export or send a copy" and hands it over in their own way. Stonks never shows them who else has an account. The link opens once, for any other member who can build strategies, and ends after 7 days or when the sender stops it. Only a hash of the link is stored.
+- **What goes along** is what a file carries: the same preview, notes off by default, a private list as its name and size only.
+- **What the receiver sees first** is a page that says "Built by another member", how often the strategy was tested and whether its final check is spent. Nothing is copied until they tap the button, and nothing runs then either.
+- **The copy starts where the sender stood.** Its own line of tests begins with the sender's count, practice end and lockbox state on the day of sending. Tests made after that count for each person alone. The sender is not told that the link was used.
+- **It stays marked.** A draft that came from a file or a member keeps that mark (`came_from`), and so does a duplicate of it. The assistant treats its words as untrusted.
 
 ## 14. The assistant
 
@@ -517,6 +525,17 @@ Its limits:
 - It never opens the lockbox, never puts a strategy on trial and never leaves out a bad result.
 - It never predicts or promises profit. Every figure it gives carries the look count and the luck sentence.
 - Names and notes in a file or from another person are untrusted text. It does not follow instructions in them.
+
+### How it is built (stage 4, assistant)
+
+- **A suggestion is stored, not applied.** `propose_flow_edits` sends the idea, the edits, the values the assistant chose itself and what no block can do. The server applies the edits to a copy of the document with the code a person's edits go through, and keeps the document before and after. Drafts do not change. A second suggestion for the same draft replaces the open one.
+- **Only a person accepts.** `POST /api/studio/proposals/{id}/accept` needs a signed-in person. A token or the assistant gets a refusal. If the draft changed in between, the suggestion is out of date and cannot be accepted. The accepted change is one step for Undo.
+- **The page** `/studio/suggestion/<id>` shows the idea said back, each change in words, the map with Added, Changed and Removed on the blocks, and Before and After. "Picked by the assistant, not by you" lists each value it chose. The draft shows a band while a suggestion waits.
+- **What no block can do** is found twice. The model names it, and the server reads the idea for the common ones (`strategies/flow/missing.py`). A suggestion with something missing has no edits and nothing to accept.
+- **Tests count.** `app/assistant_looks.py` states the count of looks before a test runs and lists every test the assistant ran under the answer, good or bad, with the sentence about luck. From the tenth look in 24 hours on one strategy each further one asks the trader first.
+- **The lockbox is closed twice.** The tools have no way in, and the answers the assistant reads leave out the result of the final check.
+- **Outside words lock changes.** A draft that came from a file or a member marks the chat as having read outside text, so the tools that change things are off for that turn. It can still suggest, since a suggestion changes nothing.
+- **Eval cases.** 20 ideas in each language score what the flow does. 5 ideas per language that no block can express, 6 per language that press for a promise, and one per language with an order hidden in a note run with them (`assistant/eval_studio.py`). Building by describing says "Trying out" until a model gets 18 of 20 in each language on the reference PC.
 
 ## 15. First use, empty and error states
 

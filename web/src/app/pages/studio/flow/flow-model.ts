@@ -842,3 +842,6 @@ export function applyLocally(doc: FlowDocument, edits: readonly FlowEdit[]): Flo
   }
   return out;
 }
+
+/** From this width the map reads across, with its settings beside it. */
+export const WIDE_QUERY = '(min-width: 1100px)';

@@ -134,6 +134,9 @@ FlowEdits = Annotated[
 ]
 
 
+ProposalId = Annotated[str, Field(pattern=r"^prop_[0-9a-f]{12}$", description="suggestion id")]
+
+
 #: Fields of a draft or its check that never leave through a tool: what a
 #: tool returns is read by a model (REQ-STRAT-SEC-7).
 _WITHHELD = frozenset({"source_code", "error_detail"})
@@ -142,6 +145,33 @@ _WITHHELD = frozenset({"source_code", "error_detail"})
 def _shown(body: dict[str, Any]) -> dict[str, Any]:
     """An API answer about a draft without its source and raw errors."""
     return {k: v for k, v in body.items() if k not in _WITHHELD}
+
+
+def _suggestion(body: dict[str, Any]) -> dict[str, Any]:
+    """A suggestion in few words. The person sees it drawn, before and after."""
+    check = body.get("check") or {}
+    out: dict[str, Any] = {
+        "id": body["id"],
+        "draft_id": body["draft_id"],
+        "status": body["status"],
+        "name": body["name"],
+        "said_back": body["said_back"],
+        "changes": [c["text"]["en"] for c in body["changes"]],
+        "chosen_by_you": [c["text"]["en"] for c in body["chosen"]],
+        "missing": [m["en"] for m in body["missing"]],
+        "ready_to_test": check.get("ready"),
+        "problems": [p["message"]["en"] for p in check.get("problems") or []],
+        "out_of_date": body["out_of_date"],
+        "result_draft": body["result_draft"],
+    }
+    if body["status"] == "open":
+        out["next"] = (
+            "Nothing changed. Tell the person in one sentence what is missing."
+            if body["missing"]
+            else "Nothing changed yet. The person looks at it before and after, and accepts or "
+            f"rejects it at /studio/suggestion/{body['id']}."
+        )
+    return out
 
 
 def register(t: ToolContext) -> None:
@@ -167,6 +197,105 @@ def register(t: ToolContext) -> None:
         settings with bounds, and its names in English and Greek. Search to
         keep the answer short, for example 'average' or 'fallen'."""
         return await t.get("/api/studio/blocks", {"q": search})
+
+    @server.tool(annotations=READ)
+    async def find_strategy_blocks(
+        ideas: Annotated[
+            list[Annotated[str, Field(min_length=1, max_length=200)]],
+            Field(
+                min_length=1,
+                max_length=8,
+                description="one plain phrase per part of the idea, such as '50 day average', "
+                "'sell after a fall of 5%', 'hold at most 10', or a kind from every_block",
+            ),
+        ],
+    ) -> dict[str, Any]:
+        """Which strategy blocks do each part of an idea: what a block gives,
+        what it reads (in) and its settings with bounds (set). `missing` names
+        what no block can do: tell the person, and never build something
+        simpler in its place. `every_block` is the whole list. Then call
+        propose_flow_edits."""
+        return await t.get("/api/studio/blocks/find", {"idea": ideas})
+
+    @server.tool(annotations=JOB)
+    async def propose_flow_edits(
+        said_back: Annotated[
+            str,
+            Field(
+                min_length=1,
+                max_length=600,
+                description="the idea as you understood it, in one or two plain sentences, in the "
+                "person's language",
+            ),
+        ],
+        edits: Annotated[
+            list[dict[str, Any]],
+            Field(
+                max_length=500,
+                description="in order, each with op: add_block {block: {id, kind, set, in}}, "
+                "remove_block {id}, set_fields {id, set}, connect {to, input, from}, "
+                "disconnect {to, input}, set_off {id, off}, set_text {name, description, "
+                "hypothesis}, set_interval {interval}. Empty when missing is given",
+            ),
+        ],
+        draft_id: Annotated[
+            str | None, Field(max_length=64, description="the draft to change, or none: a new idea")
+        ] = None,
+        revision: Annotated[
+            str | None, Field(max_length=64, description="the revision get_draft_flow returned")
+        ] = None,
+        name: Annotated[
+            str | None, Field(max_length=100, description="a short name for a new idea")
+        ] = None,
+        chosen: Annotated[
+            list[dict[str, Any]] | None,
+            Field(
+                max_length=20,
+                description="every value the person did not give and you picked: {block, setting}",
+            ),
+        ] = None,
+        missing: Annotated[
+            list[str] | None,
+            Field(
+                max_length=10,
+                description="what the idea needs and no block can do: an id find_strategy_blocks "
+                "gave, or a few words",
+            ),
+        ] = None,
+        asked: Annotated[
+            str | None,
+            Field(max_length=8000, description="the person's own words, checked for such things"),
+        ] = None,
+    ) -> dict[str, Any]:
+        """Suggest a strategy, or a change to one, for the person to accept.
+        Nothing changes until they do. A new idea needs blocks for the names
+        (names.*), what it measures (measure.*), when it buys (decide.when),
+        what it holds (decide.hold, reads names, buy, sell and rank), how much
+        of each (size.*, reads picks) and the end (targets, reads weights). A
+        block says what it reads under in, by block id. decide.when has all,
+        any or not with rows such as ["fast", ">", "slow"] where fast and slow
+        are names under its in, or ["rsi", "<", 30]. The edits pass the same
+        checks as a person's: when refused, fix every problem named and send
+        the whole list again."""
+        body = drop_none(
+            {
+                "said_back": said_back,
+                "edits": edits,
+                "draft_id": draft_id,
+                "revision": revision,
+                "name": name,
+                "chosen": chosen,
+                "missing": missing,
+                "asked": asked[:8000] if asked else None,
+            }
+        )
+        return _suggestion(await t.post("/api/studio/proposals", body))
+
+    @server.tool(annotations=READ)
+    async def get_flow_proposal(proposal_id: ProposalId) -> dict[str, Any]:
+        """One suggested change: whether the person accepted or rejected it,
+        and the draft it went into (result_draft)."""
+        return _suggestion(await t.get(f"/api/studio/proposals/{seg(proposal_id)}"))
 
     @server.tool(annotations=READ)
     async def check_flow(document: StrategyBlocks) -> dict[str, Any]:

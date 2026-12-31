@@ -40,6 +40,37 @@
         "title": "AboveAverage",
         "type": "object"
       },
+      "AcceptedProposal": {
+        "properties": {
+          "created": {
+            "description": "It was a new idea, so a draft was made.",
+            "title": "Created",
+            "type": "boolean"
+          },
+          "draft_id": {
+            "title": "Draft Id",
+            "type": "string"
+          },
+          "flow": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SavedFlow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The draft after the change, with the edits that take it back. Null for a new draft."
+          }
+        },
+        "required": [
+          "draft_id",
+          "created",
+          "flow"
+        ],
+        "title": "AcceptedProposal",
+        "type": "object"
+      },
       "AcceptedView": {
         "properties": {
           "accepted": {
@@ -1745,6 +1776,16 @@
       "AssistantStatusView": {
         "description": "What the chat page needs to know before the first send.",
         "properties": {
+          "building": {
+            "default": "trying_out",
+            "description": "Building a strategy from words: `on` once this model was measured right often enough in both languages, `trying_out` until then.",
+            "enum": [
+              "on",
+              "trying_out"
+            ],
+            "title": "Building",
+            "type": "string"
+          },
           "capabilities": {
             "$ref": "#/components/schemas/CapabilitiesView"
           },
@@ -8176,6 +8217,64 @@
         "title": "ChoosePushCalendar",
         "type": "object"
       },
+      "ChosenValue": {
+        "description": "A value the person did not give, so the assistant picked one.",
+        "properties": {
+          "block": {
+            "description": "Id of the block after the change.",
+            "maxLength": 64,
+            "title": "Block",
+            "type": "string"
+          },
+          "setting": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its setting. Left out: the whole block.",
+            "title": "Setting"
+          }
+        },
+        "required": [
+          "block"
+        ],
+        "title": "ChosenValue",
+        "type": "object"
+      },
+      "ChosenView": {
+        "properties": {
+          "block": {
+            "title": "Block",
+            "type": "string"
+          },
+          "setting": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setting"
+          },
+          "text": {
+            "$ref": "#/components/schemas/Text"
+          }
+        },
+        "required": [
+          "block",
+          "setting",
+          "text"
+        ],
+        "title": "ChosenView",
+        "type": "object"
+      },
       "CircuitBreakerSettings": {
         "additionalProperties": false,
         "properties": {
@@ -10524,6 +10623,77 @@
           "updatedAt"
         ],
         "title": "ConversationView",
+        "type": "object"
+      },
+      "CopyPreview": {
+        "description": "What the person who opens the link sees before taking the copy.",
+        "properties": {
+          "checks_unknown": {
+            "title": "Checks Unknown",
+            "type": "boolean"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "hypothesis": {
+            "title": "Hypothesis",
+            "type": "string"
+          },
+          "lockbox_opened": {
+            "title": "Lockbox Opened",
+            "type": "boolean"
+          },
+          "missing_lists": {
+            "items": {
+              "$ref": "#/components/schemas/PrivateList"
+            },
+            "title": "Missing Lists",
+            "type": "array"
+          },
+          "n_blocks": {
+            "title": "N Blocks",
+            "type": "integer"
+          },
+          "n_checks": {
+            "description": "How often it was checked before it was sent.",
+            "title": "N Checks",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "title": "Notes",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "hypothesis",
+          "notes",
+          "n_blocks",
+          "n_checks",
+          "checks_unknown",
+          "lockbox_opened",
+          "missing_lists",
+          "expires_at"
+        ],
+        "title": "CopyPreview",
+        "type": "object"
+      },
+      "CopyRequest": {
+        "properties": {
+          "notes": {
+            "default": false,
+            "description": "Send the notes along too.",
+            "title": "Notes",
+            "type": "boolean"
+          }
+        },
+        "title": "CopyRequest",
         "type": "object"
       },
       "CostComparisonView": {
@@ -13778,6 +13948,22 @@
       },
       "Draft": {
         "properties": {
+          "came_from": {
+            "anyOf": [
+              {
+                "enum": [
+                  "file",
+                  "member"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`file`: opened from a strategy file. `member`: built by another member and sent as a copy. Null: made here by its owner.",
+            "title": "Came From"
+          },
           "created_at": {
             "title": "Created At",
             "type": "string"
@@ -14221,6 +14407,22 @@
       "DraftFlow": {
         "description": "A draft as blocks.",
         "properties": {
+          "came_from": {
+            "anyOf": [
+              {
+                "enum": [
+                  "file",
+                  "member"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whose words its name, notes and hypothesis are when they are not its owner's: from a `file`, or from another `member`.",
+            "title": "Came From"
+          },
           "check": {
             "$ref": "#/components/schemas/FlowCheck"
           },
@@ -19830,6 +20032,139 @@
         "title": "FlowProblem",
         "type": "object"
       },
+      "FlowProposal": {
+        "description": "A suggested change with the strategy before and after it.",
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/FlowDocument"
+          },
+          "before": {
+            "$ref": "#/components/schemas/FlowDocument"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ProposedChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "check": {
+            "$ref": "#/components/schemas/FlowCheck"
+          },
+          "chosen": {
+            "description": "Values the assistant picked itself.",
+            "items": {
+              "$ref": "#/components/schemas/ChosenView"
+            },
+            "title": "Chosen",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "draft_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for a new idea.",
+            "title": "Draft Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "missing": {
+            "description": "What no block can do. Not empty: there is nothing to accept.",
+            "items": {
+              "$ref": "#/components/schemas/Text"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "out_of_date": {
+            "description": "The draft changed since: ask for a new suggestion.",
+            "title": "Out Of Date",
+            "type": "boolean"
+          },
+          "result_draft": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The draft an accepted suggestion went into.",
+            "title": "Result Draft"
+          },
+          "said_back": {
+            "title": "Said Back",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "accepted",
+              "rejected",
+              "replaced"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "view": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/BlockView"
+            },
+            "description": "Where the blocks sit after the change.",
+            "title": "View",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "draft_id",
+          "status",
+          "name",
+          "said_back",
+          "before",
+          "after",
+          "view",
+          "changes",
+          "chosen",
+          "missing",
+          "check",
+          "out_of_date",
+          "created_at",
+          "decided_at",
+          "result_draft"
+        ],
+        "title": "FlowProposal",
+        "type": "object"
+      },
       "FlowResultView": {
         "properties": {
           "calmar": {
@@ -20777,6 +21112,42 @@
           "number_locale"
         ],
         "title": "FormatView",
+        "type": "object"
+      },
+      "FoundBlocks": {
+        "description": "Blocks for an idea in plain words, short enough for a small model.",
+        "properties": {
+          "blocks": {
+            "description": "Each kind with what it gives, reads (`in`) and sets (`set`, with bounds).",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
+          "every_block": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Every kind there is with its name. What none of them does cannot be built.",
+            "title": "Every Block",
+            "type": "object"
+          },
+          "ideas": {
+            "items": {
+              "$ref": "#/components/schemas/IdeaBlocks"
+            },
+            "title": "Ideas",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ideas",
+          "blocks",
+          "every_block"
+        ],
+        "title": "FoundBlocks",
         "type": "object"
       },
       "FundCoverage": {
@@ -23829,6 +24200,38 @@
           }
         },
         "title": "IbkrTieredFees",
+        "type": "object"
+      },
+      "IdeaBlocks": {
+        "description": "The blocks for one part of an idea.",
+        "properties": {
+          "idea": {
+            "title": "Idea",
+            "type": "string"
+          },
+          "kinds": {
+            "description": "Best match first, described in `blocks`.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "missing": {
+            "description": "What in it no block can do.",
+            "items": {
+              "$ref": "#/components/schemas/MissingThing"
+            },
+            "title": "Missing",
+            "type": "array"
+          }
+        },
+        "required": [
+          "idea",
+          "kinds",
+          "missing"
+        ],
+        "title": "IdeaBlocks",
         "type": "object"
       },
       "IdeaCheckView": {
@@ -34713,6 +35116,23 @@
           "reason"
         ],
         "title": "MissedRunView",
+        "type": "object"
+      },
+      "MissingThing": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "$ref": "#/components/schemas/Text"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "MissingThing",
         "type": "object"
       },
       "MistakeFlagView": {
@@ -50062,6 +50482,177 @@
         "title": "ProofView",
         "type": "object"
       },
+      "ProposeRequest": {
+        "properties": {
+          "asked": {
+            "default": "",
+            "description": "The person's own words, set by the chat.",
+            "maxLength": 8000,
+            "title": "Asked",
+            "type": "string"
+          },
+          "chosen": {
+            "items": {
+              "$ref": "#/components/schemas/ChosenValue"
+            },
+            "maxItems": 20,
+            "title": "Chosen",
+            "type": "array"
+          },
+          "draft_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The draft to change. Left out: a new idea.",
+            "title": "Draft Id"
+          },
+          "edits": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "add_block": "#/components/schemas/AddBlock",
+                  "connect": "#/components/schemas/Connect",
+                  "disconnect": "#/components/schemas/Disconnect",
+                  "remove_block": "#/components/schemas/RemoveBlock",
+                  "set_fields": "#/components/schemas/SetFields",
+                  "set_interval": "#/components/schemas/SetInterval",
+                  "set_off": "#/components/schemas/SetOff",
+                  "set_text": "#/components/schemas/SetText",
+                  "set_view": "#/components/schemas/SetView",
+                  "upgrade_block": "#/components/schemas/UpgradeBlock"
+                },
+                "propertyName": "op"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/AddBlock"
+                },
+                {
+                  "$ref": "#/components/schemas/RemoveBlock"
+                },
+                {
+                  "$ref": "#/components/schemas/SetFields"
+                },
+                {
+                  "$ref": "#/components/schemas/Connect"
+                },
+                {
+                  "$ref": "#/components/schemas/Disconnect"
+                },
+                {
+                  "$ref": "#/components/schemas/SetOff"
+                },
+                {
+                  "$ref": "#/components/schemas/UpgradeBlock"
+                },
+                {
+                  "$ref": "#/components/schemas/SetText"
+                },
+                {
+                  "$ref": "#/components/schemas/SetInterval"
+                },
+                {
+                  "$ref": "#/components/schemas/SetView"
+                }
+              ]
+            },
+            "maxItems": 500,
+            "title": "Edits",
+            "type": "array"
+          },
+          "missing": {
+            "description": "What the idea needs and no block can do.",
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Missing",
+            "type": "array"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Name of a new idea.",
+            "title": "Name"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The revision of the draft the edits are made on.",
+            "title": "Revision"
+          },
+          "said_back": {
+            "description": "The idea in plain words, as understood.",
+            "maxLength": 600,
+            "minLength": 1,
+            "title": "Said Back",
+            "type": "string"
+          }
+        },
+        "required": [
+          "said_back"
+        ],
+        "title": "ProposeRequest",
+        "type": "object"
+      },
+      "ProposedChange": {
+        "properties": {
+          "block": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The block it is about, null for the whole strategy.",
+            "title": "Block"
+          },
+          "kind": {
+            "enum": [
+              "added",
+              "removed",
+              "changed",
+              "text"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "$ref": "#/components/schemas/Text"
+          }
+        },
+        "required": [
+          "kind",
+          "text",
+          "block"
+        ],
+        "title": "ProposedChange",
+        "type": "object"
+      },
       "ProtectiveStopSettings": {
         "additionalProperties": false,
         "properties": {
@@ -55886,6 +56477,22 @@
       },
       "SavedFlow": {
         "properties": {
+          "came_from": {
+            "anyOf": [
+              {
+                "enum": [
+                  "file",
+                  "member"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whose words its name, notes and hypothesis are when they are not its owner's: from a `file`, or from another `member`.",
+            "title": "Came From"
+          },
           "check": {
             "$ref": "#/components/schemas/FlowCheck"
           },
@@ -57662,6 +58269,26 @@
           }
         },
         "title": "SendResult",
+        "type": "object"
+      },
+      "SentCopy": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "path": {
+            "description": "The page to pass on. It is shown once.",
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "expires_at"
+        ],
+        "title": "SentCopy",
         "type": "object"
       },
       "SentimentDay": {
@@ -65551,6 +66178,32 @@
           "items"
         ],
         "title": "SystemSettingsView",
+        "type": "object"
+      },
+      "TakenCopy": {
+        "properties": {
+          "draft_id": {
+            "title": "Draft Id",
+            "type": "string"
+          },
+          "missing_lists": {
+            "items": {
+              "$ref": "#/components/schemas/PrivateList"
+            },
+            "title": "Missing Lists",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "draft_id",
+          "name",
+          "missing_lists"
+        ],
+        "title": "TakenCopy",
         "type": "object"
       },
       "TaxActionView": {
@@ -137521,6 +138174,113 @@
         ]
       }
     },
+    "/api/studio/blocks/find": {
+      "get": {
+        "description": "The few blocks that fit each part of an idea, in short form, and the\nparts no block can do.",
+        "operationId": "findBlocks",
+        "parameters": [
+          {
+            "description": "One part of an idea, in plain words.",
+            "in": "query",
+            "name": "idea",
+            "required": true,
+            "schema": {
+              "description": "One part of an idea, in plain words.",
+              "items": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 8,
+              "minItems": 1,
+              "title": "Idea",
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoundBlocks"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Find Blocks",
+        "tags": [
+          "studio"
+        ]
+      }
+    },
     "/api/studio/capabilities": {
       "get": {
         "description": "Which Studio features this server allows (e.g. code strategies), so a\nclient can hide what would answer 403.",
@@ -137606,6 +138366,206 @@
         "tags": [
           "studio"
         ]
+      }
+    },
+    "/api/studio/copies/{token}": {
+      "get": {
+        "description": "What another member sent you, before you take it.",
+        "operationId": "previewStrategyCopy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 20,
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopyPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preview Strategy Copy",
+        "tags": [
+          "studio"
+        ],
+        "x-permission": "strategy.accept_change"
+      },
+      "post": {
+        "description": "Make the copy a private draft of yours. Nothing runs and nothing is\nfollowed. The sender is not told.",
+        "operationId": "takeStrategyCopy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 20,
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TakenCopy"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Take Strategy Copy",
+        "tags": [
+          "studio"
+        ],
+        "x-permission": "strategy.accept_change"
       }
     },
     "/api/studio/drafts": {
@@ -138678,6 +139638,205 @@
         "tags": [
           "studio"
         ]
+      }
+    },
+    "/api/studio/drafts/{draft_id}/copies": {
+      "delete": {
+        "description": "Close every link of the draft that was not used. The answer never says\nwhether one was.",
+        "operationId": "stopDraftCopies",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Stop Draft Copies",
+        "tags": [
+          "studio"
+        ],
+        "x-permission": "strategy.accept_change"
+      },
+      "post": {
+        "description": "A link to a copy of your draft as it is now, for one other member. It\nopens once, within 7 days, and is in this answer only. What it holds is\nwhat `previewDraftExport` shows.",
+        "operationId": "sendDraftCopy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentCopy"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Send Draft Copy",
+        "tags": [
+          "studio"
+        ],
+        "x-permission": "strategy.accept_change"
       }
     },
     "/api/studio/drafts/{draft_id}/disable": {
@@ -141518,6 +142677,501 @@
           "studio"
         ],
         "x-permission": "lab.run"
+      }
+    },
+    "/api/studio/proposals": {
+      "get": {
+        "description": "The suggestions for a draft that wait for your answer, newest first.",
+        "operationId": "listFlowProposals",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FlowProposal"
+                  },
+                  "title": "Response Listflowproposals",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Flow Proposals",
+        "tags": [
+          "studio"
+        ]
+      },
+      "post": {
+        "description": "Suggest a change to a draft of yours, or a new strategy. The edits pass\nthe checks of `editDraftFlow`, and nothing changes until you accept. An\nidea that needs something no block can do names it in `missing` and holds\nno edits.",
+        "operationId": "proposeFlowEdits",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowProposal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Propose Flow Edits",
+        "tags": [
+          "studio"
+        ],
+        "x-permission": "lab.run"
+      }
+    },
+    "/api/studio/proposals/{proposal_id}": {
+      "get": {
+        "description": "One suggestion, with the strategy before and after it.",
+        "operationId": "getFlowProposal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowProposal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Flow Proposal",
+        "tags": [
+          "studio"
+        ]
+      }
+    },
+    "/api/studio/proposals/{proposal_id}/accept": {
+      "post": {
+        "description": "Say yes: all of the edits as one change that can be undone, or a new\ndraft. 409 when it was answered already or the draft changed since.",
+        "operationId": "acceptFlowProposal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedProposal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Accept Flow Proposal",
+        "tags": [
+          "studio"
+        ],
+        "x-permission": "strategy.accept_change"
+      }
+    },
+    "/api/studio/proposals/{proposal_id}/reject": {
+      "post": {
+        "description": "Say no. Nothing changes.",
+        "operationId": "rejectFlowProposal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowProposal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Code strategies are disabled"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Reject Flow Proposal",
+        "tags": [
+          "studio"
+        ],
+        "x-permission": "strategy.accept_change"
       }
     },
     "/api/studio/schema": {

@@ -269,7 +269,11 @@ class StudioLockbox:
         rules = self._rules(draft_id)
         tested = None if rules is None else self._standard_run(draft_id, rules)
         with self._ctx.state() as state:
-            return self._view(state, draft, rules, tested, principal)
+            view = self._view(state, draft, rules, tested, principal)
+        if principal is not None and principal.via == "assistant" and view.opened is not None:
+            # that it was opened is said, what it showed is the person's (REQ-FLOW-AI-5)
+            view.opened = view.opened.model_copy(update={"result": None})
+        return view
 
     def _known_days(self, state: Any, draft_id: str) -> tuple[date | None, date | None]:
         """The day a list of names that does not change with time was made,

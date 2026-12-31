@@ -42,6 +42,7 @@ class GroundingCheck:
             return
         stored = self.ctx.store.message(mid)
         text = stored.content if stored is not None else s.text
+        text = text.removesuffix(s.server_note)
         if not text.strip():
             return
         try:

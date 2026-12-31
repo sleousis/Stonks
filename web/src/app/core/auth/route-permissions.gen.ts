@@ -37,6 +37,7 @@ export type RoutePermission =
   | 'settings.manage'
   | 'settings.read'
   | 'status.read'
+  | 'strategy.accept_change'
   | 'strategy.go_live'
   | 'strategy.lockbox'
   | 'strategy.promote'
@@ -85,6 +86,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'DELETE /api/screener/screens/{screen_id}/alert': 'notifications.manage',
   'DELETE /api/statement-imports/mappings/{mapping_id}': 'portfolio.manage',
   'DELETE /api/studio/drafts/{draft_id}': 'lab.run',
+  'DELETE /api/studio/drafts/{draft_id}/copies': 'strategy.accept_change',
   'DELETE /api/symbol-changes': 'operations.run',
   'DELETE /api/telegram/link': 'notifications.self',
   'DELETE /api/universes/{universe_id}': 'universe.admin',
@@ -209,6 +211,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'GET /api/stream/engine-books': 'data.read',
   'GET /api/stream/engine/history': 'operations.run',
   'GET /api/stream/status': 'data.read',
+  'GET /api/studio/copies/{token}': 'strategy.accept_change',
   'GET /api/studio/drafts/{draft_id}/backtests': 'lab.run',
   'GET /api/studio/drafts/{draft_id}/checks': 'lab.run',
   'GET /api/studio/drafts/{draft_id}/trial-check': 'lab.run',
@@ -449,8 +452,10 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/stream/engine-books/{book_id}/stop': 'killswitch.user',
   'POST /api/stream/engine/start': 'operations.run',
   'POST /api/stream/engine/stop': 'operations.run',
+  'POST /api/studio/copies/{token}': 'strategy.accept_change',
   'POST /api/studio/drafts': 'lab.run',
   'POST /api/studio/drafts/{draft_id}/backtests': 'lab.run',
+  'POST /api/studio/drafts/{draft_id}/copies': 'strategy.accept_change',
   'POST /api/studio/drafts/{draft_id}/disable': 'strategy.promote',
   'POST /api/studio/drafts/{draft_id}/duplicate': 'lab.run',
   'POST /api/studio/drafts/{draft_id}/enable': 'strategy.go_live',
@@ -470,6 +475,9 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RoutePermission>> = {
   'POST /api/studio/first-visit': 'lab.run',
   'POST /api/studio/flow/check': 'lab.run',
   'POST /api/studio/imports': 'lab.run',
+  'POST /api/studio/proposals': 'lab.run',
+  'POST /api/studio/proposals/{proposal_id}/accept': 'strategy.accept_change',
+  'POST /api/studio/proposals/{proposal_id}/reject': 'strategy.accept_change',
   'POST /api/studio/spec/validate': 'lab.run',
   'POST /api/subscriptions': 'paper.manage',
   'POST /api/symbol-changes': 'operations.run',

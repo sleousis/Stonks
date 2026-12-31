@@ -298,7 +298,14 @@ export interface StopAckValue {
 /** What the assistant may do in a chat. */
 export type ChatMode = 'ask' | 'auto' | 'research';
 
-export type WidgetKind = 'price_chart' | 'positions' | 'pnl' | 'run_card' | 'table' | 'empty';
+export type WidgetKind =
+  | 'price_chart'
+  | 'positions'
+  | 'pnl'
+  | 'run_card'
+  | 'flow_suggestion'
+  | 'table'
+  | 'empty';
 
 export interface Widget {
   toolCallId: string;

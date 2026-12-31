@@ -99,6 +99,7 @@ from stonks.app.plain_errors import plain_code_errors, strategy_failure
 from stonks.app.serialize import UtcDatetime, UtcText, to_jsonable
 from stonks.app.strategies import StrategyRef, StrategyStatus, change_status
 from stonks.app.strategy_access import record_author, require_manager
+from stonks.app.studio_copies import StudioCopies
 from stonks.app.studio_files import StudioFiles, list_size
 from stonks.app.studio_flow import (
     DraftFormat,
@@ -110,6 +111,7 @@ from stonks.app.studio_flow import (
     stored_list,
 )
 from stonks.app.studio_lockbox import StudioLockbox
+from stonks.app.studio_proposals import StudioProposals
 from stonks.app.studio_tradingview import StudioTradingView
 from stonks.app.studio_values import (
     RunNames,
@@ -129,7 +131,7 @@ from stonks.core.protocols import SurvivalReport
 from stonks.core.types import Order, Portfolio
 from stonks.lab.dataset import listed_tickers
 from stonks.lab.governance import MIN_HYPOTHESIS_CHARS, says_too_little
-from stonks.lab.lineage import LineageStore
+from stonks.lab.lineage import Carried, LineageStore
 from stonks.lab.runner import ic_meta_of
 from stonks.lab.trials import TrialLedger
 from stonks.logging import get_logger
@@ -177,6 +179,10 @@ _HYPOTHESIS_FIRST: dict[str, str] = {
 }
 
 _log = get_logger("stonks.app.studio")
+
+
+#: Whose words a draft holds when they are not its owner's.
+CameFrom = Literal["file", "member"]
 
 
 class CodeStrategiesDisabledError(AppError):
@@ -326,6 +332,11 @@ class Draft(BaseModel):
     updated_at: UtcText
     #: Who made it. Only the owner and admins see or change a draft.
     owner_id: str | None = None
+    came_from: CameFrom | None = Field(
+        default=None,
+        description="`file`: opened from a strategy file. `member`: built by another member and "
+        "sent as a copy. Null: made here by its owner.",
+    )
 
 
 class DraftRevision(BaseModel):
@@ -626,6 +637,8 @@ class StudioService:
         runner.register(STUDIO_LAB_RUN_JOB, self._handle_lab_run, cancellable=True, restart="wait")
         self.versions = StudioVersions(self)
         self.files = StudioFiles(self)
+        self.proposals = StudioProposals(self)
+        self.copies = StudioCopies(self)
         self.lockbox = StudioLockbox(self)
 
     # ---- reads -------------------------------------------------------------
@@ -717,13 +730,16 @@ class StudioService:
         copied_from: str | None = None,
         from_strategy: str | None = None,
         blocks: tuple[str, str | None] | None = None,
-        imported: bool = False,
+        came_from: CameFrom | None = None,
+        carried: Carried | None = None,
     ) -> Draft:
         """A new draft. Its first revision and one ``audit_log`` row (kind
         and id, never the rules) are written with it (REQ-STRAT-AUD-1).
         ``from_strategy`` is the registered strategy its rules come from, so
         a copy of your own goes on counting its checks. ``blocks`` is a stored
-        blocks document and layout to start from, as a copy does."""
+        blocks document and layout to start from, as a copy does.
+        ``came_from`` says whose words it holds when they are not its owner's,
+        and ``carried`` is the past a sent copy brings along."""
         self._guard(body.kind)
         draft_id = f"draft_{uuid.uuid4().hex[:12]}"
         now = _now()
@@ -738,6 +754,7 @@ class StudioService:
             "created_at": now,
             "updated_at": now,
             "owner_id": owner_id,
+            "came_from": came_from,
         }
         if body.flow is not None:
             row |= self.flow.new(body.flow, name=body.name, owner_id=owner_id)
@@ -760,13 +777,13 @@ class StudioService:
             )
             if body.kind == "rule":
                 FairTests(self._ctx.settings, state).start_draft(
-                    draft_id, copy_of=body.copy_of, strategy_id=from_strategy
+                    draft_id, copy_of=body.copy_of, strategy_id=from_strategy, carried=carried
                 )
             change: RevisionChange = "duplicated" if copied_from or body.copy_of else "created"
             record_revision(state, draft_id, change, actor=who)
             details: dict[str, Any] = {"kind": body.kind}
-            if imported:
-                details["imported"] = True
+            if came_from is not None:
+                details["came_from"] = came_from
             if copied_from or body.copy_of:
                 details["copied_from"] = copied_from or body.copy_of
             if body.kind == "code":
@@ -805,6 +822,7 @@ class StudioService:
             actor=actor,
             copied_from=draft_id,
             blocks=(row["flow_json"], row["view_json"]) if row["flow_json"] is not None else None,
+            came_from=row["came_from"],
         )
 
     def draft_from_strategy(
@@ -1762,6 +1780,7 @@ class StudioService:
             registered_strategy_id=sid,
             strategy_status=status,
             owner_id=row["owner_id"],
+            came_from=row["came_from"],
             revision=row["revision"],
             created_at=row["created_at"],
             updated_at=row["updated_at"],

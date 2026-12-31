@@ -155,6 +155,12 @@ export class AssistantService {
     return { ...view, enabled: view.configured };
   }
 
+  /** Whether strategies can be built from words here: null without a model (REQ-LEAD-AI-1). */
+  async building(): Promise<'on' | 'trying_out' | null> {
+    const view = await unwrap(getAssistantStatus({ headers: SILENT_HEADERS }));
+    return view.configured ? (view.building ?? 'trying_out') : null;
+  }
+
   /** Status for the page, read quietly: the page shows its own offline line. */
   async shellStatus(): Promise<AssistantStatus> {
     return toStatus(await unwrap(getAssistantStatus({ headers: SILENT_HEADERS })));

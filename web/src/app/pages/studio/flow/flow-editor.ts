@@ -5,6 +5,7 @@ import { StudioService } from '../../../api/studio.service';
 import { ApiError, errorMessage } from '../../../core/http/api-error';
 import { t } from '../../../core/i18n/translate';
 import { type FlowEdit, applyLocally } from './flow-model';
+import { UndoHandover } from './undo-later';
 
 /** Undo keeps at least this many steps of this session (REQ-FLOW-MAP-6). */
 export const UNDO_DEPTH = 200;
@@ -54,6 +55,7 @@ interface Kept {
 @Injectable()
 export class FlowEditor {
   private readonly studio = inject(StudioService);
+  private readonly handover = inject(UndoHandover);
 
   readonly draftId = signal<string | null>(null);
   /** The draft as blocks, as the server last returned it. */
@@ -132,6 +134,11 @@ export class FlowEditor {
       if (this.draftId() !== draftId) return;
       this.catalogue.set(catalogue);
       this.flow.set(flow);
+      const left = this.handover.take(draftId, flow.revision);
+      if (left) {
+        const back: Step = { edits: left.edits, label: left.label, key: null, at: Date.now() };
+        this.push(this.undoStack, back, false);
+      }
     } catch (err) {
       if (this.draftId() === draftId) this.loadError.set(err);
     } finally {

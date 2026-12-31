@@ -11,6 +11,7 @@ from stonks.assistant.turn.arguments import schema_problem, unknown_arguments
 from stonks.assistant.turn.branch import Branch
 from stonks.assistant.turn.context import TurnContext, log
 from stonks.assistant.turn.offers import Offers
+from stonks.assistant.turn.strategy_tests import StrategyTests
 from stonks.assistant.turn.types import CrossUser
 from stonks.assistant.turn.words import (
     EXTERNAL_WRITE,
@@ -24,12 +25,19 @@ class Rules:
     """The model proposes, these rules decide."""
 
     def __init__(
-        self, ctx: TurnContext, *, offers: Offers, branch: Branch, cross_user: CrossUser | None
+        self,
+        ctx: TurnContext,
+        *,
+        offers: Offers,
+        branch: Branch,
+        cross_user: CrossUser | None,
+        tests: StrategyTests,
     ) -> None:
         self.ctx = ctx
         self._offers = offers
         self._branch = branch
         self._cross_user = cross_user
+        self._tests = tests
 
     def _policy_refusal(self, name: str, arguments: dict[str, Any], *, writes: bool) -> str | None:
         """The deterministic checks before a call runs or asks, whatever text
@@ -37,7 +45,7 @@ class Rules:
         (CHAT-SAFE-5), a draft takes only a resolver ticker (CHAT-SAFE-4),
         any other call only an instrument somebody gave (CHAT-SAFE-35), and an admin
         reaches another person's book only by naming them (CHAT-SAFE-9)."""
-        if writes and self._offers.external_locked():
+        if writes and name not in catalog.SUGGESTIONS and self._offers.external_locked():
             return EXTERNAL_WRITE
         if name == "draft_order" and not self._branch.resolved(arguments):
             return UNRESOLVED
@@ -56,6 +64,8 @@ class Rules:
 
     def needs_confirm(self, info: ToolInfo, arguments: dict[str, Any]) -> bool:
         name = info.name
+        if self._tests.must_ask(name, arguments):
+            return True  # REQ-FLOW-AI-4: whatever was said before
         remembered = name in self.ctx.input.allowed_tools and catalog.can_remember(name)
         if remembered and not info.destructive:
             return False  # the person said "don't ask again" for it in this chat

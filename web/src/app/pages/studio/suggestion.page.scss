@@ -1,0 +1,167 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.answered {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  max-width: none;
+  margin-bottom: var(--space-6);
+
+  p {
+    margin: 0;
+  }
+}
+
+.page {
+  display: grid;
+  gap: var(--space-6) var(--space-8);
+  min-width: 0;
+
+  &.wide {
+    grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.words {
+  display: grid;
+  gap: var(--space-6);
+  align-content: start;
+  min-width: 0;
+}
+
+h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-section);
+}
+
+.count {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  color: var(--muted);
+}
+
+.said {
+  margin: 0;
+  max-width: 65ch;
+  overflow-wrap: anywhere;
+}
+
+.sub {
+  margin: var(--space-3) 0 0;
+  max-width: 65ch;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.plain {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 65ch;
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.changes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: grid;
+    grid-template-columns: 12px minmax(0, 1fr);
+    gap: var(--space-2);
+    align-items: baseline;
+    border-top: 1px solid var(--rule);
+  }
+
+  svg {
+    align-self: start;
+    width: 12px;
+    height: 12px;
+    margin-top: calc(var(--space-2) + 4px);
+    fill: none;
+    stroke: var(--ink-2);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+
+.row {
+  display: block;
+  width: 100%;
+  padding: var(--space-2) 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+button.row {
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  &[aria-pressed='true'] {
+    font-weight: var(--weight-semibold);
+  }
+
+  @include bp.phone {
+    min-height: var(--touch-min);
+  }
+  @include bp.coarse {
+    min-height: var(--touch-min);
+  }
+}
+
+.drawing {
+  min-width: 0;
+}
+
+.sides {
+  margin-bottom: var(--space-3);
+}
+
+// The answer stays in reach while the map scrolls, above the phone's nav.
+.answer {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--z-sticky);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-6);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--rule);
+  background: var(--bg);
+
+  @include bp.phone {
+    bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom));
+
+    .btn {
+      flex: 1 1 auto;
+    }
+  }
+}
+
+.why {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--down);
+}

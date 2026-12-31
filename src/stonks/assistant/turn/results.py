@@ -195,7 +195,7 @@ class Results:
             self.ctx.state.tool_payloads.append(
                 {"toolCallId": call.id, "tool": call.name, "result": outcome.content}
             )
-            if catalog.is_external(call.name):
+            if catalog.is_external(call.name, outcome.content):
                 self.ctx.state.external_seen = True
         self.answer(
             call,

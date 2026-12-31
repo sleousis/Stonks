@@ -31,7 +31,7 @@ import numpy as np
 from stonks.lab.trials import LineageEvidence, LookSeries
 from stonks.store.state import SqliteState
 
-__all__ = ["Lineage", "LineageStore", "Look", "PracticeMove"]
+__all__ = ["Carried", "Lineage", "LineageStore", "Look", "PracticeMove"]
 
 #: A run outside a job (the shell) that never ended is given back after this.
 _ABANDONED_AFTER = timedelta(hours=24)
@@ -62,6 +62,18 @@ class Lineage:
     earlier_checks: int = 0
     #: It came from a file that did not prove how often it was checked.
     earlier_unknown: bool = False
+
+
+@dataclass(frozen=True)
+class Carried:
+    """The past of a strategy as a copy takes it to another person
+    (REQ-FLOW-SHARE-2)."""
+
+    checks: int
+    unknown: bool
+    practice_end: date | None
+    seen_until: date | None
+    lockbox_opened_at: str | None
 
 
 @dataclass(frozen=True)
@@ -112,6 +124,17 @@ class LineageStore:
             [lineage_id, owner_id, _text(practice_end), self._stamp()],
         )
         return self.get(lineage_id)
+
+    def start_from(self, owner_id: str | None, past: Carried) -> Lineage:
+        """A line of its own that begins with another person's numbers."""
+        with self.state.transaction():
+            lineage = self.start(owner_id, practice_end=past.practice_end)
+            self.came_from_file(lineage.id, checks=past.checks, unknown=past.unknown)
+            if past.seen_until is not None:
+                self.saw_until(lineage.id, past.seen_until)
+            if past.lockbox_opened_at is not None:
+                self.opened_lockbox(lineage.id, at=past.lockbox_opened_at)
+            return self.get(lineage.id)
 
     def get(self, lineage_id: str) -> Lineage:
         """The lineage, or the one it was joined into."""

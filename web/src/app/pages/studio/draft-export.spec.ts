@@ -74,6 +74,23 @@ describe('DraftExport (REQ-FLOW-SHARE-1, -3)', () => {
     expect(closed).toHaveBeenCalled();
   });
 
+  it('makes a link for another member once, and stops it (REQ-FLOW-SHARE-2)', async () => {
+    await create(PREVIEW);
+    el.querySelector<HTMLButtonElement>('#copy-send')!.click();
+    const copies = '/api/studio/drafts/draft_abc123/copies';
+    const post = await nextRequest(controller, copies, 'POST');
+    expect(post.request.body).toEqual({ notes: false });
+    post.flush({ path: '/studio/copy/tok', expires_at: '2027-01-07T10:00:00Z' });
+    await tick(4);
+    fixture.detectChanges();
+    expect(el.querySelector('code')!.textContent).toBe(`${location.origin}/studio/copy/tok`);
+    el.querySelector<HTMLButtonElement>('#copy-stop')!.click();
+    (await nextRequest(controller, copies, 'DELETE')).flush(null);
+    await tick(4);
+    fixture.detectChanges();
+    expect(el.querySelector('code')).toBeNull();
+  });
+
   it('makes no file while an edit could not be saved', async () => {
     await create(PREVIEW);
     fixture.componentRef.setInput('ensureSaved', () => Promise.resolve(false));

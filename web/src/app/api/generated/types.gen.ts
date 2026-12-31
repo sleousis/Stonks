@@ -35,6 +35,26 @@ export type AboveAverage = {
 };
 
 /**
+ * AcceptedProposal
+ */
+export type AcceptedProposal = {
+    /**
+     * Created
+     *
+     * It was a new idea, so a draft was made.
+     */
+    created: boolean;
+    /**
+     * Draft Id
+     */
+    draft_id: string;
+    /**
+     * The draft after the change, with the edits that take it back. Null for a new draft.
+     */
+    flow: SavedFlow | null;
+};
+
+/**
  * AcceptedView
  */
 export type AcceptedView = {
@@ -1070,6 +1090,12 @@ export type AssistantResumeRequest = {
  * What the chat page needs to know before the first send.
  */
 export type AssistantStatusView = {
+    /**
+     * Building
+     *
+     * Building a strategy from words: `on` once this model was measured right often enough in both languages, `trying_out` until then.
+     */
+    building?: 'on' | 'trying_out';
     capabilities?: CapabilitiesView;
     /**
      * Configured
@@ -4504,6 +4530,41 @@ export type ChoosePushCalendar = {
 };
 
 /**
+ * ChosenValue
+ *
+ * A value the person did not give, so the assistant picked one.
+ */
+export type ChosenValue = {
+    /**
+     * Block
+     *
+     * Id of the block after the change.
+     */
+    block: string;
+    /**
+     * Setting
+     *
+     * Its setting. Left out: the whole block.
+     */
+    setting?: string | null;
+};
+
+/**
+ * ChosenView
+ */
+export type ChosenView = {
+    /**
+     * Block
+     */
+    block: string;
+    /**
+     * Setting
+     */
+    setting: string | null;
+    text: Text;
+};
+
+/**
  * CircuitBreakerSettings
  */
 export type CircuitBreakerSettings = {
@@ -5716,6 +5777,64 @@ export type ConversationView = {
      * Waitingcard
      */
     waitingCard?: boolean;
+};
+
+/**
+ * CopyPreview
+ *
+ * What the person who opens the link sees before taking the copy.
+ */
+export type CopyPreview = {
+    /**
+     * Checks Unknown
+     */
+    checks_unknown: boolean;
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Hypothesis
+     */
+    hypothesis: string;
+    /**
+     * Lockbox Opened
+     */
+    lockbox_opened: boolean;
+    /**
+     * Missing Lists
+     */
+    missing_lists: Array<PrivateList>;
+    /**
+     * N Blocks
+     */
+    n_blocks: number;
+    /**
+     * N Checks
+     *
+     * How often it was checked before it was sent.
+     */
+    n_checks: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Notes
+     */
+    notes: string;
+};
+
+/**
+ * CopyRequest
+ */
+export type CopyRequest = {
+    /**
+     * Notes
+     *
+     * Send the notes along too.
+     */
+    notes?: boolean;
 };
 
 /**
@@ -7527,6 +7646,12 @@ export type DowntimeView = {
  */
 export type Draft = {
     /**
+     * Came From
+     *
+     * `file`: opened from a strategy file. `member`: built by another member and sent as a copy. Null: made here by its owner.
+     */
+    came_from?: 'file' | 'member' | null;
+    /**
      * Created At
      */
     created_at: string;
@@ -7789,6 +7914,12 @@ export type DraftCreate = {
  * A draft as blocks.
  */
 export type DraftFlow = {
+    /**
+     * Came From
+     *
+     * Whose words its name, notes and hypothesis are when they are not its owner's: from a `file`, or from another `member`.
+     */
+    came_from?: 'file' | 'member' | null;
     check: FlowCheck;
     /**
      * When it decides and when it trades, the same in a test and the daily run.
@@ -10990,6 +11121,83 @@ export type FlowProblem = {
 };
 
 /**
+ * FlowProposal
+ *
+ * A suggested change with the strategy before and after it.
+ */
+export type FlowProposal = {
+    after: FlowDocument;
+    before: FlowDocument;
+    /**
+     * Changes
+     */
+    changes: Array<ProposedChange>;
+    check: FlowCheck;
+    /**
+     * Chosen
+     *
+     * Values the assistant picked itself.
+     */
+    chosen: Array<ChosenView>;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Decided At
+     */
+    decided_at: string | null;
+    /**
+     * Draft Id
+     *
+     * Null for a new idea.
+     */
+    draft_id: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Missing
+     *
+     * What no block can do. Not empty: there is nothing to accept.
+     */
+    missing: Array<Text>;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Out Of Date
+     *
+     * The draft changed since: ask for a new suggestion.
+     */
+    out_of_date: boolean;
+    /**
+     * Result Draft
+     *
+     * The draft an accepted suggestion went into.
+     */
+    result_draft: string | null;
+    /**
+     * Said Back
+     */
+    said_back: string;
+    /**
+     * Status
+     */
+    status: 'open' | 'accepted' | 'rejected' | 'replaced';
+    /**
+     * View
+     *
+     * Where the blocks sit after the change.
+     */
+    view: {
+        [key: string]: BlockView;
+    };
+};
+
+/**
  * FlowResultView
  */
 export type FlowResultView = {
@@ -11491,6 +11699,34 @@ export type FormatView = {
      * Number Locale
      */
     number_locale: string | null;
+};
+
+/**
+ * FoundBlocks
+ *
+ * Blocks for an idea in plain words, short enough for a small model.
+ */
+export type FoundBlocks = {
+    /**
+     * Blocks
+     *
+     * Each kind with what it gives, reads (`in`) and sets (`set`, with bounds).
+     */
+    blocks: Array<{
+        [key: string]: unknown;
+    }>;
+    /**
+     * Every Block
+     *
+     * Every kind there is with its name. What none of them does cannot be built.
+     */
+    every_block: {
+        [key: string]: string;
+    };
+    /**
+     * Ideas
+     */
+    ideas: Array<IdeaBlocks>;
 };
 
 /**
@@ -13201,6 +13437,30 @@ export type IbkrTieredFees = {
         number,
         number
     ]>;
+};
+
+/**
+ * IdeaBlocks
+ *
+ * The blocks for one part of an idea.
+ */
+export type IdeaBlocks = {
+    /**
+     * Idea
+     */
+    idea: string;
+    /**
+     * Kinds
+     *
+     * Best match first, described in `blocks`.
+     */
+    kinds: Array<string>;
+    /**
+     * Missing
+     *
+     * What in it no block can do.
+     */
+    missing: Array<MissingThing>;
 };
 
 /**
@@ -19010,6 +19270,17 @@ export type MissedRunView = {
      * Reason
      */
     reason: string;
+};
+
+/**
+ * MissingThing
+ */
+export type MissingThing = {
+    /**
+     * Id
+     */
+    id: string;
+    name: Text;
 };
 
 /**
@@ -27859,6 +28130,73 @@ export type ProofView = {
 };
 
 /**
+ * ProposeRequest
+ */
+export type ProposeRequest = {
+    /**
+     * Asked
+     *
+     * The person's own words, set by the chat.
+     */
+    asked?: string;
+    /**
+     * Chosen
+     */
+    chosen?: Array<ChosenValue>;
+    /**
+     * Draft Id
+     *
+     * The draft to change. Left out: a new idea.
+     */
+    draft_id?: string | null;
+    /**
+     * Edits
+     */
+    edits?: Array<AddBlock | RemoveBlock | SetFields | Connect | Disconnect | SetOff | UpgradeBlock | SetText | SetInterval | SetView>;
+    /**
+     * Missing
+     *
+     * What the idea needs and no block can do.
+     */
+    missing?: Array<string>;
+    /**
+     * Name
+     *
+     * Name of a new idea.
+     */
+    name?: string | null;
+    /**
+     * Revision
+     *
+     * The revision of the draft the edits are made on.
+     */
+    revision?: string | null;
+    /**
+     * Said Back
+     *
+     * The idea in plain words, as understood.
+     */
+    said_back: string;
+};
+
+/**
+ * ProposedChange
+ */
+export type ProposedChange = {
+    /**
+     * Block
+     *
+     * The block it is about, null for the whole strategy.
+     */
+    block: string | null;
+    /**
+     * Kind
+     */
+    kind: 'added' | 'removed' | 'changed' | 'text';
+    text: Text;
+};
+
+/**
  * ProtectiveStopSettings
  */
 export type ProtectiveStopSettings = {
@@ -31010,6 +31348,12 @@ export type SampleHalfView = {
  * SavedFlow
  */
 export type SavedFlow = {
+    /**
+     * Came From
+     *
+     * Whose words its name, notes and hypothesis are when they are not its owner's: from a `file`, or from another `member`.
+     */
+    came_from?: 'file' | 'member' | null;
     check: FlowCheck;
     /**
      * When it decides and when it trades, the same in a test and the daily run.
@@ -31945,6 +32289,22 @@ export type SendResult = {
     message?: MessageView | null;
     queueItem?: QueueItemView | null;
     turn?: TurnRefView | null;
+};
+
+/**
+ * SentCopy
+ */
+export type SentCopy = {
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Path
+     *
+     * The page to pass on. It is shown once.
+     */
+    path: string;
 };
 
 /**
@@ -36332,6 +36692,24 @@ export type SystemSettingsView = {
      * REQ-DATA-GOV-4: the data sources, in words, recorded as a personal licence while sign-up is not closed and people reach the install from the internet. Empty: no warning.
      */
     licence_warning?: Array<string>;
+};
+
+/**
+ * TakenCopy
+ */
+export type TakenCopy = {
+    /**
+     * Draft Id
+     */
+    draft_id: string;
+    /**
+     * Missing Lists
+     */
+    missing_lists: Array<PrivateList>;
+    /**
+     * Name
+     */
+    name: string;
 };
 
 /**
@@ -72864,6 +73242,58 @@ export type GetBlockCatalogueResponses = {
 
 export type GetBlockCatalogueResponse = GetBlockCatalogueResponses[keyof GetBlockCatalogueResponses];
 
+export type FindBlocksData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Idea
+         *
+         * One part of an idea, in plain words.
+         */
+        idea: Array<string>;
+    };
+    url: '/api/studio/blocks/find';
+};
+
+export type FindBlocksErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type FindBlocksError = FindBlocksErrors[keyof FindBlocksErrors];
+
+export type FindBlocksResponses = {
+    /**
+     * Successful Response
+     */
+    200: FoundBlocks;
+};
+
+export type FindBlocksResponse = FindBlocksResponses[keyof FindBlocksResponses];
+
 export type GetStudioCapabilitiesData = {
     body?: never;
     path?: never;
@@ -72908,6 +73338,106 @@ export type GetStudioCapabilitiesResponses = {
 };
 
 export type GetStudioCapabilitiesResponse = GetStudioCapabilitiesResponses[keyof GetStudioCapabilitiesResponses];
+
+export type PreviewStrategyCopyData = {
+    body?: never;
+    path: {
+        /**
+         * Token
+         */
+        token: string;
+    };
+    query?: never;
+    url: '/api/studio/copies/{token}';
+};
+
+export type PreviewStrategyCopyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PreviewStrategyCopyError = PreviewStrategyCopyErrors[keyof PreviewStrategyCopyErrors];
+
+export type PreviewStrategyCopyResponses = {
+    /**
+     * Successful Response
+     */
+    200: CopyPreview;
+};
+
+export type PreviewStrategyCopyResponse = PreviewStrategyCopyResponses[keyof PreviewStrategyCopyResponses];
+
+export type TakeStrategyCopyData = {
+    body?: never;
+    path: {
+        /**
+         * Token
+         */
+        token: string;
+    };
+    query?: never;
+    url: '/api/studio/copies/{token}';
+};
+
+export type TakeStrategyCopyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type TakeStrategyCopyError = TakeStrategyCopyErrors[keyof TakeStrategyCopyErrors];
+
+export type TakeStrategyCopyResponses = {
+    /**
+     * Successful Response
+     */
+    201: TakenCopy;
+};
+
+export type TakeStrategyCopyResponse = TakeStrategyCopyResponses[keyof TakeStrategyCopyResponses];
 
 export type ListDraftsData = {
     body?: never;
@@ -73433,6 +73963,106 @@ export type CompareDraftVersionsResponses = {
 };
 
 export type CompareDraftVersionsResponse = CompareDraftVersionsResponses[keyof CompareDraftVersionsResponses];
+
+export type StopDraftCopiesData = {
+    body?: never;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/copies';
+};
+
+export type StopDraftCopiesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StopDraftCopiesError = StopDraftCopiesErrors[keyof StopDraftCopiesErrors];
+
+export type StopDraftCopiesResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type StopDraftCopiesResponse = StopDraftCopiesResponses[keyof StopDraftCopiesResponses];
+
+export type SendDraftCopyData = {
+    body: CopyRequest;
+    path: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/studio/drafts/{draft_id}/copies';
+};
+
+export type SendDraftCopyErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type SendDraftCopyError = SendDraftCopyErrors[keyof SendDraftCopyErrors];
+
+export type SendDraftCopyResponses = {
+    /**
+     * Successful Response
+     */
+    201: SentCopy;
+};
+
+export type SendDraftCopyResponse = SendDraftCopyResponses[keyof SendDraftCopyResponses];
 
 export type DisableDraftData = {
     body: StatusChangeRequest;
@@ -74796,6 +75426,253 @@ export type ImportDraftResponses = {
 };
 
 export type ImportDraftResponse = ImportDraftResponses[keyof ImportDraftResponses];
+
+export type ListFlowProposalsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Draft Id
+         */
+        draft_id: string;
+    };
+    url: '/api/studio/proposals';
+};
+
+export type ListFlowProposalsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListFlowProposalsError = ListFlowProposalsErrors[keyof ListFlowProposalsErrors];
+
+export type ListFlowProposalsResponses = {
+    /**
+     * Response Listflowproposals
+     *
+     * Successful Response
+     */
+    200: Array<FlowProposal>;
+};
+
+export type ListFlowProposalsResponse = ListFlowProposalsResponses[keyof ListFlowProposalsResponses];
+
+export type ProposeFlowEditsData = {
+    body: ProposeRequest;
+    path?: never;
+    query?: never;
+    url: '/api/studio/proposals';
+};
+
+export type ProposeFlowEditsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ProposeFlowEditsError = ProposeFlowEditsErrors[keyof ProposeFlowEditsErrors];
+
+export type ProposeFlowEditsResponses = {
+    /**
+     * Successful Response
+     */
+    201: FlowProposal;
+};
+
+export type ProposeFlowEditsResponse = ProposeFlowEditsResponses[keyof ProposeFlowEditsResponses];
+
+export type GetFlowProposalData = {
+    body?: never;
+    path: {
+        /**
+         * Proposal Id
+         */
+        proposal_id: string;
+    };
+    query?: never;
+    url: '/api/studio/proposals/{proposal_id}';
+};
+
+export type GetFlowProposalErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetFlowProposalError = GetFlowProposalErrors[keyof GetFlowProposalErrors];
+
+export type GetFlowProposalResponses = {
+    /**
+     * Successful Response
+     */
+    200: FlowProposal;
+};
+
+export type GetFlowProposalResponse = GetFlowProposalResponses[keyof GetFlowProposalResponses];
+
+export type AcceptFlowProposalData = {
+    body?: never;
+    path: {
+        /**
+         * Proposal Id
+         */
+        proposal_id: string;
+    };
+    query?: never;
+    url: '/api/studio/proposals/{proposal_id}/accept';
+};
+
+export type AcceptFlowProposalErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type AcceptFlowProposalError = AcceptFlowProposalErrors[keyof AcceptFlowProposalErrors];
+
+export type AcceptFlowProposalResponses = {
+    /**
+     * Successful Response
+     */
+    200: AcceptedProposal;
+};
+
+export type AcceptFlowProposalResponse = AcceptFlowProposalResponses[keyof AcceptFlowProposalResponses];
+
+export type RejectFlowProposalData = {
+    body?: never;
+    path: {
+        /**
+         * Proposal Id
+         */
+        proposal_id: string;
+    };
+    query?: never;
+    url: '/api/studio/proposals/{proposal_id}/reject';
+};
+
+export type RejectFlowProposalErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Code strategies are disabled
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RejectFlowProposalError = RejectFlowProposalErrors[keyof RejectFlowProposalErrors];
+
+export type RejectFlowProposalResponses = {
+    /**
+     * Successful Response
+     */
+    200: FlowProposal;
+};
+
+export type RejectFlowProposalResponse = RejectFlowProposalResponses[keyof RejectFlowProposalResponses];
 
 export type GetRuleSpecSchemaData = {
     body?: never;

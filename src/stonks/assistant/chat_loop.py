@@ -55,6 +55,7 @@ from stonks.assistant.turn.results import Results
 from stonks.assistant.turn.resumed import Resumed
 from stonks.assistant.turn.rules import Rules
 from stonks.assistant.turn.skill_steps import SkillSteps
+from stonks.assistant.turn.strategy_tests import StrategyTests
 from stonks.assistant.turn.tool_run import ToolRunner
 from stonks.assistant.turn.tool_steps import ToolSteps
 from stonks.assistant.turn.types import (
@@ -63,6 +64,7 @@ from stonks.assistant.turn.types import (
     CrossUser,
     Emit,
     ImagesFor,
+    Looks,
     ModelLoaded,
     NamesFor,
     Offered,
@@ -112,6 +114,7 @@ class ChatTurn:
         skill_loader: SkillLoader | None = None,
         confirm_details: ConfirmDetails | None = None,
         names_for: NamesFor | None = None,
+        looks: Looks | None = None,
     ) -> None:
         self.input = turn
         self.state = TurnState.start(turn.parent_id, turn.carried)
@@ -156,6 +159,7 @@ class ChatTurn:
         # how it ends
         self._checks = AnswerChecks(ctx, writer=self._writer, branch=self._branch)
         self._grounding = GroundingCheck(ctx, branch=self._branch, names_for=names_for)
+        tests = StrategyTests(ctx, writer=self._writer, branch=self._branch, looks=looks)
         self._closing = Closing(
             ctx,
             writer=self._writer,
@@ -163,10 +167,13 @@ class ChatTurn:
             checks=self._checks,
             grounding=self._grounding,
             branch=self._branch,
+            tests=tests,
         )
         # its tools
         self._offers = Offers(ctx, branch=self._branch, choose=offered)
-        rules = Rules(ctx, offers=self._offers, branch=self._branch, cross_user=cross_user)
+        rules = Rules(
+            ctx, offers=self._offers, branch=self._branch, cross_user=cross_user, tests=tests
+        )
         self._results = Results(ctx, rules=rules, branch=self._branch, suggest=suggest)
         cards = Cards(ctx, results=self._results, branch=self._branch, details=confirm_details)
         runner = ToolRunner(
@@ -185,6 +192,7 @@ class ChatTurn:
             runner=runner,
             closing=self._closing,
             session_check=session_check,
+            tests=tests,
         )
         # what can come before the first model call
         self._resumed = Resumed(

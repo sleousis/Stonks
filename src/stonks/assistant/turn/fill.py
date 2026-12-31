@@ -42,6 +42,14 @@ class Fill:
         key = draft_retry_key(self.ctx.input.conversation_id, asked_by, call.id)
         return {**arguments, "retry_key": key}
 
+    def asked(self, info: ToolInfo, arguments: dict[str, Any]) -> dict[str, Any]:
+        """The person's own newest words for a tool that checks them, so what
+        they asked for is never the model's version of it (REQ-FLOW-AI-2)."""
+        if "asked" not in ((info.parameters or {}).get("properties") or {}):
+            return arguments
+        words = "\n".join(self._branch.own_words())
+        return {**arguments, "asked": words[-8_000:]} if words else arguments
+
     def research_model(self, info: ToolInfo, arguments: dict[str, Any]) -> None:
         """A research session the chat starts runs on the chat's model, so
         the research loop's training-cutoff rule is that model's

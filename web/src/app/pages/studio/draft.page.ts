@@ -32,6 +32,7 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { BlockUpgrades } from './block-upgrades';
+import { DescribeLink } from './describe-link';
 import { DraftExport } from './draft-export';
 import { DraftHistory } from './draft-history';
 import { DraftShip } from './draft-ship';
@@ -81,6 +82,7 @@ function isMoved(err: unknown): boolean {
     DraftShip,
     DraftHistory,
     BlockUpgrades,
+    DescribeLink,
     DraftExport,
     AgoPipe,
     TranslatePipe,
@@ -123,6 +125,25 @@ export class DraftPage {
   );
   /** Drafts a chat made, for their Created by assistant line (CHAT-TOOL-10). */
   protected readonly origins = assistantOrigins('strategy_draft');
+  /** The assistant's newest suggestion for this draft that waits for an answer. */
+  private readonly suggestions = resource({
+    params: () => {
+      const d = this.draft();
+      return d?.kind === 'rule' ? { id: d.id } : undefined;
+    },
+    loader: async ({ params }) => {
+      try {
+        return await this.studio.suggestions(params.id);
+      } catch {
+        return []; // The draft works without it.
+      }
+    },
+  });
+  protected readonly waiting = computed(() =>
+    this.suggestions.hasValue()
+      ? (this.suggestions.value().find((s) => !s.missing.length && !s.out_of_date) ?? null)
+      : null,
+  );
   protected readonly isCode = computed(() => this.draft()?.kind === 'code');
   protected readonly isRule = computed(() => this.draft()?.kind === 'rule');
 

@@ -61,7 +61,7 @@ def changes(before: FlowDocument, after: FlowDocument) -> list[Change]:
     and the order of the blocks change nothing, so they are not named."""
     old = {b.id: b for b in before.blocks}
     new = {b.id: b for b in after.blocks}
-    name_old, name_new = _names(before), _names(after)
+    name_old, name_new = names_of(before), names_of(after)
     out: list[Change] = []
     for i, b in new.items():
         was = old.get(i)
@@ -85,7 +85,7 @@ def changes(before: FlowDocument, after: FlowDocument) -> list[Change]:
     return out
 
 
-def _names(document: FlowDocument) -> dict[str, Words]:
+def names_of(document: FlowDocument) -> dict[str, Words]:
     """What each block is called here. Two blocks of one name say their
     length or, without one, their id."""
     plain = {b.id: _plain_name(b) for b in document.blocks}

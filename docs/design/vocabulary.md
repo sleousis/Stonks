@@ -109,6 +109,12 @@ A strategy drawn in Build a strategy is made of blocks. The words of each block,
 | Undo, Redo | Αναίρεση, Επανάληψη | Takes back the last change to the steps, or does it again. |
 | Try another idea | Δοκιμάστε άλλη ιδέα | On the first visit, beside the template it opened. |
 | Buy the dip in strong stocks, Ride the trend, Buy a new high, Good companies at a fair price | See the templates | Starting ideas, titled by idea. Never by a past return. |
+| Suggestion | Πρόταση | A change the assistant would make to a strategy. Nothing changes until it is accepted. Never "proposal" or "diff". |
+| Before, After | Πριν, Μετά | The two sides of a suggestion on the map. |
+| Added, Changed, Removed | See the map | What a suggestion does to a block. |
+| Picked by the assistant, not by you | See the suggestion | Values the assistant chose because the idea did not say. |
+| Built by another member | See the copy | A strategy that came as a copy. The sender is not named. |
+| Trying out | See the Studio | Building by describing with a model that has not passed the cases yet. |
 
 The Studio never shows node, edge, port, graph, DAG, schema, lineage or hash, never calls a block value live and never uses Follow for picking a stock. `tests/unit/flow/test_studio_words.py` fails on them.
 

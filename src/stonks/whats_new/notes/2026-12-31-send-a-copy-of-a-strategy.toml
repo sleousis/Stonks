@@ -1,0 +1,10 @@
+kind = "new"
+link = "/studio"
+
+[title]
+en = "Send a copy of a strategy to another member"
+el = "Στείλτε αντίγραφο μιας στρατηγικής σε άλλο μέλος"
+
+[body]
+en = "In the Studio you can make a link that gives another member their own copy of your strategy. It opens once and stops after 7 days. You see first what goes along, and your notes stay out unless you add them."
+el = "Στο Studio μπορείτε να φτιάξετε έναν σύνδεσμο που δίνει σε άλλο μέλος δικό του αντίγραφο της στρατηγικής σας. Ανοίγει μία φορά και σταματά μετά από 7 ημέρες. Βλέπετε πρώτα τι περιλαμβάνει, και οι σημειώσεις σας μένουν έξω εκτός αν τις προσθέσετε."

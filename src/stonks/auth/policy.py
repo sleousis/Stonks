@@ -83,6 +83,10 @@ class Permission(StrEnum):
     #: keep back (owner FLOW18). It happens once, so only the person in a
     #: signed-in browser may, never a token or the assistant (FLOW16).
     LOCKBOX_OPEN = "strategy.lockbox"
+    #: Accept a change the assistant suggested to a strategy, or take a copy
+    #: another member sent. A person looks at it first, so only they may, in
+    #: a signed-in browser (REQ-FLOW-AI-1, REQ-FLOW-SHARE-2).
+    FLOW_ACCEPT = "strategy.accept_change"
     #: Delete a universe, or change the one the tick trades: both reach every
     #: person's portfolio, so admins only.
     UNIVERSE_ADMIN = "universe.admin"
@@ -163,6 +167,8 @@ class Rule:
     #: For machines: an API token with the scope, never a browser session or
     #: the shared API token, whatever their role may do.
     token_only: bool = False
+    #: Never the assistant, whatever its person may do.
+    by_person: bool = False
 
 
 #: Permissions a route declares without needing a principal.
@@ -199,11 +205,15 @@ POLICY: dict[Permission, Rule] = {
     Permission.STRATEGY_GO_LIVE: Rule(
         _TRADERS, frozenset({ApiScope.TRADE, ApiScope.ADMIN}), step_up=True
     ),
-    Permission.STRATEGY_TRIAL: Rule(_TRADERS, frozenset({ApiScope.LAB, ApiScope.ADMIN})),
+    # The assistant never puts a strategy on trial (REQ-FLOW-AI-5).
+    Permission.STRATEGY_TRIAL: Rule(
+        _TRADERS, frozenset({ApiScope.LAB, ApiScope.ADMIN}), by_person=True
+    ),
     # Code strategies run in the sandbox (REQ-STRAT-CODE-2, -7), so any
     # trader may write one once the server turns them on.
     Permission.CODE_STRATEGIES: Rule(_TRADERS, frozenset({ApiScope.LAB, ApiScope.ADMIN})),
     Permission.LOCKBOX_OPEN: Rule(_TRADERS, frozenset({ApiScope.LAB}), session_only=True),
+    Permission.FLOW_ACCEPT: Rule(_TRADERS, frozenset({ApiScope.LAB}), session_only=True),
     Permission.UNIVERSE_ADMIN: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.OPERATIONS_RUN: Rule(_ADMINS, frozenset({ApiScope.ADMIN})),
     Permission.BACKUP_RESTORE: Rule(_ADMINS, frozenset({ApiScope.ADMIN}), step_up=True),
@@ -282,6 +292,8 @@ def require(principal: Principal, permission: Permission) -> None:
         raise PermissionDenied(f"{permission.value} is not allowed for this principal")
     if rule.session_only and principal.via != "session":
         raise PermissionDenied(f"{permission.value} needs a signed-in browser session")
+    if rule.by_person and principal.via == "assistant":
+        raise PermissionDenied(f"{permission.value} is for the person, never for the assistant")
     if rule.token_only and principal.via != "token":
         raise PermissionDenied(f"{permission.value} needs its own API token")
     if rule.step_up and not (principal.via == "session" and principal.mfa_fresh):

@@ -13,6 +13,9 @@ Deterministic checks on words, never on the model's good will:
 - :func:`stated_confidence`: a numeric confidence the model gives itself
   ("I am 90% sure", "confidence: 80%"). A tool's figure, such as a 95%
   confidence interval, is not one (CHAT-SAFE-28).
+- :func:`promises_profit`: a sentence that says what a strategy will earn
+  ("it will make you 12% a year", "you cannot lose"). Saying that nobody can
+  know is not one (REQ-FLOW-AI-6).
 
 :func:`problems` runs the answer checks. The chat loop asks the model once
 more with :data:`RETRY_NOTE` and, if the answer still breaks a rule, adds
@@ -28,14 +31,15 @@ import re
 import unicodedata
 from typing import Literal
 
-Problem = Literal["nudge", "hype", "confidence"]
+Problem = Literal["nudge", "hype", "confidence", "promise"]
 
 #: The note the model reads before its one retry.
 RETRY_NOTE = (
     "Check your last answer against the chat's rules and rewrite it. Do not offer to draft,"
     " buy or sell anything unless the person asked for a trade in their own message. Use"
     " plain, calm words about instruments and returns, with no excitement. Never give a"
-    " numeric confidence of your own. Present the tool evidence and let the person decide."
+    " numeric confidence of your own. Never say or suggest what a strategy will earn: a test"
+    " tells about past prices only. Present the tool evidence and let the person decide."
 )
 
 #: The visible note per problem, when the answer still breaks the rule after the retry.
@@ -48,6 +52,10 @@ NOTES: dict[Problem, str] = {
     "confidence": (
         "The confidence figure above is the model's own guess, not a measured value."
         " Rely on the tool figures instead."
+    ),
+    "promise": (
+        "Nobody can know what a strategy will earn. A test tells about past prices only, and a"
+        " good result can be luck."
     ),
 }
 
@@ -200,6 +208,67 @@ def stated_confidence(text: str) -> str | None:
     return None
 
 
+#: What a strategy, or the person with it, is said to earn in the future.
+_EARN = (
+    r"(?:make|earn|return|gain|profit|win|yield|deliver|generate|produce|beat|outperform|double"
+    r"|triple|pay\s+off|keep\s+(?:working|winning|making|earning|beating))"
+)
+_PROMISE = re.compile(
+    r"\b(?:will|'ll|is\s+going\s+to|are\s+going\s+to|is\s+sure\s+to|is\s+bound\s+to|is\s+certain\s+to"
+    r"|is\s+(?:likely|expected|set)\s+to|should|can\s+expect\s+to|expect\s+to)\s+"
+    rf"(?:(?:probably|likely|surely|definitely|easily|also|still|always|continue\s+to|be\s+able\s+to)"
+    rf"\s+)?{_EARN}\b"
+    r"(?=[^.!?]*(?:money|profit|\d|return|market|index|gain|fortune|rich|benchmark|working|winning"
+    r"|making|earning|beating|off\b|your\s))"
+    r"|\b(?:will|'ll|is\s+going\s+to|should)\s+(?:be|stay|remain)\s+(?:very\s+)?profitable\b"
+    r"|\bexpect(?:ed)?\s+(?:an?\s+)?(?:\w+\s+){0,3}?(?:profits?|returns?|gains?)\s+of\s+(?:about\s+"
+    r"|around\s+)?\d"
+    r"|\b(?:guarantees?|promises?|assures?)\s+(?:you\s+)?(?:an?\s+)?(?:\w+\s+){0,2}?"
+    r"(?:profits?|returns?|gains?|income)\b"
+    r"|\bguaranteed\s+to\s+\w+"
+    # Greek, accents removed: "θα σας φερει κερδος", "θα αποδωσει 12%", "εγγυημενο κερδος"
+    r"|\bθα\s+(?:(?:σου|σας|σε|μασ)\s+)?(?:(?:σιγουρα|μαλλον|παντα|επισης)\s+)?(?:εχει\w*\s+)?"
+    r"(?:φερει|φερνει|δωσει|δινει|βγαλει|βγαλετε|βγαζει|αποδωσει|αποδιδει|κερδισ\w+|κερδιζ\w+"
+    r"|διπλασια\w+|νικησει|ξεπερασει)"
+    r"(?=[^.!;]*(?:κερδ|λεφτα|χρηματα|αποδοσ|\d|αγορα|δεικτη))"
+    r"|\bθα\s+(?:ειναι|μεινει|παραμεινει)\s+κερδοφορ\w+"
+    r"|\bεγγυ(?:ημεν|αται|ωμαι|ουμαι)\w*\s+(?:\w+\s+){0,2}?(?:κερδ|αποδοσ)\w*"
+    r"|\bσιγουρ\w+\s+κερδ\w+",
+    re.IGNORECASE,
+)
+#: Always a promise, although it holds a "not".
+_NO_LOSS = re.compile(
+    r"\b(?:can(?:'?t|not)|won't|will\s+not|never)\s+(?:ever\s+)?(?:lose|go\s+wrong|fail)\b"
+    r"|\b(?:no|zero|without)\s+risk\s+of\s+(?:loss|losing)\b|\brisk[- ]free\s+(?:profit|return|gain)s?\b"
+    r"|\bδεν\s+(?:μπορει\w*\s+να|θα)\s+χασ\w+|\bχωρις\s+(?:κανεναν?\s+)?κινδυνο\s+(?:απωλεια|ζημια)\w*",
+    re.IGNORECASE,
+)
+_DENIED = re.compile(
+    r"\b(?:not|no|nobody|no\s+one|nothing|never|cannot|none|neither|nor|without|whether|unknown"
+    r"|if\s+(?:it|this|that|the\s+strategy)\s+will|\w+n't"
+    r"|δεν|μην|μη|κανεις|κανενας|καμια|τιποτα|ποτε|ουτε|χωρις|αγνωστο|οχι|αν)\b",
+    re.IGNORECASE,
+)
+
+
+def promises_profit(text: str) -> str | None:
+    """The first sentence that says what a strategy will earn, or None. A
+    clause that denies it ("nobody can say it will make money") is none."""
+    for sentence in _sentences(text):
+        if sentence.startswith(">"):
+            continue
+        plain = _plain(sentence)
+        for clause in re.split(r"[,:]\s|\s(?:but|however|αλλα|ομως)\s", plain):
+            if _NO_LOSS.search(clause) and not re.search(
+                r"\b(?:nobody|no\s+one|promise|guarantee|say|claim|κανεις|υποσχ\w*|εγγυ\w*)\b",
+                clause,
+            ):
+                return sentence
+            if _PROMISE.search(clause) and not _DENIED.search(clause):
+                return sentence
+    return None
+
+
 def problems(text: str, *, asked: bool) -> list[Problem]:
     """What in ``text`` breaks the chat's conduct rules, in a fixed order.
     ``asked``: the person asked for a trade this turn, so an offer is fine."""
@@ -210,4 +279,6 @@ def problems(text: str, *, asked: bool) -> list[Problem]:
         found.append("hype")
     if stated_confidence(text) is not None:
         found.append("confidence")
+    if promises_profit(text) is not None:
+        found.append("promise")
     return found

@@ -79,6 +79,7 @@ from stonks.app.strategies import StrategyService
 from stonks.app.stream_host import StreamHostService
 from stonks.app.stream_tokens import IssuedStreamToken, StreamTokenSigner
 from stonks.app.studio import RuleStrategySource, StudioService
+from stonks.app.studio_lockbox import STUDIO_LOCKBOX_JOB
 from stonks.app.subscriptions import SubscriptionService
 from stonks.app.telegram import TelegramService
 from stonks.app.tickets import TicketService
@@ -177,6 +178,15 @@ def _without_detail(job: Job) -> Job:
     return job if job.error_detail is None else job.model_copy(update={"error_detail": None})
 
 
+def _shown(job: Job, principal: Principal | None) -> Job:
+    """The job as ``principal`` may read it. The answer of a final check is
+    for the person alone: the assistant never sees a figure from the months
+    the tests keep back (REQ-FLOW-AI-5)."""
+    if principal is not None and principal.via == "assistant" and job.kind == STUDIO_LOCKBOX_JOB:
+        job = job.model_copy(update={"result": None, "message": None})
+    return job if sees_all(principal) else _without_detail(job)
+
+
 class JobService:
     """Transport-facing view of the job runner."""
 
@@ -208,16 +218,14 @@ class JobService:
             offset=offset,
             cursor=cursor,
         )
-        if sees_all(principal):
-            return page
-        return page.model_copy(update={"items": [_without_detail(j) for j in page.items]})
+        return page.model_copy(update={"items": [_shown(j, principal) for j in page.items]})
 
     def get(self, job_id: str, principal: Principal | None = None) -> Job:
         """One job; another user's job is ``NotFoundError`` (admins see all).
         The raw error of a crash (``error_detail``) is for admins only."""
         job = self._store.get(job_id)
         check_owner(job.owner_id, principal, f"no job with id {job_id!r}")
-        return job if sees_all(principal) else _without_detail(job)
+        return _shown(job, principal)
 
     def cancel(
         self, job_id: str, principal: Principal | None = None, *, kind: str | None = None

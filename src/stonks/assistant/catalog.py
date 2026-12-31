@@ -174,11 +174,14 @@ CATEGORIES: dict[str, tuple[str, frozenset[str]]] = {
         ),
     ),
     "studio": (
-        "turn a plain-English idea into a rule strategy draft, validate it, backtest it",
+        "turn an idea in plain words into a strategy the person accepts, suggest a change to one, "
+        "backtest it",
         frozenset(
             {
-                "get_rule_schema",
-                "validate_rule_spec",
+                "find_strategy_blocks",
+                "propose_flow_edits",
+                "get_flow_proposal",
+                "get_draft_flow",
                 "list_studio_templates",
                 "get_studio_capabilities",
                 "create_draft",
@@ -273,16 +276,17 @@ DERIVED_ABOUT: dict[str, str] = {
 }
 
 #: Reads never derived, whatever their annotations say: other people's
-#: details an admin sees (CHAT-MCP-5), and a strategy as blocks, which the
-#: assistant reads and changes only from stage 4 of the visual Studio
-#: (docs/design/visual-studio.md), with its block values and test estimate.
+#: details an admin sees (CHAT-MCP-5), and the long forms of the Studio: the
+#: assistant finds blocks with ``find_strategy_blocks`` and suggests a change
+#: with ``propose_flow_edits``, which checks it.
 KEPT_OUT_READS: frozenset[str] = frozenset(
     {
         "list_signups",
         "get_block_catalogue",
         "get_flow_schema",
+        "get_rule_schema",
+        "validate_rule_spec",
         "check_flow",
-        "get_draft_flow",
         "get_strategy_flow",
         "get_flow_values",
         "estimate_draft_test",
@@ -378,6 +382,7 @@ def refused_argument(arguments: Mapping[str, Any]) -> str | None:
 RESEARCH_WRITES: frozenset[str] = frozenset(
     {
         "create_draft",
+        "propose_flow_edits",
         "validate_draft",
         "run_draft_backtest",
         "run_backtest",
@@ -385,6 +390,11 @@ RESEARCH_WRITES: frozenset[str] = frozenset(
         "draft_order",
     }
 )
+
+#: Writes that change nothing until the person accepts them, so text from
+#: outside cannot do harm through them (REQ-FLOW-AI-1, -7). They stay offered
+#: when such text locks the other writes (CHAT-SAFE-5).
+SUGGESTIONS: frozenset[str] = frozenset({"propose_flow_edits"})
 
 #: Writes that start a heavy job on the machine that hosts the model: a lab
 #: run, a sweep or a research session always waits on a preview with the
@@ -413,7 +423,9 @@ REVIEWED_WRITES: dict[str, str] = {
     "run_signal_ic": "a job owned by the person; an admin starts their own job only",
     "verify_lab_results": "reruns stored results as a job; asks first because it is heavy",
     "cancel_job": "an admin can cancel other people's jobs, so it always asks first",
-    "create_draft": "a draft owned by the person; a code draft asks first",
+    "create_draft": "a Python draft owned by the person, which asks first; rules are suggested",
+    "propose_flow_edits": "a suggestion for the person's own draft, admins included; it changes "
+    "nothing until they accept it in the Studio",
     "update_draft": "an admin can reach other people's drafts, so it always asks first",
     "validate_draft": "only checks a draft and stores the check on it",
     "run_draft_backtest": "a backtest of the person's own draft",
@@ -805,6 +817,10 @@ LABELS: dict[str, str] = {
     "create_price_alert": "Create a price alert",
     "update_price_alert": "Change a price alert",
     "delete_price_alert": "Delete a price alert",
+    "find_strategy_blocks": "Find blocks for the idea",
+    "propose_flow_edits": "Suggest a strategy",
+    "get_flow_proposal": "Read a suggestion",
+    "get_draft_flow": "Read a strategy's blocks",
     "get_rule_schema": "Read the rule format",
     "validate_rule_spec": "Check a rule strategy",
     "list_studio_templates": "List Studio templates",
@@ -885,8 +901,20 @@ def label(name: str) -> str:
     return words[:1].upper() + words[1:]
 
 
-def is_external(name: str) -> bool:
-    return name in EXTERNAL_TOOLS
+def is_external(name: str, result: Any = None) -> bool:
+    """Whether ``name`` returned text from outside: a tool that reads some,
+    or a strategy that came from a file or from another person
+    (REQ-FLOW-AI-7)."""
+    return name in EXTERNAL_TOOLS or _from_outside(result)
+
+
+def _from_outside(result: Any) -> bool:
+    if not isinstance(result, Mapping):
+        return False
+    rows = result.get("items")
+    return bool(result.get("came_from")) or (
+        isinstance(rows, list) and any(isinstance(r, Mapping) and r.get("came_from") for r in rows)  # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+    )
 
 
 def plan_items(arguments: Mapping[str, Any]) -> list[dict[str, str]] | str:

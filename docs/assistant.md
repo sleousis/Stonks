@@ -63,7 +63,10 @@ flowchart LR
 ## What it never does
 
 - It never registers, approves, swaps or retires a strategy or a model. It can
-  draft a Studio rule, and you decide what happens to the draft.
+  suggest changes to a strategy, and nothing changes until you accept them.
+- It never opens the final check of a strategy or reads its answer, and never
+  puts a strategy on trial.
+- It never promises profit. An answer that does gets one more try, then a note.
 - It never loads market data. Data updates and backfills are started by a person.
 - It reads your books and never writes on them: no journal notes or reviews,
   no deposits or withdrawals, no tax settings, no imports.
@@ -86,6 +89,28 @@ flowchart LR
   the tools and their annotations, is recorded with every turn.
 - `search_my_chats` searches your own earlier chats and gives a link to each
   match, so an answer can point you to where you talked about something.
+
+## Building a strategy by describing it
+
+Describe an idea in the chat, or use "Describe it to the assistant" in the
+Studio.
+
+1. The assistant says the idea back. When it does not say what to trade, when
+   to sell or how much to hold, it asks at most 3 questions with ready answers.
+2. It suggests small changes to the blocks. Open the suggestion to see the
+   strategy before and after, drawn, with every value it picked itself.
+3. Accept it or turn it down. Accepting is one step for Undo.
+
+When no block can do what you asked, it names the part and suggests nothing
+simpler. When it runs a test it says first how often the strategy was tested,
+and the answer lists every test it ran, the bad ones too. After 10 of its own
+tests of one strategy in a day it asks before each further one.
+
+A strategy that came from a file or another member holds someone else's words.
+The assistant reads them as data, and in that turn it can only suggest.
+
+"Trying out" beside the link means that the current model has not passed the
+strategy cases yet: `stonks assistant eval --building`.
 
 ## Honest answers
 

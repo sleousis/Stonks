@@ -1,0 +1,10 @@
+kind = "new"
+link = "/studio"
+
+[title]
+en = "Describe a strategy and see it drawn"
+el = "Περιγράψτε μια στρατηγική και δείτε τη σχεδιασμένη"
+
+[body]
+en = "Tell the assistant your idea in plain words, and it shows you the change drawn, before and after. Nothing changes until you accept. If part of the idea cannot be built yet, it says so."
+el = "Πείτε στον βοηθό την ιδέα σας με απλά λόγια, και σας δείχνει την αλλαγή σχεδιασμένη, πριν και μετά. Τίποτα δεν αλλάζει μέχρι να τη δεχτείτε. Αν ένα μέρος της ιδέας δεν μπορεί να φτιαχτεί ακόμη, το λέει."

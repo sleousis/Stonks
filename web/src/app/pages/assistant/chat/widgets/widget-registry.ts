@@ -2,6 +2,7 @@ import type { Type } from '@angular/core';
 
 import type { Widget } from '../../../../api/assistant-events';
 import { EmptyResult, acceptsEmpty } from './empty-result';
+import { FlowSuggestionWidget, acceptsFlowSuggestion } from './flow-suggestion-widget';
 import { PriceChartWidget, acceptsPriceChart } from './price-chart-widget';
 import { RunCardWidget, acceptsRunCard } from './run-card-widget';
 import { TableWidget, acceptsTable } from './table-widget';
@@ -23,6 +24,7 @@ export const WIDGETS: Readonly<Record<string, WidgetEntry>> = {
   pnl: { component: TableWidget, accepts: acceptsTable },
   table: { component: TableWidget, accepts: acceptsTable },
   run_card: { component: RunCardWidget, accepts: acceptsRunCard },
+  flow_suggestion: { component: FlowSuggestionWidget, accepts: acceptsFlowSuggestion },
   empty: { component: EmptyResult, accepts: acceptsEmpty },
 };
 

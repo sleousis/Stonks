@@ -46,6 +46,14 @@
         <app-status-pill status="pending" [label]="'Unsaved changes' | t" />
       }
       <app-assistant-origin [origin]="origins().get(d.id)" />
+      @if (d.came_from) {
+        <p class="came-from">
+          {{ (d.came_from === 'member' ? 'Built by another member' : 'Opened from a file') | t }}
+        </p>
+      }
+      @if (isRule() && canLab()) {
+        <app-describe-link [draftId]="d.id" [name]="d.name" />
+      }
     </div>
     <button
       actions
@@ -160,6 +168,15 @@
         </button>
       </div>
     </form>
+  }
+
+  @if (waiting(); as w) {
+    <div class="band suggestion" role="note">
+      <p>{{ 'The assistant suggests a change. Nothing changed yet.' | t }}</p>
+      <a class="btn btn-compact" [routerLink]="['/studio/suggestion', w.id]">
+        {{ 'See it before and after' | t }}
+      </a>
+    </div>
   }
 
   @if (exporting() && isRule()) {
