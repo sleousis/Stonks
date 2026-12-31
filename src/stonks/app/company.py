@@ -23,6 +23,7 @@ from pydantic import BaseModel
 
 from stonks.app.context import AppContext
 from stonks.app.errors import FieldError, NotFoundError
+from stonks.app.serialize import UtcDatetime
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK
@@ -206,7 +207,7 @@ class AnalystEstimate(BaseModel):
     #: The period as it stood when the estimate was seen.
     period: PeriodRelative
     #: When Stonks first saw it, null when nobody recorded that.
-    seen_at: datetime | None = None
+    seen_at: UtcDatetime | None = None
     eps_avg: float | None = None
     eps_low: float | None = None
     eps_high: float | None = None
@@ -409,9 +410,9 @@ class CompanyService:
         require(principal, Permission.READ)
         today = self._clock().date()
         if as_of is not None and as_of > today:
-            raise FieldError("as_of", "in_future", "Pick today or a day before it.")
+            raise FieldError("as_of", "invalid", "Pick today or a day before it.")
         if as_of is not None and as_of < FIRST_DAY:
-            raise FieldError("as_of", "too_early", "Pick a day from 1900 on.")
+            raise FieldError("as_of", "invalid", "Pick a day from 1900 on.")
         return today
 
 

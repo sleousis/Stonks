@@ -243,6 +243,7 @@ const PERIOD_WORDS: Record<AnalystEstimate['period'], string> = {
                   <app-data-table
                     [caption]="'Insider trades in {ticker}' | t: { ticker: ticker() }"
                     [rows]="trades()"
+                    urlKey="insiders"
                     [columns]="tradeColumns"
                     [pageSize]="10"
                   >
@@ -280,6 +281,7 @@ const PERIOD_WORDS: Record<AnalystEstimate['period'], string> = {
                     <app-data-table
                       [caption]="'Analyst ratings of {ticker}' | t: { ticker: ticker() }"
                       [rows]="analysts.value()!.ratings!"
+                      urlKey="ratings"
                       [columns]="ratingColumns"
                       [hoist]="false"
                     />
@@ -289,6 +291,7 @@ const PERIOD_WORDS: Record<AnalystEstimate['period'], string> = {
                     <app-data-table
                       [caption]="'Analyst estimates for {ticker}' | t: { ticker: ticker() }"
                       [rows]="analysts.value()!.estimates!"
+                      urlKey="estimates"
                       [columns]="estimateColumns"
                       [hoist]="false"
                     />
@@ -304,6 +307,7 @@ const PERIOD_WORDS: Record<AnalystEstimate['period'], string> = {
                   <app-data-table
                     [caption]="'Largest holders of {ticker}' | t: { ticker: ticker() }"
                     [rows]="holders.value()!.holders!"
+                    urlKey="holders"
                     [columns]="holderColumns"
                     [pageSize]="10"
                   />
