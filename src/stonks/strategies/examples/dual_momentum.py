@@ -58,6 +58,7 @@ _TICKER_PARAMS = ("us_equity", "ex_us_equity", "cash", "bond")
 
 class DualMomentum(BaseStrategy):
     id = "dual_momentum"
+    decides = "monthly"
     title = "Dual momentum"
     summary = (
         "Holds US or world stocks, whichever rose more over the past year, while they beat "

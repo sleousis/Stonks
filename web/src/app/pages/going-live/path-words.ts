@@ -19,8 +19,14 @@ const PATH_TITLES: Record<string, string> = {
   stage_live_small: msg('Real money stage (small)'),
 };
 
+/** The same two steps at an exchange with no paper account, by the server's title. */
+const PRACTICE_TITLES: Record<string, string> = {
+  'Practice stage': msg('Practice stage'),
+  'Practice sessions': msg('Practice sessions'),
+};
+
 export function pathTitle(item: Pick<PathItemView, 'key' | 'title'>): string {
-  const known = PATH_TITLES[item.key];
+  const known = PRACTICE_TITLES[item.title] ?? PATH_TITLES[item.key];
   return known ? t(known) : item.title;
 }
 
@@ -52,6 +58,8 @@ export const PATH_SENTENCES: readonly string[] = [
   msg('Every gate is behind you.'),
   msg('Starts once the portfolio is in broker paper.'),
   msg("Let the book trade at the broker's paper account each session."),
+  msg('Starts once the portfolio is in practice.'),
+  msg('Let the book practise each session. Nothing is sent to the exchange.'),
   msg('Every rehearsal passed at the broker.'),
   msg('Open the stage to see what each check needs.'),
 ];
@@ -77,10 +85,14 @@ export function pathDetail(item: PathItemView): string {
   if (item.key === 'paper_days' && counted && (count.n > 0 || item.detail.startsWith(PLAN_DAYS))) {
     where = t('{n} of {need} paper days.', { ...count, n: Math.min(count.n, count.need) });
   } else if (item.key === 'broker_paper_sessions' && counted && item.state !== 'later') {
-    where = t("{n} of {need} sessions at the broker's paper account.", {
+    const days = {
       ...count,
       n: item.state === 'done' ? Math.max(count.n, count.need) : count.n,
-    });
+    };
+    where =
+      item.title in PRACTICE_TITLES
+        ? t('{n} of {need} practice sessions.', days)
+        : t("{n} of {need} sessions at the broker's paper account.", days);
   } else if (item.key === 'recent_replay' && item.state === 'done' && item.value) {
     where = t('The last {n} sessions replay without a problem.', count);
   } else if (item.key.startsWith('stage_') && item.detail.startsWith(STILL_NEEDED)) {

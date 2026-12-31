@@ -28,10 +28,9 @@ import { DecisionPill } from '../decision-pill';
 
 type SortKey = NonNullable<NonNullable<GetLeaderboardData['query']>['sort']>;
 
-/** Never by return alone (REQ-STRAT-INV-8). */
+/** Never by a return or a Sharpe ratio (REQ-STRAT-INV-8, REQ-LEAD-LIB-3). */
 export const SORTS: readonly { id: SortKey; label: string }[] = [
   { id: 'verdict', label: msg('Verdict') },
-  { id: 'sharpe', label: msg('Risk-adjusted (Sharpe)') },
   { id: 'drawdown', label: msg('Smallest drop') },
   { id: 'trades', label: msg('Most trades') },
 ];

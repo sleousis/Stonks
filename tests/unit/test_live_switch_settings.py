@@ -31,15 +31,16 @@ def test_each_switch_is_an_editable_intraday_setting(base, key):
     assert apply_override(base, key, True) is not base
 
 
-def test_live_prices_and_intraday_trading_are_on_and_an_admin_turns_them_off(base):
-    """LEAD7: nobody needs an admin to start, the admin keeps the switch."""
+def test_live_trading_kinds_are_on_and_an_admin_turns_them_off(base):
+    """LEAD7 and LEAD23: nobody needs an admin to start, the admin keeps the
+    switch. Each portfolio still starts with no options level."""
     assert base.streaming.enabled and base.streaming.run_in_app and base.engine.enabled
-    assert not base.engine.books and not base.production.options.live
+    assert not base.engine.books and base.production.options.live
     out = base
-    for key, value in zip(SWITCHES, (False, False, True), strict=True):
-        out = apply_override(out, key, value)
+    for key in SWITCHES:
+        out = apply_override(out, key, False)
     assert not out.streaming.enabled and not out.engine.enabled
-    assert out.production.options.live
+    assert not out.production.options.live
 
 
 def _principal(role: str, *, fresh: bool) -> Principal:
@@ -87,8 +88,8 @@ def test_the_live_options_gate_reads_the_console_override(tmp_path, monkeypatch)
         f'[state]\npath = "{state_path.as_posix()}"\n'
         f'[lake]\npath = "{(tmp_path / "lake.duckdb").as_posix()}"\n'
     )
-    assert configured_live() is False
+    assert configured_live() is True  # on for everyone until an admin turns it off (LEAD23)
     with SqliteState(state_path) as state:
         state.migrate()
-        OverrideStore(state).set("production.options.live", True, actor="user:ada", reason="go")
-    assert configured_live() is True
+        OverrideStore(state).set("production.options.live", False, actor="user:ada", reason="stop")
+    assert configured_live() is False

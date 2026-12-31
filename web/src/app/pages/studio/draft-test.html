@@ -350,6 +350,9 @@
     }
     <div class="panel-body lab-options">
       <app-shared-history-note />
+      @if (isRule()) {
+        <app-tries-note />
+      }
       @if (draft().kind === 'rule') {
         <div class="field">
           <label for="t-hypothesis">

@@ -22,7 +22,7 @@ flowchart LR
   end
   subgraph P[Your portfolio's stage]
     direction LR
-    p0[Simulated] --> pr[Broker read-only] --> p1[Broker paper] --> p2[Real money, small] --> p3[Real money, full]
+    p0[Simulated] --> pr[Broker read-only] --> p1[Broker paper or Practice] --> p2[Real money, small] --> p3[Real money, full]
   end
 ```
 
@@ -40,6 +40,7 @@ flowchart LR
 | Portfolio stage | `sim_paper` | Simulated | Simulated fills only. |
 | | `gateway_readonly` | Broker read-only | Connected to the broker to read holdings, cash and prices and to reconcile. No order is sent. |
 | | `broker_paper` | Broker paper | The broker's paper account. No real money. |
+| | `exchange_practice` | Practice | Only at an exchange with no paper account: Stonks fills orders at the exchange's current prices. No real money. Greek: Εξάσκηση. |
 | | `live_small` | Real money, small | Real money with the allocation you set and tight caps. |
 | | `live_scale` | Real money, full | Real money at your full allocation. |
 
@@ -72,7 +73,7 @@ Whether a trade uses real money depends only on the **portfolio stage**. The fol
 | Live prices, live risk (not real money) | Real-time prices, current risk |
 | The path to real money for one portfolio | Going live (the checklist page) |
 | Live engine (the intraday engine page) | Intraday engine |
-| Studio (in the menu) | Build a strategy (the page keeps the title Studio) |
+| Studio (in the menu and as the page's title) | Strategy Studio. Build a strategy stays the words of a button that opens it |
 | Welcome, first-run guide | Get set up |
 | Check order, then a second confirm (manual orders) | Review order, one step |
 | Paper days: 4 of 20 | Your paper days: 4 of 20 |
@@ -82,13 +83,13 @@ Whether a trade uses real money depends only on the **portfolio stage**. The fol
 
 | Words people see | Meaning |
 |---|---|
-| Code strategy | A strategy written in Python in Build a strategy. |
+| Code strategy | A strategy written in Python in Strategy Studio. |
 | Sandbox | Where a code strategy runs: walled off from Stonks, the internet and everyone's data. |
 | Stopped: it ran too long | A code strategy step passed its time limit and was stopped. |
 
 ## Block words
 
-A strategy drawn in Build a strategy is made of blocks. The words of each block, in English and Greek, live in its own module in `src/stonks/strategies/flow/blocks/`, and `GET /api/studio/blocks` returns them. Never write a block's name, a setting or an error in the console.
+A strategy drawn in Strategy Studio is made of blocks. The words of each block, in English and Greek, live in its own module in `src/stonks/strategies/flow/blocks/`, and `GET /api/studio/blocks` returns them. Never write a block's name, a setting or an error in the console.
 
 | Words people see | Greek | Meaning |
 |---|---|---|

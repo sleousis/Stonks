@@ -47,6 +47,28 @@ describe('path words', () => {
     expect(pathLink('admin', 'pf_b')).toBeNull();
   });
 
+  it('names Practice at an exchange with no paper account (REQ-LEAD-COIN-18)', () => {
+    expect(pathTitle({ key: 'stage_broker_paper', title: 'Practice stage' })).toBe(
+      'Practice stage',
+    );
+    expect(pathTitle({ key: 'stage_broker_paper', title: 'Broker paper stage' })).toBe(
+      'Broker paper stage',
+    );
+    const sessions = {
+      key: 'broker_paper_sessions',
+      title: 'Practice sessions',
+      state: 'todo',
+      detail: 'Practice sessions: 3 of 20.',
+      action: 'Let the book practise each session. Nothing is sent to the exchange.',
+      place: 'stage',
+      value: 3,
+      required: 20,
+    } as Parameters<typeof pathDetail>[0];
+    expect(pathDetail(sessions)).toBe(
+      '3 of 20 practice sessions. Let the book practise each session. Nothing is sent to the exchange.',
+    );
+  });
+
   it('never claims a replay that did not run', () => {
     const off = { ...gate('recent_replay'), value: null, detail: 'The replay is switched off.' };
     expect(pathDetail(off)).toBe('The replay is switched off.');

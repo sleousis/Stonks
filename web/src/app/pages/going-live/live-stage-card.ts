@@ -31,7 +31,9 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import {
   CHECK_STATE_PILL,
   CHECK_STATE_WORDS,
+  type CheckState,
   type LiveStage,
+  STAGES,
   checkLabel,
   checkState,
   checkText,
@@ -47,6 +49,11 @@ import { SideTag } from '../../shared/ui/side-tag';
 import { previewOutcome } from './live-preview-panel';
 
 const REASON_MAX = 500;
+
+const ORDER_TYPE_WORDS: Record<string, string> = {
+  market: msg('Market order'),
+  limit: msg('Limit order'),
+};
 
 /** The gate's headline numbers, as label and value pairs. */
 export function gateFigures(report: GateReportView): { label: string; value: string }[] {
@@ -173,6 +180,11 @@ export class LiveStageCard {
     const s = this.current();
     if (s) this.stageChange.emit(s);
   });
+  /** The stages this portfolio walks: Practice in place of Broker paper at an
+   * exchange with no paper account. */
+  private readonly walked = computed<readonly LiveStage[]>(() =>
+    this.stage.hasValue() ? ((this.stage.value().path as LiveStage[]) ?? STAGES) : STAGES,
+  );
   protected readonly figures = computed(() =>
     this.report.hasValue() ? gateFigures(this.report.value()) : [],
   );
@@ -186,6 +198,36 @@ export class LiveStageCard {
     return dirtyReasons(day)
       .map((r) => t(r))
       .join(', ');
+  }
+
+  // ---- the exchange's own check of each order type (REQ-LEAD-COIN-18) ------
+
+  /** Only at Practice, and only where the exchange can check without placing. */
+  protected readonly orderChecks = computed(() => {
+    const oc = this.stage.hasValue() ? this.stage.value().order_checks : null;
+    return oc?.order_types.length ? oc : null;
+  });
+  protected readonly orderCheckRows = computed(() => {
+    const oc = this.orderChecks();
+    return (oc?.order_types ?? []).map((type) => {
+      const found = oc?.checks.find((c) => c.order_type === type) ?? null;
+      const state: CheckState = found ? (found.passed ? 'pass' : 'fail') : 'none';
+      return { type, label: ORDER_TYPE_WORDS[type] ?? type, found, state };
+    });
+  });
+  protected readonly checking = signal(false);
+
+  async checkOrders(): Promise<void> {
+    if (this.checking() || !this.canTrade()) return;
+    this.checking.set(true);
+    try {
+      this.stage.set(await this.live.checkOrders(this.portfolioId()));
+      this.report.reload();
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.checking.set(false);
+    }
   }
 
   // ---- moving up ----------------------------------------------------------
@@ -220,7 +262,11 @@ export class LiveStageCard {
       title: t('Move {name} to {stage}?', { name, stage: label }),
       message: to.live
         ? t('Real money moves from the next trading run, within the allocation you set.')
-        : t("Orders go to the broker's paper account from the next trading run."),
+        : target === 'exchange_practice'
+          ? t(
+              "Stonks fills orders itself at the exchange's current prices from the next trading run. No order is placed.",
+            )
+          : t("Orders go to the broker's paper account from the next trading run."),
       confirmLabel: t('Move to {stage}', { stage: label }),
       tone: to.live ? 'danger' : 'default',
       typedConfirmation: label,
@@ -273,7 +319,7 @@ export class LiveStageCard {
 
   protected readonly lower = computed(() => {
     const s = this.current();
-    return s ? lowerStages(s) : [];
+    return s ? lowerStages(s, this.walked()) : [];
   });
   protected readonly downTo = linkedSignal<LiveStage | null>(() => {
     const options = this.lower();

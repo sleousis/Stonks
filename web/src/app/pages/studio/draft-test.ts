@@ -19,6 +19,7 @@ import { Router } from '@angular/router';
 
 import { JobsApiService } from '../../api/jobs-api.service';
 import { FlowWhy } from './flow/flow-why';
+import { TriesNote } from './flow/tries-note';
 import { LabService } from '../../api/lab.service';
 import type {
   BacktestResult,
@@ -174,6 +175,7 @@ class DraftRun<T, B> {
     PracticeNote,
     TestCheckNote,
     TranslatePipe,
+    TriesNote,
   ],
   templateUrl: './draft-test.html',
   styleUrl: './draft-test.scss',

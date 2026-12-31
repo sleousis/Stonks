@@ -1,6 +1,8 @@
 """Options research routes (roadmap 17.6): stored chains with Greeks, the
-options strategies and structures, a structure's payoff, and options
-backtest jobs. Research only: nothing here trades options."""
+options strategies and structures, a structure's payoff, options backtest
+jobs, and the strategies that run each day on paper. Nothing here opens a
+real position: that starts under ``/api/portfolios/{id}/live/options``
+(``routers/live.py``) with a fresh second factor."""
 
 from __future__ import annotations
 
@@ -22,6 +24,13 @@ from stonks.api.mounts import Mount
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.jobs import Job
+from stonks.app.option_strategies import (
+    OptionRunView,
+    OptionStrategiesDayRequest,
+    OptionStrategiesDayView,
+    StartPaperRun,
+    StopRun,
+)
 from stonks.app.options import (
     OPTIONS_BACKTEST_JOB,
     CoveredCallsView,
@@ -188,6 +197,85 @@ def get_backtest_result(
     """The result of a succeeded options backtest job (409 until it has
     succeeded)."""
     return services.jobs.typed_result(job_id, OPTIONS_BACKTEST_JOB, OptionsBacktestView, principal)
+
+
+# ---- strategies that run each day (REQ-LEAD-OPT-1) --------------------------------------
+
+_RunId = Annotated[str, Path(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_]+$")]
+
+
+@router.get(
+    "/runs",
+    response_model=Page[OptionRunView],
+    operation_id="listOptionRuns",
+    dependencies=needs(Permission.READ),
+)
+def list_option_runs(
+    services: ServicesDep,
+    principal: PrincipalDep,
+    page: PageDep,
+    portfolio_id: Annotated[str | None, Query(max_length=64)] = None,
+) -> Page[OptionRunView]:
+    """Your options strategies that run each day, on paper or with real
+    money: the last days, the orders with the worst loss of each, and what
+    is still missing before real money."""
+    return page_of(services.option_strategies.runs(principal, portfolio_id=portfolio_id), page)
+
+
+@router.post(
+    "/runs",
+    response_model=OptionRunView,
+    status_code=201,
+    operation_id="startOptionPaperRun",
+    dependencies=needs(Permission.PAPER_MANAGE),
+)
+def start_option_paper_run(
+    body: StartPaperRun, services: ServicesDep, principal: PrincipalDep
+) -> OptionRunView:
+    """Run an options strategy on paper each day, in a simulated portfolio
+    of its own. It opens positions through the same checks, risk rules and
+    tickets as real money. Without ``portfolio_id`` a portfolio is made."""
+    return services.option_strategies.start_paper(principal, body)
+
+
+@router.post(
+    "/runs/evaluate",
+    response_model=OptionStrategiesDayView,
+    operation_id="evaluateOptionRuns",
+    dependencies=needs(Permission.OPERATIONS_RUN),
+)
+def evaluate_option_runs(
+    services: ServicesDep,
+    principal: PrincipalDep,
+    body: OptionStrategiesDayRequest | None = None,
+) -> OptionStrategiesDayView:
+    """One day of every running options strategy, now (the scheduler runs
+    this after the option chains are stored). A day is done once."""
+    return services.option_strategies.run_day(principal, body.as_of if body else None)
+
+
+@router.get(
+    "/runs/{run_id}",
+    response_model=OptionRunView,
+    operation_id="getOptionRun",
+    dependencies=needs(Permission.READ),
+)
+def get_option_run(run_id: _RunId, services: ServicesDep, principal: PrincipalDep) -> OptionRunView:
+    return services.option_strategies.run(principal, run_id)
+
+
+@router.post(
+    "/runs/{run_id}/stop",
+    response_model=OptionRunView,
+    operation_id="stopOptionRun",
+    dependencies=needs(Permission.PAPER_MANAGE),
+)
+def stop_option_run(
+    run_id: _RunId, body: StopRun, services: ServicesDep, principal: PrincipalDep
+) -> OptionRunView:
+    """Stop a strategy with a reason. Nothing new opens, and its open
+    positions still close before their expiry."""
+    return services.option_strategies.stop(principal, run_id, body)
 
 
 #: The routers this module adds and their auth group (stonks.api.mounts).

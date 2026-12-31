@@ -3,13 +3,24 @@ plan shows the smallest conversion fee first (REQ-LEAD-COST-3)."""
 
 from __future__ import annotations
 
+from dataclasses import replace
+from types import SimpleNamespace
+
 import pytest
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.types import Order
-from stonks.execution.brokers.base import BatchFunder, OrderRejectedError, broker_capabilities
+from stonks.execution.brokers.base import (
+    BatchFunder,
+    OrderRejectedError,
+    StageRefusedError,
+    broker_capabilities,
+)
 from stonks.execution.brokers.ibkr.broker import IbkrBroker
 from stonks.execution.fx_conversion import FxConversionSettings, FxFunding, needs_by_currency
 from stonks.portfolio.contributions import ContributionLine, ContributionPlan
+from stonks.production import submit
+from stonks.production.live.stage_guard import guard_live_stage
 from stonks.production.plan_checks import estimate_plan_cost
 from tests.unit.test_fx_conversion import eur_gateway
 
@@ -158,3 +169,118 @@ def test_without_convert_prefunding_does_nothing():
     gw = eur_gateway()
     IbkrBroker(gw, mode="paper").prefund([_buy("d-AAPL", "AAPL.US", 2.0, 200.0)], "d")
     assert gw.sent == []
+
+
+# ---- the submit window funds a plan date once --------------------------------------------
+
+
+def _ticket(client_id: str, ticker: str, plan: str | None = "p1", side: str = "buy"):
+    why = {"plan_id": plan, "due_date": "2027-01-04"} if plan else {}
+    order = Order(client_id=client_id, ticker=ticker, side=side, quantity=1.0, decision_price=10.0,
+                  decision_context=why)  # fmt: skip
+    return SimpleNamespace(id=f"t-{client_id}", client_id=client_id, order=order)
+
+
+class _Funder:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.calls: list[tuple[str, list[str]]] = []
+        self.error = error
+
+    def prefund(self, orders, group_id):
+        self.calls.append((group_id, [o.client_id for o in orders]))
+        if self.error is not None:
+            raise self.error
+
+
+@pytest.fixture
+def ended(monkeypatch):
+    """The tickets the funding step ended, and no order sent before."""
+    out: list[tuple[str, str]] = []
+    monkeypatch.setattr(submit, "current_state", lambda _s, _c: None)
+    monkeypatch.setattr(
+        submit, "set_ticket_status", lambda _s, i, status, **_kw: out.append((i, status))
+    )
+    return out
+
+
+def _fund(broker, tickets, halted=lambda _t: False):
+    return submit._fund_plan_dates(None, broker, tickets, halted, SYSTEM_CLOCK)
+
+
+def test_each_plan_date_is_funded_once_before_its_buys(ended):
+    broker = _Funder()
+    tickets = [
+        _ticket("a", "AAPL.US"),
+        _ticket("b", "MSFT.US"),
+        _ticket("c", "SPY.US", plan="p2"),
+        _ticket("d", "QQQ.US", plan=None),
+        _ticket("e", "AAPL.US", side="sell"),
+    ]
+    assert _fund(broker, tickets) == {}
+    assert broker.calls == [("plan-p1-2027-01-04", ["a", "b"]), ("plan-p2-2027-01-04", ["c"])]
+
+
+def test_a_refused_conversion_ends_every_buy_of_that_date_only(ended):
+    broker = _Funder(OrderRejectedError("the conversion did not fill"))
+    assert _fund(broker, [_ticket("a", "AAPL.US"), _ticket("b", "MSFT.US")]) == {
+        "t-a": "failed",
+        "t-b": "failed",
+    }
+    assert ended == [("t-a", "failed"), ("t-b", "failed")]
+
+
+def test_a_broker_that_does_not_answer_leaves_the_buys_for_the_next_pass(ended):
+    assert _fund(_Funder(TimeoutError("no answer")), [_ticket("a", "AAPL.US")]) == {"t-a": "held"}
+    assert ended == []
+
+
+def test_a_halted_date_converts_nothing(ended):
+    broker = _Funder()
+    assert _fund(broker, [_ticket("a", "AAPL.US")], halted=lambda _t: True) == {}
+    assert broker.calls == []
+
+
+def test_a_broker_that_converts_nothing_is_not_asked(ended):
+    assert _fund(object(), [_ticket("a", "AAPL.US")]) == {}
+
+
+def test_a_book_that_may_not_open_positions_converts_nothing():
+    broker = _Funder()
+    broker.place_order = lambda _o: None  # type: ignore[attr-defined]
+    broker.real_money = True  # type: ignore[attr-defined]
+    guard_live_stage(broker, lambda: "broker_paper")
+    with pytest.raises(StageRefusedError):
+        broker.prefund([_buy("d", "AAPL.US", 1.0, 10.0)], "d")
+    assert broker.calls == []
+
+
+# ---- what a conversion really cost (REQ-LEAD-COST-4) -------------------------------------
+
+
+def _reported(monkeypatch, amount: float | None) -> list:
+    gw = eur_gateway()
+    if amount is not None:
+        real = gw.executions
+
+        def executions():
+            return [
+                replace(e, commission=amount, commission_currency="EUR")
+                if e.contract.sec_type == "CASH"
+                else e
+                for e in real()
+            ]
+
+        monkeypatch.setattr(gw, "executions", executions)
+    records: list = []
+    _broker(gw, records).prefund([_buy("d-AAPL", "AAPL.US", 2.0, 200.0)], "d")
+    return records
+
+
+def test_the_brokers_own_commission_is_kept_with_the_conversion(monkeypatch):
+    [rec] = _reported(monkeypatch, 1.85)
+    assert (rec["commission"], rec["commission_currency"]) == (1.85, "EUR")
+
+
+def test_a_commission_that_was_not_reported_is_left_out(monkeypatch):
+    [rec] = _reported(monkeypatch, None)
+    assert "commission" not in rec and rec["status"] == "filled"

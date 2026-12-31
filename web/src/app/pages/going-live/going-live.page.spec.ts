@@ -10,6 +10,7 @@ import { serverSaysMoved } from '../../../testing/console-events';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { PATH_KEYS, pathView, walkedPath } from '../../../testing/path-fixtures';
 import { book } from '../../../testing/portfolio-fixtures';
+import { STAGES } from '../../shared/live-stages';
 import { RiskLimitsPanel } from '../../shared/ui/risk-limits-panel';
 import { GoingLivePage } from './going-live.page';
 import { LiveRecordCard } from './live-record-card';
@@ -102,11 +103,12 @@ describe('GoingLivePage', () => {
     await settle();
   }
 
-  async function answerBroker(realMoney = false) {
+  async function answerBroker(realMoney = false, path = STAGES, stage = 'broker_paper') {
     await answerPath('pf_b', realMoney ? walkedPath() : pathView());
     (await nextRequest(http, '/api/portfolios/pf_b/live/stage')).flush({
       portfolio_id: 'pf_b',
-      stage: realMoney ? 'live_small' : 'broker_paper',
+      stage: realMoney ? 'live_small' : stage,
+      path,
       next_stage: realMoney ? 'live_scale' : 'live_small',
       real_money: realMoney,
       history: [],
@@ -142,6 +144,24 @@ describe('GoingLivePage', () => {
     });
     await settle();
   }
+
+  it('walks Practice in place of Broker paper at an exchange with none (REQ-LEAD-COIN-18)', async () => {
+    const el = await render();
+    await answerBroker(
+      false,
+      ['sim_paper', 'gateway_readonly', 'exchange_practice', 'live_small', 'live_scale'],
+      'exchange_practice',
+    );
+    const labels = [...el.querySelectorAll('.stages .stage-label')].map((s) => s.textContent);
+    expect(labels.map((l) => l?.trim())).toEqual([
+      'Simulated',
+      'Broker read-only',
+      'Practice',
+      'Real money, small',
+      'Real money, full',
+    ]);
+    expect(el.querySelector('.stages [aria-current="step"]')!.textContent).toContain('Practice');
+  });
 
   it('says so when a step cannot be checked, and checks again on Try again', async () => {
     const el = await render();

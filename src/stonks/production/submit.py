@@ -38,6 +38,10 @@ For each portfolio with tickets due:
    a TWAP or VWAP ticket becomes a parent whose child slices the
    ``algo_slices`` job sends (``production.algo_slices``), and an
    Adaptive ticket goes out as a plain order.
+   An option order that opens a position gets a last look
+   (``options/live/submit_checks.py``): its strategy still runs and still
+   has its evidence, and an EU or UK retail buy has its key information
+   document. One that fails it is never sent (REQ-LEAD-OPT-2, -4).
 7. Live option combos (roadmap 17.8): the tickets of a multi-leg combo
    are sent together as one order (the broker's ``place_combo``), and
    only when every leg's ticket is sendable. Option tickets skip the gap
@@ -64,7 +68,9 @@ from stonks.core.progress import counted
 from stonks.core.protocols import Broker
 from stonks.core.types import Order
 from stonks.execution.brokers.base import (
+    BatchFunder,
     NativeAlgoBroker,
+    OrderRejectedError,
     OrderStateSource,
     Quote,
     QuoteSource,
@@ -72,6 +78,7 @@ from stonks.execution.brokers.base import (
 )
 from stonks.execution.order_state import TERMINAL, current_state
 from stonks.execution.reconcile import never_arrived
+from stonks.execution.refusals import rejection_words
 from stonks.execution.send import SendResult, send_one
 from stonks.logging import get_logger
 from stonks.plans.guard import active_plans
@@ -371,6 +378,8 @@ def _submit_with(
         " FROM portfolios p LEFT JOIN users u ON u.id = p.owner_id WHERE p.id = ?",
         [portfolio_id],
     )
+    from stonks.options.live.submit_checks import option_refusals
+
     owner = rows[0] if rows else None
     stops = _stops_now(state, portfolio_id, owner, clock)
     sendable = [t for t in tickets if not stops.holds(t)]
@@ -378,7 +387,12 @@ def _submit_with(
     if held:
         log.warning("submit.held_by_halt", held=held)
 
-    sendable, combos, combo_held = split_combos(sendable)
+    refused = option_refusals(state, portfolio_id, sendable)
+    for ticket in [t for t in sendable if t.id in refused]:
+        log.warning("submit.option_refused", ticket_id=ticket.id, reason=refused[ticket.id])
+        set_ticket_status(state, ticket.id, "failed", now=clock.now(), reason=refused[ticket.id])
+    held += len(refused)
+    sendable, combos, combo_held = split_combos([t for t in sendable if t.id not in refused])
     held += combo_held
     stock_like = [t for t in sendable if not is_option_id(t.ticker)]
     limit = gap_limit(_price_band(run.risk, owner))
@@ -402,6 +416,9 @@ def _submit_with(
     unknown_held: list[str] = []
     halted_late = 0
 
+    def stops_now(ticket: Ticket) -> bool:
+        return _stops_now(state, portfolio_id, owner, clock).holds(ticket)
+
     def _waits(order: list[Ticket]) -> bool:
         nonlocal halted_late
         # read before each send: a kill switch pressed during this pass
@@ -420,8 +437,17 @@ def _submit_with(
         return True
 
     sent = failed = 0
+    unfunded = _fund_plan_dates(
+        state, broker, [t for t in sendable if t.client_id not in reasons], stops_now, clock
+    )
     for ticket in sendable:
-        if ticket.client_id in reasons or _waits([ticket]):
+        if ticket.client_id in reasons:
+            continue
+        if ticket.id in unfunded:
+            failed += unfunded[ticket.id] == "failed"
+            held += unfunded[ticket.id] == "held"
+            continue
+        if _waits([ticket]):
             continue
         calendar = ticket_calendar(run.live.submit, ticket.ticker)
         outcome = _send(
@@ -446,6 +472,46 @@ def _submit_with(
         unknown_held=tuple(unknown_held),
         report_id=report_id,
     )
+
+
+def _fund_plan_dates(
+    state: SqliteState,
+    broker: Broker,
+    tickets: Sequence[Ticket],
+    halted: Callable[[Ticket], bool],
+    clock: Clock,
+) -> dict[str, Literal["failed", "held"]]:
+    """Make the money of each plan date ready in one step before its buys go
+    out, so the date converts at most once per currency (REQ-LEAD-COST-3).
+    Returns the tickets that must not go out, and whether they are over: a
+    broker that refuses the conversion ends them, as it ends a single buy
+    without its money, and a broker that gave no answer leaves them for the
+    next pass. A date whose buys are halted converts nothing."""
+    if not isinstance(broker, BatchFunder):
+        return {}
+    dates: dict[str, list[Ticket]] = {}
+    for t in tickets:
+        why = t.order.decision_context or {}
+        plan_id, due = why.get("plan_id"), why.get("due_date")
+        if plan_id and due and t.order.side == "buy" and current_state(state, t.client_id) is None:
+            dates.setdefault(f"plan-{plan_id}-{due}", []).append(t)
+    out: dict[str, Literal["failed", "held"]] = {}
+    for group, buys in sorted(dates.items()):
+        buys = [t for t in buys if not halted(t)]
+        if not buys:
+            continue
+        try:
+            broker.prefund([t.order for t in buys], group)
+        except OrderRejectedError as exc:
+            _log.warning("submit.plan_date_unfunded", group=group, error=str(exc))
+            words = rejection_words(exc)
+            for t in buys:
+                set_ticket_status(state, t.id, "failed", now=clock.now(), reason=words)
+                out[t.id] = "failed"
+        except Exception as exc:
+            _log.warning("submit.plan_date_no_answer", group=group, error=str(exc))
+            out |= {t.id: "held" for t in buys}
+    return out
 
 
 def _gate_reason(gate: CheckResult) -> str:

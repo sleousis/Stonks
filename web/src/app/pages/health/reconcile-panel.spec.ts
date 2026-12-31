@@ -147,6 +147,19 @@ describe('ReconcilePanel', () => {
     expect(el.textContent).not.toContain('pf_');
   });
 
+  it('names the part below one share to sell at the broker (REQ-LEAD-BUY-10)', async () => {
+    const held = report({
+      external: { positions: {}, orders: [], fractions: { 'SXR8.XETRA': 0.3512 } },
+    });
+    const el = await render([held, report({ id: 'rec_3' })]);
+    const [first, second] = [...el.querySelectorAll('.report')];
+    const parts = first.querySelector('.parts')!.textContent!.replace(/\s+/g, ' ');
+    expect(parts).toContain('Sell this part at your broker');
+    expect(parts).toContain('SXR8.XETRA');
+    expect(parts).toContain('0.3512');
+    expect(second.querySelector('.parts')).toBeNull();
+  });
+
   it('stays hidden while there is no report', async () => {
     const el = await render([]);
     expect(el.querySelector('section')).toBeNull();

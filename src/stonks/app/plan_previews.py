@@ -16,6 +16,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from stonks.accounts import Portfolio as AccountPortfolio
+from stonks.app import plan_costs
 from stonks.app.context import AppContext
 from stonks.app.errors import ConflictError, ValidationError
 from stonks.app.plan_actions import AppPlanActions, paper_portfolio_id
@@ -25,13 +26,18 @@ from stonks.app.plan_views import (
     PlanLimitCutView,
     PlanNextView,
     PlanOutcomeView,
+    PlanOwnPlanLine,
+    PlanOwnPlanView,
     PlanPreviewView,
     PlanRebalanceView,
     PlanReplayPoint,
     PlanReplayView,
     PlanSavingView,
     PlanWeightView,
+    PlanWholeFundView,
+    aware,
 )
+from stonks.connections.base import OwnPlan
 from stonks.logging import get_logger
 from stonks.plans import runner
 from stonks.plans.books import AT_BROKER, PlanBook, plan_book
@@ -48,10 +54,22 @@ from stonks.plans.sizing import (
 )
 from stonks.plans.stops import open_stops
 from stonks.plans.terms import MixTarget, PlanTerms
+from stonks.plans.whole_fund import confirmed, only_ticker
+from stonks.portfolio.contributions import standing_order_day
 from stonks.production.plan_checks import COST_WARNING_SHARE
 from stonks.store.state import SqliteState
 
-__all__ = ["drift_view", "next_lines", "preview_terms", "rebalance", "replay"]
+__all__ = [
+    "broker_own_plan",
+    "drift_view",
+    "next_lines",
+    "own_plan_view",
+    "preview_terms",
+    "rebalance",
+    "replay",
+    "standing_order_by",
+    "whole_fund_view",
+]
 
 _log = get_logger("stonks.app.plan_previews")
 
@@ -102,16 +120,26 @@ def next_lines(
     except Exception as exc:  # the page still shows the date and the amount
         _log.warning("plans.preview.no_prices", plan_id=plan.id, error=type(exc).__name__)
         return view
-    return _with_lines(ctx, actions, terms, view, sizing, quotes)
+    return _with_lines(ctx, actions, terms, book, view, sizing, quotes, today)
+
+
+def standing_order_by(book: PlanBook, terms: PlanTerms, due: date, actions: Any) -> date | None:
+    """The latest day the money of a date should leave the person's bank
+    (REQ-LEAD-CASH-1), for a date that spends their own money."""
+    if book not in ("own", "real"):
+        return None
+    return standing_order_day(runner.ready_day(terms, due, actions))
 
 
 def _with_lines(
     ctx: AppContext,
     actions: AppPlanActions,
     terms: PlanTerms,
+    book: PlanBook,
     view: PlanNextView,
     sizing: Sizing,
     quotes: Mapping[str, tuple[float, date]],
+    today: date,
 ) -> PlanNextView:
     from stonks.app.order_costs import order_costs
 
@@ -139,11 +167,23 @@ def _with_lines(
                 held_back=line.held_back,
             )
         )
-    share = fees / terms.amount if terms.amount else None
+    buys = {
+        ln.ticker: (ln.shares, ln.price)
+        for ln in sizing.lines
+        if ln.shares > 0 and ln.price is not None
+    }
+    with ctx.lake() as lake:
+        cost = plan_costs.estimate(ctx, lake, terms.currency, buys, today, amount=terms.amount)
+    share = (fees + cost.conversion) / terms.amount if terms.amount else None
     return view.model_copy(
         update={
             "lines": lines,
             "estimated_fees": round(fees, 2),
+            "conversion_fee": round(cost.conversion, 2),
+            "conversions": cost.conversions,
+            "minimum_conversion_fee": round(cost.minimum_conversion_fee, 2),
+            "conversion_charged": book != "paper",
+            "unknown_currencies": list(cost.unknown_currencies),
             "fee_share": share,
             "fee_warning": share is not None and share > COST_WARNING_SHARE,
         }
@@ -195,10 +235,13 @@ def preview_terms(
         currency=terms.currency,
         amount=terms.amount,
         carried=carried,
+        standing_order_by=standing_order_by(book, terms, due, actions),
     )
     view.next = nxt
     if not isinstance(terms.target, MixTarget):
         return view
+    view.whole_fund = whole_fund_view(state, actions, draft, today)
+    view.own_plan = own_plan_view(state, actions, draft, today)
     held = runner.holdings(state, plan.id, book) if plan else {}
     try:
         quotes = actions.prices(terms.tickers, today, terms.currency)
@@ -215,7 +258,7 @@ def preview_terms(
             reserved=runner.reserved(state, plan.id, book) if plan else {},
             rules=rules,
         )
-        view.next = _with_lines(ctx, actions, terms, nxt, sizing, quotes)
+        view.next = _with_lines(ctx, actions, terms, book, nxt, sizing, quotes, today)
         view.saving = _saving(
             terms, {t: p for t, p in prices.items() if t not in stopped}, held, carried, rules
         )
@@ -223,8 +266,117 @@ def preview_terms(
         _log.warning("plans.preview.no_prices", error=type(exc).__name__)
         return view
     if services is not None and book == "paper":
-        view.limits = _limits(ctx, state, services, account, terms, sizing, prices, today)
+        whole = actions.whole_fund(draft, today)
+        view.limits = _limits(
+            ctx, state, services, account, terms, sizing, prices, today, whole_fund=whole
+        )
     return view
+
+
+# ---- one broad fund, and the broker's own plan -------------------------------------------
+
+
+def whole_fund_view(
+    state: SqliteState, actions: AppPlanActions, plan: PlanRow, today: date
+) -> PlanWholeFundView | None:
+    """Whether the plan's one fund may be the whole of the portfolio
+    (REQ-PORT-RULE-5). ``None`` for any other mix, for a list the person
+    buys by hand, and where no cap would cut it."""
+    ticker = only_ticker(plan.terms)
+    if ticker is None or plan_book(state, plan.portfolio_id, plan.terms) == "own":
+        return None
+    seen, cap = actions.look_through(plan, ticker, today)
+    if cap >= 1.0:
+        return None
+    said = confirmed(state, plan.id, ticker)
+    return PlanWholeFundView(
+        ticker=ticker,
+        names=seen.names,
+        largest=round(seen.largest, 6),
+        list_as_of=seen.as_of,
+        cap=cap,
+        problem=seen.problem,
+        confirmed_at=aware(said) if said else None,
+    )
+
+
+#: The broker's own plan is called the better choice for at most this many
+#: tickers (REQ-LEAD-BUY-9: one or a few funds) ...
+OWN_PLAN_TICKERS = 3
+#: ... when whole shares would leave at least this part of the money waiting.
+OWN_PLAN_IDLE = 0.2
+
+
+def own_plan_view(
+    state: SqliteState, actions: AppPlanActions, plan: PlanRow, today: date
+) -> PlanOwnPlanView | None:
+    """What to set up in the broker's own recurring plan, by hand
+    (REQ-LEAD-BUY-9). ``None`` where the broker has none."""
+    terms = plan.terms
+    offer = broker_own_plan(state, plan.portfolio_id)
+    if offer is None or not isinstance(terms.target, MixTarget):
+        return None
+    broker, own = offer
+    weights = terms.target.weights
+    try:
+        rate = actions.rate_into(plan, own.currency, today) or 0.0
+    except Exception as exc:  # the steps stand, but nothing is called better
+        _log.warning("plans.own_plan.no_rate", error=type(exc).__name__)
+        rate = 0.0
+    least = own.min_amount * rate
+    lines = [
+        PlanOwnPlanLine(
+            ticker=t,
+            amount=round(terms.amount * w, 2),
+            currency=terms.currency,
+            below_minimum=terms.amount * w < least,
+        )
+        for t, w in sorted(weights.items(), key=lambda kv: (-kv[1], kv[0]))
+    ]
+    idle: float | None = None
+    try:
+        quotes = actions.prices(terms.tickers, today, terms.currency)
+        if quotes.keys() >= weights.keys():
+            spent = sum(
+                math.floor(terms.amount * w / quotes[t][0] + 1e-9) * quotes[t][0]
+                for t, w in weights.items()
+            )
+            idle = max(0.0, 1.0 - spent / terms.amount)
+    except Exception as exc:  # the steps stand without it
+        _log.warning("plans.own_plan.no_prices", error=type(exc).__name__)
+    better = (
+        idle is not None
+        and idle >= OWN_PLAN_IDLE
+        and len(lines) <= OWN_PLAN_TICKERS
+        and rate > 0
+        and not any(ln.below_minimum for ln in lines)
+    )
+    return PlanOwnPlanView(
+        broker=broker,
+        better=better,
+        idle_share=round(idle, 4) if idle is not None else None,
+        min_amount=own.min_amount,
+        min_currency=own.currency,
+        clients_of=own.clients_of,
+        currency=terms.currency,
+        cadence=terms.cadence,
+        first_date=next_due(terms.first_date, terms.cadence, today),
+        lines=lines,
+        running=terms.broker_plan,
+    )
+
+
+def broker_own_plan(state: SqliteState, portfolio_id: str) -> tuple[str, OwnPlan] | None:
+    """The name and own plan of the broker the portfolio is linked to."""
+    from stonks.connections.registry import provider_classes
+
+    rows = state.sql(
+        "SELECT c.provider FROM portfolios p JOIN broker_connections c"
+        " ON c.id = p.broker_connection_id WHERE p.id = ?",
+        [portfolio_id],
+    )
+    cls = provider_classes().get(rows[0]["provider"]) if rows else None
+    return (cls.display_name, cls.own_plan) if cls is not None and cls.own_plan else None
 
 
 def _saving(
@@ -263,6 +415,8 @@ def _limits(
     sizing: Sizing,
     prices: Mapping[str, float],
     today: date,
+    *,
+    whole_fund: str | None,
 ) -> list[PlanLimitCutView]:
     """Each limit of the portfolio that would cut a buy of the first date
     (REQ-LEAD-BUY-3), judged on the book with the plan's money in it."""
@@ -274,7 +428,12 @@ def _limits(
         return []  # the paper account beside a broker starts with the first date
     try:
         cuts = services.execution.plan_limits(
-            book, buys, dict(prices), money=terms.amount, as_of=today
+            book,
+            buys,
+            dict(prices),
+            money=terms.amount,
+            as_of=today,
+            whole_fund=whole_fund,
         )
     except Exception as exc:  # a preview: the order meets the rules anyway
         _log.warning("plans.preview.no_limits", error=type(exc).__name__)
