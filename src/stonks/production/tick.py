@@ -199,10 +199,12 @@ from stonks.production.live.runaway import runaway_reason
 from stonks.production.live.settings import LiveSettings
 from stonks.production.live.stages import get_stage, trades_real_money
 from stonks.production.live.stops import (
-    any_enabled,
+    StopBars,
     book_settings,
+    enabled_settings,
     load_working_stops,
     plan_book,
+    read_stop_bars,
     record_paper_plan,
     send_stop_plan,
     stops_recorded,
@@ -1751,27 +1753,41 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         view, _ = managed_view(held_now, owned)
         return dict(view.positions)
 
-    def sync_stops(positions: Mapping[str, float], verdict: Any) -> dict[str, Any]:
+    stops_wanted = enabled_settings(book.spec.risk, book.spec.risk_overrides)
+
+    def stop_bars(positions: Mapping[str, float]) -> StopBars | None:
+        """What a simulated book's stops read from the lake. Read before the
+        transaction that writes them: every other writer of the state
+        database waits for that one to end."""
+        if not stops_on or dry_run or not stops_wanted:
+            return None
+        window = max(s.atr_window for s in stops_wanted)
+        return read_stop_bars(lake, held_tickers(positions), as_of, window)
+
+    def sync_stops(
+        positions: Mapping[str, float], verdict: Any, bars: StopBars | None = None
+    ) -> dict[str, Any]:
         """Place, resize and cancel this book's protective stops for its
         own ``positions`` (19.10). At a real broker the stops are sent now.
         A simulated book writes them to the ledger, so call it inside the
-        transaction that writes the snapshot, after this run's fills."""
+        transaction that writes the snapshot, after this run's fills, with
+        the :func:`stop_bars` read before it."""
         if not stops_on or dry_run:
             return {}
-        wanted = any_enabled(book.spec.risk, book.spec.risk_overrides)
-        if not wanted and not load_working_stops(state, portfolio_id, splits, on=as_of):
+        if not stops_wanted and not load_working_stops(state, portfolio_id, splits, on=as_of):
             return {}
         if verdict is not None and verdict.halt == "all":
             return {"stops": {"paused": "a halt holds new orders"}}
         stop_plan = plan_book(
             state,
-            lake,
+            lake if external else None,
             portfolio_id=portfolio_id,
             positions=positions,
             settings_for=stop_settings,
             as_of=as_of,
             actions=splits,
             tick_id=tick_id,
+            bars=bars,
         )
         if stop_plan.empty and not stop_plan.unprotected:
             return {"stops": {"kept": len(stop_plan.keep)}} if stop_plan.keep else {}
@@ -1832,6 +1848,8 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             halt_summary = halted(verdict)
             if external:
                 stop_summary = sync_stops(own_view(account), verdict)
+            bars = None if external else stop_bars(portfolio.positions)
+            marks = snapshot_marks(prices)
             with state.transaction():
                 record_open_fills(state, paper, portfolio_id=scope)
                 for order, fill in stop_fills:
@@ -1840,10 +1858,10 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 write_as_filled(state, stop_fills)
                 changed = persist_corporate_actions()
                 if not external:
-                    stop_summary = sync_stops(portfolio.positions, verdict)
+                    stop_summary = sync_stops(portfolio.positions, verdict, bars)
                 if changed or applied or stop_fills or paper.outcomes:
                     _snapshot_portfolio(
-                        state, tick_id, account, snapshot_marks(prices), as_of, portfolio_id=scope
+                        state, tick_id, account, marks, as_of, portfolio_id=scope
                     )
         log.info("tick.portfolio_noop", reason=reason)
         return result(
@@ -2425,13 +2443,12 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             financing = _live_financing(
                 run, book, located, own_view(after), marks, since, asset_classes
             )
+        book_marks = snapshot_marks(marks)
         with state.transaction():
             persist_corporate_actions()
             if financing is not None:
                 record_accrual(state, portfolio_id, as_of, financing, tick_id=tick_id)
-            _snapshot_portfolio(
-                state, tick_id, after, snapshot_marks(marks), as_of, portfolio_id=scope
-            )
+            _snapshot_portfolio(state, tick_id, after, book_marks, as_of, portfolio_id=scope)
             # attribution counts the book's own shares, never the owner's
             if connection:
                 own_after = Portfolio(cash=after.cash, positions=own_view(after))
@@ -2441,6 +2458,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 own_after = after
             hook_summary = hooks(own_after, marks)
     elif not dry_run:
+        bars = stop_bars(portfolio.positions)
         with state.transaction():
             record_open_fills(state, paper, portfolio_id=scope)
             for order, order_status, fill in outcomes:
@@ -2461,7 +2479,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             persist_corporate_actions()
             if financing is not None:
                 record_accrual(state, portfolio_id, as_of, financing, tick_id=tick_id)
-            stop_summary = sync_stops(portfolio.positions, halt)
+            stop_summary = sync_stops(portfolio.positions, halt, bars)
             whole = merge_holdings(portfolio, manual_holdings) if manual_holdings else portfolio
             if engine_holdings:
                 whole = merge_holdings(whole, engine_holdings)
