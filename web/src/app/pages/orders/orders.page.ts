@@ -116,6 +116,14 @@ const STANDFIRST: Record<OrdersView, string> = {
       <app-loading-state [label]="'Loading your portfolios' | t" [rows]="4" />
     }
   `,
+  styles: `
+    /* The view under the header comes after it. Until then its room is a whole
+       screen, so the footer is not in sight to be pushed away (REQ-UX-PAGE-8). */
+    :host:has(> router-outlet:last-child),
+    :host:has(> app-loading-state) {
+      min-height: 100dvh;
+    }
+  `,
 })
 export class OrdersPage {
   protected readonly orderAction = msg('Place, change or cancel an order');

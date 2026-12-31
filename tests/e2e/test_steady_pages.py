@@ -1,7 +1,7 @@
 """Work pages that wait for their first reads never move (REQ-UX-PAGE-8).
 
 ``test_web_vitals.py`` holds the pages people open every day under 0.1 on a
-phone. Data, Watchlists, System settings and a universe hold their first screen
+phone. Data, Watchlists, New order, System settings and a universe hold their first screen
 until it is read, so they have a tighter limit, on a phone and on a desktop.
 """
 
@@ -23,6 +23,7 @@ UNIVERSE = "steady-members"
 #: Name -> path, who opens it.
 WORK_PAGES: dict[str, tuple[str, str]] = {
     "Data": ("/data", "admin"),
+    "New order": ("/orders/new", "trader"),
     "Watchlists": ("/watchlists", "trader"),
     "System settings": ("/ops/settings", "admin"),
     "Universe": (f"/universes/{UNIVERSE}-VIEWPORT", "admin"),
