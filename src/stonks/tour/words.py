@@ -63,7 +63,7 @@ WORDS: dict[Lang, dict[str, str]] = {
         "col_pnl": "Profit or loss",
         "strategies_title": "Strategies",
         "strategies_lead": (
-            "A strategy climbs a ladder before anyone can follow it: it is tested in the lab, "
+            "A strategy climbs a ladder before it trades for anyone: it is tested in the lab, "
             "then trades a test book on trial, then is approved. Many never make it, and they "
             "stay on the list."
         ),

@@ -30,7 +30,8 @@ flowchart LR
 |---|---|---|---|
 | Strategy status | (studio draft) | Draft | Being built. Not tested by the system yet. |
 | | `shadow` | On trial | The system paper-tests it on its own test book every run. |
-| | `active` | Approved | It passed the approval check. People can follow it. |
+| | `active` | Approved | It passed the approval check. It trades for the people who follow it. |
+| | `active`, by override | Approved by override | A member approved it with a written reason although the check did not pass. |
 | | `retired` | Retired | It no longer decides. |
 | Follow mode | `notify` | Alerts only | You get its signals. Nothing trades. |
 | | `paper` | Paper | It trades your paper portfolio. No real money. |
@@ -48,7 +49,7 @@ Whether a trade uses real money depends only on the **portfolio stage**. The fol
 
 | Old words | New words |
 |---|---|
-| Live (a strategy status), "It trades live now", "4 live" | Approved, "Approved: people can follow it", "4 approved" |
+| Live (a strategy status), "It trades live now", "4 live" | Approved, "Approved: it trades for the people who follow it", "4 approved" |
 | Go live (promote a strategy) | Approve |
 | Back to paper trading (demote) | Back on trial |
 | Stop (retire a strategy) | Retire |
