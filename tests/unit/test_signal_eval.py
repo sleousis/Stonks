@@ -191,16 +191,16 @@ def _reference_gap_hac(x: np.ndarray, lags: int) -> float:
 
 
 def test_hac_se_is_gap_aware():
-    from stonks.lab.signal_eval import _mean_se
+    from stonks.stats.cross_section import mean_se
     from stonks.stats.hac import newey_west_se
 
     rng = np.random.default_rng(3)
     x = np.convolve(rng.normal(size=80), np.ones(4) / 4, mode="same")
-    full = _mean_se(x, 3)
+    full = mean_se(x, 3)
     assert full[3] == pytest.approx(newey_west_se(x, 3))  # no gaps: the usual NW
     gappy = x.copy()
     gappy[[5, 6, 20, 41, 42, 43, 60]] = np.nan
-    _, _, _, se = _mean_se(gappy, 3)
+    _, _, _, se = mean_se(gappy, 3)
     assert se == pytest.approx(_reference_gap_hac(gappy, 3))
     # compressing the gaps away pairs dates that are not lag-l apart
     assert se != pytest.approx(newey_west_se(gappy[np.isfinite(gappy)], 3))

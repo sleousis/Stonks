@@ -13,9 +13,9 @@ from stonks.factors.base import Factor
 from stonks.factors.engine import PanelRequest
 from stonks.factors.tearsheet import TearSheetOptions, _size_labels, factor_tearsheet
 from stonks.lab.rank_test import bucket_targets
-from stonks.lab.signal_eval import _quantile_returns, _turnover
 from stonks.reporting.factors import render_factor_page
 from stonks.stats.buckets import bucket_labels, bucket_shares, tied_buckets, tied_dates, tied_note
+from stonks.stats.cross_section import bucket_returns, turnover
 from stonks.store.lake import DuckDBLake
 
 
@@ -66,11 +66,11 @@ def _tied_panel(seed: int = 4, dates: int = 40, names: int = 30) -> tuple[np.nda
 def test_bucket_returns_and_turnover_do_not_depend_on_the_order_of_the_names():
     scores, fwd = _tied_panel()
     order = np.random.default_rng(1).permutation(scores.shape[1])
-    before = _quantile_returns(scores, fwd, 5, 5)
-    after = _quantile_returns(scores[:, order], fwd[:, order], 5, 5)
+    before = bucket_returns(scores, fwd, 5, 5)
+    after = bucket_returns(scores[:, order], fwd[:, order], 5, 5)
     assert np.isfinite(before).all()
     np.testing.assert_allclose(after, before, atol=1e-15)
-    np.testing.assert_allclose(_turnover(scores[:, order], 5, 5), _turnover(scores, 5, 5))
+    np.testing.assert_allclose(turnover(scores[:, order], 5, 5), turnover(scores, 5, 5))
 
 
 def test_tied_dates_count_only_dates_with_enough_names():
@@ -82,9 +82,9 @@ def test_tied_dates_count_only_dates_with_enough_names():
 def test_a_score_equal_for_every_name_has_no_spread_and_no_turnover():
     _, fwd = _tied_panel()
     flat = np.zeros_like(fwd)
-    q = _quantile_returns(flat, fwd, 5, 5)
+    q = bucket_returns(flat, fwd, 5, 5)
     np.testing.assert_allclose(q, np.repeat(fwd.mean(axis=1)[:, None], 5, axis=1))
-    assert _turnover(flat, 5, 5)[1] == pytest.approx(0.0)
+    assert turnover(flat, 5, 5)[1] == pytest.approx(0.0)
 
 
 def test_rank_test_books_do_not_depend_on_the_order_of_the_names():
