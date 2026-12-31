@@ -344,7 +344,8 @@ class ChartService:
         try:
             with self._ctx.lake() as lake:
                 df = lake.sql(
-                    "SELECT name, asset_class, is_delisted, delisted_date FROM instruments"
+                    "SELECT name, asset_class, coalesce(is_delisted, false) AS is_delisted,"
+                    " delisted_date FROM instruments"
                     " WHERE id = ? LIMIT 1",
                     [ticker],
                 )
@@ -362,7 +363,7 @@ class ChartService:
         return {
             "name": name or None,
             "asset_class": clean(row["asset_class"]),
-            "is_delisted": bool(clean(row["is_delisted"]) or False),
+            "is_delisted": bool(row["is_delisted"]),
             "delisted_on": date.fromisoformat(str(day)[:10]) if day is not None else None,
         }
 

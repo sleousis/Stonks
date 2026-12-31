@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from stonks.ingest.sources.eodhd import EodhdDataSource
+from stonks.ingest.sources.eodhd import EodhdDataSource, parse_fund_holdings_from_fundamentals
 
 
 class _Session:
@@ -73,3 +73,12 @@ def test_flags_the_vendor_does_not_send_are_unknown_not_no():
     assert silent is not None and said is not None
     assert (silent.is_delisted, silent.is_bank) == (None, None)
     assert (said.is_delisted, said.is_bank) == (True, False)
+
+
+def test_an_odd_fund_holding_costs_its_own_row_only():
+    held = {
+        "AAPL.US": {"Name": "Apple Inc", "Assets_%": 7.0},
+        "ODD.US": {"Name": ["Odd"], "Assets_%": 1.0},
+    }
+    rows = parse_fund_holdings_from_fundamentals("SPY.US", {"ETF_Data": {"Holdings": held}})
+    assert [r.holding for r in rows] == ["AAPL.US"]

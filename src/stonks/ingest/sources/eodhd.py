@@ -1435,7 +1435,7 @@ def parse_fund_holdings_from_fundamentals(
     fraction, ``Country`` an ISO alpha-2 code. The list is dated
     ``General.UpdatedAt`` but never after ``today``. A stock (no
     ``ETF_Data``) or a text error returns no rows. Rows without a positive
-    weight are dropped."""
+    weight, or with a value the schema refuses, are dropped."""
     today = today or datetime.now(UTC).date()
     if not isinstance(payload, dict):
         return []
@@ -1456,18 +1456,21 @@ def parse_fund_holdings_from_fundamentals(
         if pct is None or pct <= 0:
             dropped += 1
             continue
-        rows.append(
-            FundHoldingRow(
-                fund=fund,
-                holding=str(key),
-                as_of=as_of,
-                weight=pct / 100.0,
-                name=item.get("Name") or None,
-                sector=item.get("Sector") or None,
-                country=_country_code(item.get("Country")),
-                source=EodhdDataSource.source_id,
+        try:
+            rows.append(
+                FundHoldingRow(
+                    fund=fund,
+                    holding=str(key),
+                    as_of=as_of,
+                    weight=pct / 100.0,
+                    name=item.get("Name") or None,
+                    sector=item.get("Sector") or None,
+                    country=_country_code(item.get("Country")),
+                    source=EodhdDataSource.source_id,
+                )
             )
-        )
+        except ValidationError:
+            dropped += 1
     _log_parse_drops("parse_fund_holdings_from_fundamentals", fund, len(rows), dropped)
     return rows
 
