@@ -9,13 +9,13 @@ import { nextRequest, tick } from '../../../testing/http';
 import { DeploysPage } from './deploys.page';
 import {
   liveImpactLine,
-  restartTouchesLive,
   phaseTone,
   phaseWords,
   releaseText,
   resultTone,
   resultWords,
   secondsText,
+  withLiveImpact,
 } from './deploy-labels';
 import { versionText } from '../../shared/version-text';
 
@@ -140,7 +140,9 @@ describe('liveImpactLine (OPS-XC-7)', () => {
     expect(liveImpactLine(null)).toContain('Could not read');
     const unread = { ...sim, real_money_books: null, trades_real_money: null };
     expect(liveImpactLine(unread)).toContain('Could not read');
-    expect(restartTouchesLive(unread)).toBe(true);
+    expect(
+      withLiveImpact({ title: 'x', message: 'y', confirmLabel: 'z' }, unread).ticket?.live,
+    ).toBe(true);
   });
 });
 

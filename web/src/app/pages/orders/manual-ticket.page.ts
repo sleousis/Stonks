@@ -31,6 +31,7 @@ import {
   formatNumber,
   formatPrice,
   formatQuantity,
+  roundPrice,
 } from '../../core/format/format';
 import { LivePricesService } from '../../core/live/live-prices.service';
 import { LivePrice } from '../../shared/ui/live-price';
@@ -46,6 +47,7 @@ import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
+import { priceLimitWords } from '../../shared/order-type';
 import { SideTag } from '../../shared/ui/side-tag';
 import { EarningsWarningLine } from './earnings-warning';
 import {
@@ -159,6 +161,28 @@ export function typeText(r: ManualOrderResult): string {
   if (r.order_type === 'limit') return t('Limit at {price}', { price: money(r.limit_price) });
   return r.live ? t('Market, at the next price') : t('Market, fills at the last close');
 }
+
+/**
+ * Why a paper limit order would only be refused (REQ-EXEC-MAN-21), said
+ * before anything is placed. Null when it fills, or when a broker decides.
+ */
+export function wontFillText(r: ManualOrderResult): string | null {
+  if (r.fills_now !== false) return null;
+  const close = formatPrice(r.reference_price, r.currency);
+  const price = formatPrice(
+    roundPrice(r.reference_price, r.currency, r.side === 'buy' ? 'up' : 'down'),
+    r.currency,
+  );
+  return r.side === 'buy'
+    ? t(
+        'This would not fill. Your limit is below the last close, {close}, and a paper order fills at the last close or not at all. Set it to {price} or higher.',
+        { close, price },
+      )
+    : t(
+        'This would not fill. Your limit is above the last close, {close}, and a paper order fills at the last close or not at all. Set it to {price} or lower.',
+        { close, price },
+      );
+}
 const RISK_MODES: SegmentOption<RiskMode>[] = [
   { value: 'percent', label: msg('Percent of portfolio') },
   { value: 'amount', label: msg('Amount') },
@@ -217,6 +241,8 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
     lines.push({ label: t('Asked for'), value: formatQuantity(r.requested_quantity) });
   }
   lines.push({ label: t('Type'), value: typeText(r) });
+  const worst = priceLimitWords(r);
+  if (worst && r.fills_now === null) lines.push({ label: t('Price limit'), value: worst });
   if (r.time_in_force) {
     lines.push({
       label: t('Works'),
@@ -470,7 +496,7 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
               } @else {
                 <span id="mo-limit-hint" class="hint">
                   {{
-                    'A paper portfolio fills at the last close, and only when that close is at or better than this. Otherwise the order is refused.'
+                    'A paper order fills at the last close or not at all. It does not wait for your price.'
                       | t
                   }}
                 </span>
@@ -586,9 +612,12 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
           </fieldset>
 
           <div class="field">
-            <label for="mo-reason">{{ 'Why this trade' | t }}</label>
+            <label for="mo-reason"
+              >{{ 'Why this trade' | t }} <span class="muted">{{ '(needed)' | t }}</span></label
+            >
             <textarea
               id="mo-reason"
+              aria-required="true"
               class="input"
               rows="2"
               maxlength="500"
@@ -601,7 +630,7 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
               <span id="mo-reason-error" class="hint error">{{ e }}</span>
             } @else {
               <span id="mo-reason-hint" class="hint">{{
-                'Kept with the order and in your journal.' | t
+                'A few words, 3 letters or more. Kept with the order and in your journal.' | t
               }}</span>
             }
           </div>
@@ -679,6 +708,19 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
           }
           @if (failure(); as f) {
             <p class="failure callout" data-tone="loss" role="alert">{{ f }}</p>
+          }
+          @if (wontFill()) {
+            <div class="result callout" data-tone="warn" role="alert">
+              <p>
+                {{
+                  'Nothing was placed. This limit would not fill, so the order would be refused.'
+                    | t
+                }}
+              </p>
+              <a class="text-link" routerLink="/notifications/price-alerts">{{
+                'Get an alert when the price gets there' | t
+              }}</a>
+            </div>
           }
 
           @if (placed(); as r) {
@@ -1074,6 +1116,8 @@ export class ManualTicketPage implements OnInit, HasUnsavedChanges {
   protected readonly refusal = signal<OrderRefusal | null>(null);
   protected readonly failure = signal<string | null>(null);
   protected readonly placed = signal<ManualOrderResult | null>(null);
+  /** The check said this paper limit order would not fill, so nothing was placed. */
+  protected readonly wontFill = signal(false);
   private key = newKey();
 
   /** Real money: the list says so, or the server's check of this order did. */
@@ -1343,6 +1387,7 @@ export class ManualTicketPage implements OnInit, HasUnsavedChanges {
     this.key = newKey();
     this.overrideId.set(null);
     this.serverErrors.set({});
+    this.wontFill.set(false);
     this.preview.set(null);
     this.refusal.set(null);
     this.failure.set(null);
@@ -1412,6 +1457,14 @@ export class ManualTicketPage implements OnInit, HasUnsavedChanges {
     }
     const checked = await this.check();
     if (!checked) return;
+    const unmet = wontFillText(checked);
+    if (unmet) {
+      // Placing it could only be refused, so the ticket stays open on the limit.
+      this.serverErrors.set({ limit: unmet });
+      this.wontFill.set(true);
+      this.host.nativeElement.querySelector<HTMLElement>('#mo-limit')?.focus();
+      return;
+    }
     // The server's check says whether the book trades real money; the picker
     // may not know (its list failed, or no default is picked).
     if (checked.live && !live) {

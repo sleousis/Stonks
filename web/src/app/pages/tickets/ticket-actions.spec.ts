@@ -14,6 +14,8 @@ function ticket(over: Partial<TicketView> = {}): TicketView {
     portfolio_id: 'pf_paper',
     portfolio_name: 'Practice',
     as_of: '2026-12-04',
+    sends_to: 'broker_paper',
+    submit_after: '2026-12-07T13:40:00Z',
     expires_at: '2026-12-07T14:00:00Z',
     side: 'buy',
     ticker: 'AAA.US',
@@ -82,10 +84,12 @@ describe('TicketActions.approveRun', () => {
   let confirm: ReturnType<typeof vi.fn>;
   let ensure: ReturnType<typeof vi.fn>;
   let approve: ReturnType<typeof vi.fn>;
+  let toast: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     confirm = vi.fn(async () => true);
     ensure = vi.fn(async () => true);
+    toast = vi.fn();
     approve = vi.fn(async (ids: string[]) => ({
       items: ids.map((id) => ticket({ id, status: 'approved' })),
     }));
@@ -94,7 +98,7 @@ describe('TicketActions.approveRun', () => {
         { provide: ConfirmService, useValue: { confirm } },
         { provide: StepUpService, useValue: { ensure } },
         { provide: TicketsService, useValue: { approve } },
-        { provide: ToastService, useValue: { success: vi.fn() } },
+        { provide: ToastService, useValue: { success: toast } },
       ],
     });
   });
@@ -163,5 +167,19 @@ describe('TicketActions.approveRun', () => {
     expect(await TestBed.inject(TicketActions).approveRun(run())).toBe('declined');
     expect(ensure).not.toHaveBeenCalled();
     expect(approve).not.toHaveBeenCalled();
+  });
+
+  it('says where the orders go: broker, paper account or nowhere (REQ-EXEC-TKT-20)', async () => {
+    const words = async (sends_to: TicketView['sends_to']) => {
+      const tickets = [ticket({ sends_to }), ticket({ id: 'tk2', sends_to })];
+      await TestBed.inject(TicketActions).approveRun(ticketRuns(tickets, BOOKS)[0]);
+      return [confirm.mock.lastCall![0].message as string, toast.mock.lastCall![0] as string];
+    };
+    for (const said of await words('broker_paper'))
+      expect(said).toContain("broker's paper account");
+    for (const said of await words('broker')) expect(said).toContain('to your broker ');
+    for (const said of await words('none')) {
+      expect(said).toContain('no broker connected, so nothing is sent');
+    }
   });
 });

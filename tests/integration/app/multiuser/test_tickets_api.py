@@ -230,3 +230,34 @@ def test_a_decision_names_where_it_was_made(app, client, settings, people):
     assert [listed[i]["decided_source"] for i in ids] == ["telegram", "cli", "console", "api"]
     one = client.get(f"/api/tickets/{ids[0]}", headers=alice).json()
     assert one["decided_source"] == "telegram"
+
+
+def test_a_ticket_says_where_it_goes(client, settings, people):
+    """REQ-EXEC-TKT-20: "your broker" is only said when a broker gets it."""
+    alice = people["alice"]["headers"]
+    pf, ids = _book_with_tickets(settings, people["alice"], n=1)
+
+    def sends_to() -> str:
+        return client.get(f"/api/tickets/{ids[0]}", headers=alice).json()["sends_to"]
+
+    assert sends_to() == "broker_paper"  # at a broker, not on real money yet
+    with SqliteState(settings.state.path) as state:
+        state.execute("UPDATE portfolios SET kind = 'simulated' WHERE id = ?", [pf])
+    assert sends_to() == "none"
+
+
+def test_a_market_ticket_names_the_price_bands_limit_apart(client, settings, people):
+    """REQ-EXEC-ORD-16."""
+    alice = people["alice"]["headers"]
+    _, ids = _book_with_tickets(settings, people["alice"], n=1)
+    with SqliteState(settings.state.path) as state:
+        # a run's ticket whose market order the band sent as a limit
+        state.execute(
+            "UPDATE order_tickets SET tick_id = 'tick_1', limit_price = 20.4,"
+            " order_json = json_set(order_json, '$.order_type', 'limit', '$.limit_price', 20.4)"
+            " WHERE id = ?",
+            [ids[0]],
+        )
+    one = client.get(f"/api/tickets/{ids[0]}", headers=alice).json()
+    assert one["asked_order_type"] == "market" and one["asked_limit_price"] is None
+    assert one["price_limit"] == 20.4 and one["limit_price"] == 20.4

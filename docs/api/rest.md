@@ -8187,6 +8187,7 @@ One order you place by hand. It goes through the kill switch, every halt and eve
 | `estimated_costs` | [OrderCostEstimate](#ordercostestimate) \| null | no | The cost model's estimate of spread, impact and fees (REQ-UX-MONEY-8). |
 | `fill_price` | number \| null | no | The average fill price so far. |
 | `filled_quantity` | number | no | What has filled so far. A partly filled order shows the rest as working (REQ-EXEC-ORD-10). |
+| `fills_now` | boolean \| null | no | A preview of a simulated portfolio: false when the limit does not meet the last close, so placing it would only be refused. Null at a broker, where it can wait. |
 | `halt` | string \| null | no | A halt that limits the book. |
 | `large_order` | [LargeOrderView](#largeorderview) \| null | no | Set when the order needs its amount typed to place it. |
 | `limit_price` | number \| null | yes |  |
@@ -8194,9 +8195,10 @@ One order you place by hand. It goes through the kill switch, every halt and eve
 | `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
 | `order_type` | "market" \| "limit" \| "stop" \| "stop_limit" | yes |  |
 | `portfolio_id` | string | yes |  |
+| `price_limit` | number \| null | no | The worst price the order may trade at, when the price band set or tightened it. order_type and limit_price are what you asked for. |
 | `protective_stop` | string \| null | no | The client id of the stop order placed at the broker. |
 | `quantity` | number | yes | What was placed (smaller when allow_reduce applied). |
-| `reason` | string \| null | no | Why it ended in its status. |
+| `reason` | string \| null | no | Why it ended in its status. In a preview: why it would not fill (fills_now is false). |
 | `reference_price` | number | yes | The latest close the order was checked at. |
 | `requested_quantity` | number | yes |  |
 | `reward_risk` | number \| null | no | The gain at the target over the loss at the stop. |
@@ -9559,6 +9561,8 @@ Whether the orders shown are what the broker has now.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `asked_limit_price` | number \| null | no |  |
+| `asked_order_type` | string | no |  |
 | `avg_fill_price` | number \| null | no |  |
 | `broker_order_id` | string \| null | yes |  |
 | `client_id` | string | yes |  |
@@ -9573,6 +9577,7 @@ Whether the orders shown are what the broker has now.
 | `origin` | "strategy" \| "manual" | no |  |
 | `placed_by` | string \| null | no |  |
 | `portfolio_id` | string \| null | no |  |
+| `price_limit` | number \| null | no |  |
 | `protective` | boolean | no |  |
 | `quantity` | number | yes |  |
 | `remaining_quantity` | number | no |  |
@@ -16558,6 +16563,8 @@ One order ticket: the order a live book decided, why, and what became of it.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `as_of` | date | yes | The day the book decided. |
+| `asked_limit_price` | number \| null | no |  |
+| `asked_order_type` | string | no | What the strategy asked for. A market order goes out as a limit at the worst price the price band allows (price_limit). |
 | `client_id` | string | yes | The order the ticket becomes at the broker. |
 | `created_at` | date-time | yes |  |
 | `currency` | string \| null | no | ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown. |
@@ -16581,10 +16588,12 @@ One order ticket: the order a live book decided, why, and what became of it.
 | `portfolio_id` | string | yes |  |
 | `portfolio_name` | string | yes |  |
 | `position_effect` | "open" \| "close" \| null | yes |  |
+| `price_limit` | number \| null | no | The worst price it may trade at, when the price band set it. Null when the order goes out as asked. |
 | `quantity` | number | yes |  |
 | `reason` | object | yes | Signal score, rank, target weight, trigger. |
 | `reference_price` | number \| null | yes | The price the book decided at. |
 | `rules` | list[object] | yes | The risk and account rules that touched it. |
+| `sends_to` | "broker" \| "broker_paper" \| "none" | yes | Where it goes once approved: broker (real money), broker_paper (the broker's paper account) or none. None: the portfolio trades at no broker, so nothing is sent and the ticket expires. |
 | `shared_by` | string \| null | no | Who shared the portfolio with you. Null on your own. Set: you only read it. |
 | `shared_currency` | string \| null | no | The currency of a portfolio shared with you. Null on your own. |
 | `side` | "buy" \| "sell" | yes |  |

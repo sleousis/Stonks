@@ -64,7 +64,8 @@ export async function pageThrough<T>(
   }
   // A page may also read its filter choices (the followed strategies): answer
   // them empty, they are not what this helper tests.
-  for (const req of http.match((r) => r.url.startsWith('/api/subscriptions'))) {
+  // The orders list reads the approved orders that wait to be sent, too.
+  for (const req of http.match((r) => /^\/api\/(subscriptions|tickets)/.test(r.url))) {
     req.flush({ items: [], total: 0, limit: 500, offset: 0 });
   }
   // The orders list also asks how fresh it is (REQ-EXEC-ORD-13).
