@@ -180,14 +180,17 @@ def _unprotected(
 
 
 def awaiting_manual_stops(state: SqliteState, portfolio_id: str) -> bool:
-    """Whether a manual entry of the book with a stop price still has no
-    stop: filled already, or still working at the broker."""
+    """Whether a manual entry of the book with a stop price may still need
+    one: the entry filled or still works, and no stop of it has ended. A
+    working stop counts as needing one, because the broker may have refused
+    it since, and only the check at the start of the job finds that out."""
     rows = state.sql(
         "SELECT o.client_id FROM orders o WHERE o.portfolio_id = ? AND o.origin = 'manual'"
         " AND o.order_type IN ('market', 'limit') AND o.status <> 'rejected'"
         " AND o.decision_context_json LIKE '%stop_price%'"
         " AND NOT EXISTS (SELECT 1 FROM orders c"
-        "   WHERE substr(c.client_id, 1, length(o.client_id) + 5) = o.client_id || ':stop')"
+        "   WHERE substr(c.client_id, 1, length(o.client_id) + 5) = o.client_id || ':stop'"
+        "   AND c.status NOT IN ('pending', 'partially_filled', 'rejected'))"
         " LIMIT 1",
         [portfolio_id],
     )

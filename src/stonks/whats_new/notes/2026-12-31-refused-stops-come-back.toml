@@ -1,0 +1,10 @@
+kind = "better"
+link = "/going-live"
+
+[title]
+en = "Your own stop is tried again when your broker refuses it"
+el = "Το δικό σας stop δοκιμάζεται ξανά όταν ο broker το απορρίπτει"
+
+[body]
+en = "If your broker turns down the stop you added to a buy, Stonks places it again after the next opening. A problem with one broker connection no longer stops the daily checks of the others. Moving on to real money now also needs every trading day compared with your broker."
+el = "Αν ο broker σας απορρίψει το stop που βάλατε σε μια αγορά, το Stonks το στέλνει ξανά μετά το επόμενο άνοιγμα. Ένα πρόβλημα σε μία σύνδεση δεν σταματά πια τους καθημερινούς ελέγχους των άλλων. Για να περάσετε σε πραγματικά χρήματα, πρέπει πλέον να έχει συγκριθεί με τον broker σας κάθε ημέρα συναλλαγών."
