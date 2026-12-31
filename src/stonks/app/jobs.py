@@ -1476,6 +1476,12 @@ class JobRunner:
     def holding(self) -> bool:
         return self._holding.is_set()
 
+    @property
+    def pausing(self) -> bool:
+        """True while the app drains or stops: a queued job starts only
+        after the restart, or once the drain is lifted."""
+        return self._holding.is_set() or self._stopping.is_set()
+
     def hold(self) -> None:
         """New jobs are stored ``held`` and not started (REQ-OPS-CD-43)."""
         self._holding.set()
@@ -1854,9 +1860,12 @@ class JobRunner:
         except Exception:
             return False
 
-    def wait(self, job_id: str, timeout: float | None = None) -> Job:
+    def wait(self, job_id: str, timeout: float | None = None, *, until_paused: bool = False) -> Job:
         """Block until the job is terminal (or ``timeout`` elapses). Returns
-        early, non-terminal, when this runner no longer tracks the job."""
+        early, non-terminal, when this runner no longer tracks the job.
+        ``until_paused``: also return a queued job that a drain or a stop
+        holds back (:attr:`pausing`), for a caller the drain waits for: it
+        would wait for a job that waits for it."""
         deadline = None if timeout is None else time.monotonic() + timeout
         while True:
             with self._guard:
@@ -1887,6 +1896,8 @@ class JobRunner:
                 return self._store.get(job_id)
         job = self._store.get(job_id)
         while not job.is_terminal:
+            if until_paused and job.status == "queued" and self.pausing:
+                break
             if deadline is None:
                 # Only an offloaded job can still finish: a worker runs it.
                 if not self._lab_executor.tracks(job_id):

@@ -697,3 +697,104 @@ def test_the_price_update_waits_for_an_outage_to_end():
     jobs = {s.name: s for s in build_job_specs(SchedulerConfig(), env={})}
     assert [n for n, s in jobs.items() if s.retry_outages] == ["ingest_prices"]
     assert jobs["ingest_prices"].deadline is not None
+
+
+# ---- a restart while a run only waits (REQ-OPS-CD-68) -----------------------------------
+
+
+def test_a_hold_ends_the_wait_before_a_retry_and_the_run_goes_on_after_release(store):
+    notifier = Recorder()
+    outcomes = iter([JobOutcome("failed", {"error": "vendor down"})])
+    first = threading.Event()
+
+    def flaky(ctx):
+        first.set()
+        return next(outcomes, JobOutcome("succeeded", {"rows": 5}))
+
+    behaviour["ingest"] = flaky
+    clock = FakeClock(_utc(2026, 9, 25, 20))
+    s = _sched(store, [_close_job(retries=3)], clock, notifier)  # really waits 30 s
+    s.start()
+    clock.advance(hours=1)
+    thread = threading.Thread(target=s.run_pending, daemon=True)
+    thread.start()
+    assert first.wait(10)
+    s.hold()
+    thread.join(10)
+    assert not thread.is_alive() and s.running is None
+    run = store.get("ingest", "2026-09-25")
+    assert run.status == "skipped" and run.detail["reason"] == "paused_for_restart"
+    assert [d.spec.name for d in s.paused] == ["ingest"]
+    assert s.run_pending() == []  # still held
+    s.release()
+    [r] = s.run_pending()
+    assert r.status == "succeeded" and r.run_id == run.id
+    assert store.get("ingest", "2026-09-25").detail["attempts"] == 2  # the tries go on
+    assert len(calls) == 2 and notifier.sent == []
+    assert s.paused == [] and s.run_pending() == []
+
+
+def _paused_store(store, clock, **kw) -> JobSpec:
+    """A run that gave way, then a stopped scheduler."""
+    spec = _close_job(retries=3, **kw)
+    behaviour["ingest"] = JobOutcome("failed", {"error": "vendor down"})
+    s = _sched(store, [spec], clock)
+    s.start()
+    clock.advance(hours=1)
+
+    def fail_and_hold(ctx):
+        s.hold()
+        return JobOutcome("failed", {"error": "vendor down"})
+
+    behaviour["ingest"] = fail_and_hold
+    s.run_pending()
+    s.stop()
+    calls.clear()
+    behaviour["ingest"] = JobOutcome("succeeded")
+    return spec
+
+
+@pytest.mark.parametrize("catch_up", ["latest", "none"])
+def test_a_paused_run_starts_again_once_after_a_restart(store, catch_up):
+    clock = FakeClock(_utc(2026, 9, 25, 20))
+    spec = _paused_store(store, clock, catch_up=catch_up)
+    two = [_sched(store, [spec], clock) for _ in range(2)]
+    for s in two:
+        s.start()
+    assert [r.status for s in two for r in s.run_pending()] == ["succeeded", "already_claimed"]
+    assert calls == [("ingest", date(2026, 9, 25))]
+    third = _sched(store, [spec], clock)
+    third.start()
+    assert third.run_pending() == []
+
+
+def test_a_run_paused_long_ago_stays_as_it_is(store):
+    clock = FakeClock(_utc(2026, 9, 25, 20))
+    spec = _paused_store(store, clock, catch_up="none")
+    clock.advance(hours=73)  # past [scheduler] catch_up_window_hours
+    s = _sched(store, [spec], clock)
+    s.start()
+    assert s.run_pending() == []
+
+
+def test_a_run_at_work_is_never_paused(store):
+    started, release = threading.Event(), threading.Event()
+
+    def work(ctx):
+        started.set()
+        assert release.wait(10)
+        return JobOutcome("succeeded")
+
+    behaviour["ingest"] = work
+    clock = FakeClock(_utc(2026, 9, 25, 20))
+    s = _sched(store, [_close_job(retries=3)], clock)
+    s.start()
+    clock.advance(hours=1)
+    thread = threading.Thread(target=s.run_pending, daemon=True)
+    thread.start()
+    assert started.wait(10)
+    s.hold()
+    assert s.running == "ingest" and s.paused == []
+    release.set()
+    thread.join(10)
+    assert store.get("ingest", "2026-09-25").status == "succeeded" and s.paused == []
