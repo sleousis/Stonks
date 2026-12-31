@@ -696,7 +696,7 @@ def test_a_run_cut_off_with_the_scheduler_finds_its_job_or_starts_a_new_one(
     first._sleep = lambda seconds: (_ for _ in ()).throw(KeyboardInterrupt)
     ctx, _ = _ctx(first, "tick", FRIDAY)
     with pytest.raises(KeyboardInterrupt):
-        first.execute(replace(ctx, keep=lambda resume: store.keep(run_id, resume)))
+        first.execute(replace(ctx, fire=fire, keep=lambda resume: store.keep(run_id, resume)))
 
     api = FakeApi(job_statuses=(status, "succeeded"))
     ex, _ = _executor(api)
