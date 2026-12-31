@@ -490,9 +490,10 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
     aliases: ['Recovery codes'],
   },
   passkey: {
-    term: 'Passkey',
-    short:
+    term: msg('Passkey'),
+    short: msg(
       'Your phone or security key confirming it is you, with your fingerprint, face or PIN, instead of typing a code.',
+    ),
     aliases: ['Passkeys', 'Fingerprint', 'Phone biometrics'],
   },
   // How Stonks works -----------------------------------------------------------
@@ -1200,14 +1201,15 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
     ),
   },
   defence_contribution: {
-    term: 'Defence contribution',
-    short:
+    term: msg('Defence contribution'),
+    short: msg(
       "Cyprus's Special Defence Contribution on dividends of a domiciled person, at the rate of the dividend's year. Non-domiciled people pay none.",
+    ),
     aliases: ['Special Defence Contribution', 'SDC', 'Domiciled', 'Non-domiciled'],
   },
   day_note: {
-    term: 'Day note',
-    short: 'One note per trading day: your plan before the session and your review after it.',
+    term: msg('Day note'),
+    short: msg('One note per trading day: your plan before the session and your review after it.'),
   },
   base_currency: {
     term: msg('Base currency'),

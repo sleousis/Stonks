@@ -54,7 +54,10 @@ export class PersonActions {
     const promote = role === 'admin';
     const help = ROLES.find((r) => r.value === role)?.help;
     const ok = await this.confirm.confirm({
-      title: t(MAKE_ROLE[role] ?? 'Make {name} {role}?', { name: user.display_name, role: label }),
+      title: t(MAKE_ROLE[role] ?? msg('Make {name} {role}?'), {
+        name: user.display_name,
+        role: label,
+      }),
       message: promote
         ? t(
             'Admins run the system and manage people: they can stop trading for everyone, change system settings and add other admins. Your authenticator code is asked for next.',

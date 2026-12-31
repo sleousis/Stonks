@@ -13,6 +13,7 @@ import { MarketService } from '../../api/market.service';
 import type { BreadthView } from '../../api/models';
 import { formatDate, formatNumber, formatPercent } from '../../core/format/format';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
+import { serverText } from '../../core/i18n/server-text';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
@@ -109,7 +110,7 @@ export function aboveText(a: Breadth['above_50']): string {
             }
             <!-- One plain sentence; the figures wait behind Details (F43). -->
             @if (v.lines[0]; as lead) {
-              <p class="lead-line">{{ lead.text }}</p>
+              <p class="lead-line">{{ words(lead.text) }}</p>
             }
             @if (v.as_of || v.lines.length > 1) {
               <details class="more">
@@ -161,7 +162,7 @@ export function aboveText(a: Breadth['above_50']): string {
                 @if (v.lines.length > 1) {
                   <ul class="lines" [attr.aria-label]="'What the numbers mean' | t">
                     @for (line of v.lines.slice(1); track line.key) {
-                      <li [class]="'line ' + line.tone">{{ line.text }}</li>
+                      <li [class]="'line ' + line.tone">{{ words(line.text) }}</li>
                     }
                   </ul>
                 }
@@ -292,13 +293,14 @@ export class BreadthCard {
   protected readonly shown = true;
   private readonly api = inject(MarketService);
   private readonly pollMs = inject(BREADTH_POLL_MS);
+  protected readonly words = serverText;
   protected readonly breadth = resource({ loader: () => this.api.breadth() });
 
   protected readonly view = computed(() => (this.breadth.hasValue() ? this.breadth.value() : null));
   protected readonly b = computed(() => this.view()?.breadth ?? null);
   protected readonly universe = computed(() =>
     // The lake is our word for the data store: say what it means (FR-18).
-    (this.view()?.universe ?? '').replace(/\bin the lake\b/i, t('Stonks tracks')),
+    serverText(this.view()?.universe ?? '').replace(/\bin the lake\b/i, t('Stonks tracks')),
   );
   /** "Measuring breadth. The first run takes about 20 s (8 s so far)." */
   protected readonly measuring = computed(() => {

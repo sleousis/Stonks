@@ -324,7 +324,7 @@ export class LedgerRunPage {
     const known = this.classes.hasValue()
       ? this.classes.value().find((c) => c.class_path === r.strategy_class)
       : undefined;
-    return known?.description ?? '';
+    return t(known?.description ?? '');
   });
   protected readonly objectiveName = computed(() => {
     if (!this.run.hasValue()) return null;

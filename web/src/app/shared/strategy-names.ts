@@ -1,3 +1,6 @@
+import { t } from '../core/i18n/translate';
+import { STRATEGY_KINDS } from './strategy-kinds';
+
 /**
  * Names for strategies that a trader can read (UX-27). Registered ids look
  * like `stocks_on_the_move_3fa9c21b` (a slug of the kind or draft name plus
@@ -89,11 +92,15 @@ export function shortClassName(classPath: string): string {
 }
 
 /**
- * A readable name for the strategy's kind, from its class:
- * `stonks.strategies.momentum.MomentumStrategy` -> `Momentum strategy`,
- * `RSIMeanReversion` -> `RSI mean reversion`.
+ * A readable name for the strategy's kind, in the language of the console: a
+ * built-in class by its plain title (`Rsi2Reversion` -> `Short dip buying`),
+ * any other by `kind`, the title the server sent, else by its class in words
+ * (`RSIMeanReversion` -> `RSI mean reversion`).
  */
-export function strategyKindName(classPath: string): string {
+export function strategyKindName(classPath: string, kind?: string | null): string {
+  const known = STRATEGY_KINDS[shortClassName(classPath)];
+  if (known) return t(known);
+  if (kind?.trim()) return kind.trim();
   const words = shortClassName(classPath)
     .replace(/_/g, ' ')
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')

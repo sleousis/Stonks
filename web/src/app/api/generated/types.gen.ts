@@ -21762,6 +21762,10 @@ export type OnboardingUpdate = {
  */
 export type OnboardingView = {
     /**
+     * Alert Channels
+     */
+    alert_channels?: Array<string>;
+    /**
      * Complete
      */
     complete: boolean;
@@ -30513,6 +30517,14 @@ export type PriceAlertView = {
      * Id
      */
     id: string;
+    /**
+     * Last Close
+     */
+    last_close?: number | null;
+    /**
+     * Last Close On
+     */
+    last_close_on?: string | null;
     /**
      * Last Fired At
      */

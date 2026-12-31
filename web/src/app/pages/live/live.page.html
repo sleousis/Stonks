@@ -162,7 +162,7 @@
                           {{
                             s.last_event_age_seconds === null
                               ? ('None yet' | t)
-                              : seconds(s.last_event_age_seconds) + ' ago'
+                              : ('{time} ago' | t: { time: seconds(s.last_event_age_seconds) })
                           }}
                         </dd>
                       </div>

@@ -708,7 +708,7 @@ export class StrategyDetailPage {
   /** What kind of strategy it is, in the Lab's words (NB-16). */
   protected readonly kindName = computed(() => {
     const s = this.detail();
-    return s ? s.kind || strategyKindName(s.class_path) : null;
+    return s ? strategyKindName(s.class_path, s.kind) : null;
   });
   protected readonly assetWords = computed(() =>
     assetClassWords(this.detail()?.applicable_asset_classes ?? []),

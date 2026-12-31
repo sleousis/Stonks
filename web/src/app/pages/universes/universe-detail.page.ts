@@ -45,6 +45,7 @@ import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { sourceLabel } from '../data/data-labels';
 import { UniverseEditor } from './universe-editor';
 import { KIND_LABEL, isStale } from './universe-form';
+import { foldedMatch } from '../../core/i18n/fold';
 import { msg, t } from '../../core/i18n/translate';
 import { DataUpdates } from '../../shared/ui/data-updates';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -182,11 +183,10 @@ export class UniverseDetailPage {
   protected readonly find = signal('');
   protected readonly memberRows = computed<MemberRow[]>(() => {
     if (!this.members.hasValue()) return [];
-    const needle = this.find().trim().toUpperCase();
-    const tickers = this.members.value().tickers;
-    return (needle ? tickers.filter((t) => t.toUpperCase().includes(needle)) : tickers).map(
-      (ticker) => ({ ticker }),
-    );
+    return this.members
+      .value()
+      .tickers.filter((ticker) => foldedMatch(this.find(), ticker))
+      .map((ticker) => ({ ticker }));
   });
   protected readonly memberColumns: TableColumn<MemberRow>[] = [
     { key: 'ticker', label: msg('Ticker'), mobile: 'title' },

@@ -87,20 +87,23 @@ export const STATUS_MEANING: Readonly<Record<StrategyStatus, string>> = {
  * keys. This puts them in the words people read (UX-09).
  */
 export function toTraderWords(text: string): string {
-  return text
-    .replace(/'?promotion'? (preset|suite)/gi, 'full robustness tests')
-    .replace(/\bpromotion\b/gi, 'approval')
-    .replace(/\bsurvival (reports?|tests?)\b/gi, 'robustness tests')
-    .replace(/\bnot active\b/gi, 'not approved yet')
-    .replace(/\b(model|shadow|paper) book\b/gi, 'test book')
-    .replace(/\b(days?) of paper trading\b/gi, '$1 on trial')
-    .replace(/\bpaper trading results\b/gi, 'trial results')
-    .replace(/\bpaper trades\b/gi, 'trial trades')
-    .replace(/^paper trading, measured\b/i, 'On trial, measured')
-    .replace(/\bfull test suite\b/gi, 'full robustness tests')
-    .replace(/\bauto mode\b/gi, 'Automatic')
-    .replace(/\bin shadow\b/gi, 'on trial')
-    .replace(/\bshadow\b/gi, 'on trial');
+  return (
+    text
+      .replace(/'?promotion'? (preset|suite)/gi, 'full robustness tests')
+      .replace(/\bpromotion\b/gi, 'approval')
+      .replace(/\bsurvival (reports?|tests?)\b/gi, 'robustness tests')
+      .replace(/\bnot active\b/gi, 'not approved yet')
+      .replace(/\b(model|shadow|paper) book\b/gi, 'test book')
+      .replace(/\b(days?) of paper trading\b/gi, '$1 on trial')
+      .replace(/\bpaper trading results\b/gi, 'trial results')
+      .replace(/\bpaper trades\b/gi, 'trial trades')
+      // check-i18n: not shown on its own (a word swap inside a server sentence)
+      .replace(/^paper trading, measured\b/i, 'On trial, measured')
+      .replace(/\bfull test suite\b/gi, 'full robustness tests')
+      .replace(/\bauto mode\b/gi, 'Automatic')
+      .replace(/\bin shadow\b/gi, 'on trial')
+      .replace(/\bshadow\b/gi, 'on trial')
+  );
 }
 
 /** The status ladder step for a strategy (a Studio draft is `draft`). */

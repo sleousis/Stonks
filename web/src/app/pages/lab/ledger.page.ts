@@ -239,7 +239,7 @@ export class LedgerPage {
   );
   /** Class path to the catalog's description, the idea a run tests when none was written. */
   private readonly ideas = computed(
-    () => new Map(this.classOptions().map((c) => [c.class_path, c.description])),
+    () => new Map(this.classOptions().map((c) => [c.class_path, t(c.description)])),
   );
 
   /** The one-tap first test is starting. */

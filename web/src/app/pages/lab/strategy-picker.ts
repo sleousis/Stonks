@@ -73,7 +73,7 @@ const FIRST_SHOWN = 3;
                 <span class="text">
                   <span class="name">{{ title(c) }}</span>
                   @if (c.description) {
-                    <span class="desc">{{ c.description }}</span>
+                    <span class="desc">{{ c.description | t }}</span>
                   }
                   <span class="tags">
                     {{ assets(c.applicable_asset_classes) }} ·

@@ -115,7 +115,7 @@
       [label]="'Days on trial' | t"
       [loading]="!sheetShown() && !sheet.error()"
       [value]="'' + trialDays()"
-      [detail]="trialDaysNeeded() ? ('of ' | t) + trialDaysNeeded() + ' needed' : null"
+      [detail]="trialDaysNeeded() ? ('of {n} needed' | t: { n: trialDaysNeeded() }) : null"
       [help]="false"
     />
     <app-stat-tile
