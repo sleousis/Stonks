@@ -302,8 +302,12 @@ describe('GoingLivePage', () => {
     await answerBroker(true);
     expect(el.querySelector('app-page-header app-mode-stamp')!.textContent).toContain('LIVE');
     expect(el.querySelector('ol.steps')!.classList).toContain('live');
-    // Its settings are what you come for now: open.
-    expect(el.querySelector<HTMLDetailsElement>('#settings-fold')!.open).toBe(true);
+    // Closed like the other folds (U-15), and it says what is set.
+    const fold = el.querySelector<HTMLDetailsElement>('#settings-fold')!;
+    expect(fold.open).toBe(false);
+    expect(fold.querySelector('.now')!.textContent).toMatch(
+      /^Real money, small\. Allocation \S+\.$/,
+    );
   });
 
   it('lists every step before a broker is linked, the later ones locked (F34)', async () => {

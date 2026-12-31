@@ -43,10 +43,10 @@ from stonks.strategies.soft_fail import is_ticker_failure
 
 _log = get_logger("stonks.production.live.replay")
 
-#: The blocker of a replay that passed its time limit (REQ-ACCT-OPS-4).
 #: Why there is nothing to replay (shown, never blocking).
 NO_STRATEGY = "nothing to replay before a strategy trades here"
 NO_PRICES = "no prices to replay yet"
+#: The blocker of a replay that passed its time limit (REQ-ACCT-OPS-4).
 REPLAY_TIMEOUT = "replay took too long, try again"
 #: The clock the time limit reads (a seam for tests).
 _monotonic = time.monotonic

@@ -20,6 +20,7 @@ import { ConnectionsService } from '../../api/connections.service';
 import { LiveService } from '../../api/live.service';
 import { SubscriptionsService } from '../../api/subscriptions.service';
 import { SessionService } from '../../core/auth/session.service';
+import { formatMoney } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
@@ -355,6 +356,9 @@ import { SealedRecordsCard } from './sealed-records-card';
                 <span class="disclosure-chev" aria-hidden="true"></span>
                 <span>
                   <strong>{{ 'Real-money settings' | t }}</strong>
+                  @if (settingsNow(); as now) {
+                    <span class="now">{{ now }}</span>
+                  }
                   <span class="hint">{{
                     'Stage, allocation, account profile, stops, safeguards and preview.' | t
                   }}</span>
@@ -684,9 +688,14 @@ import { SealedRecordsCard } from './sealed-records-card';
         display: block;
         font-size: var(--text-md);
       }
+      .now,
       .hint {
+        display: block;
         color: var(--muted);
         font-size: var(--text-sm);
+      }
+      .now {
+        color: var(--ink-2);
       }
       &[open] > summary {
         margin-bottom: var(--space-3);
@@ -872,9 +881,18 @@ export class GoingLivePage {
   /** Everything below the steps folds, and opens for a link that leads inside. */
   private readonly fragment = toSignal(inject(ActivatedRoute).fragment, { initialValue: null });
   private readonly foldAsked = computed(() => foldOf(this.fragment()));
-  protected readonly settingsOpen = linkedSignal(
-    () => this.realMoney() || this.foldAsked() === 'settings',
-  );
+  protected readonly settingsOpen = linkedSignal(() => this.foldAsked() === 'settings');
+  /** The settings in one line, so the fold says what is set while it is closed. */
+  protected readonly settingsNow = computed(() => {
+    const stage = this.stageLabel();
+    const a = this.allocation.hasValue() ? this.allocation.value() : null;
+    if (!stage || !a) return null;
+    if (a.amount == null) return t('{stage}. No allocation set.', { stage });
+    const amount = formatMoney(a.amount, {
+      currency: a.currency ?? this.picked()?.base_currency,
+    });
+    return t('{stage}. Allocation {amount}.', { stage, amount });
+  });
   protected readonly recordOpen = linkedSignal(() => this.foldAsked() === 'record');
   protected readonly limitsOpen = linkedSignal(() => this.foldAsked() === 'limits');
 

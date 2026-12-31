@@ -352,14 +352,11 @@ def filter_long_table(page: Page, text: str) -> None:
 
 def open_fold(page: Page, name: str) -> None:
     """Open a fold of Going live (``settings``, ``record`` or ``limits``).
-    The settings start open at a Real money stage, so only a closed one is tapped. They open by themselves once the stage is
-    read, and a tap in that moment closes them again, so it may tap twice."""
+    All start closed, unless the address names a section inside one."""
     fold = page.locator(f"#{name}-fold")
     expect(fold).to_be_visible()
-    for _ in range(2):
-        if fold.get_attribute("open") is None:
-            fold.locator("> summary").click()
-            page.wait_for_timeout(1_000)
+    if fold.get_attribute("open") is None:
+        fold.locator("> summary").click()
     expect(fold).to_have_attribute("open", "")
 
 

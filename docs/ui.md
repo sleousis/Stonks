@@ -1496,8 +1496,8 @@ flowchart LR
   stays read only. The steps only the broker sees are the person's own notes,
   folded under the list. The record, the real-money settings and your own
   limits fold below. A step's link, or a `#fragment` in the address, opens
-  the right fold and goes there. At a Real money stage the settings start
-  open. Brass and LIVE show only there. The logic is `goingLiveSteps()` in
+  the right fold and goes there. The closed settings say the stage and the
+  allocation in one line. Brass and LIVE show only at a Real money stage. The logic is `goingLiveSteps()` in
   `going-live-steps.ts`, the words of the gates are in `path-words.ts`, and
   the preview date is kept in the browser (`preview-memory.ts`).
   Real-money settings and Broker connections link to it.

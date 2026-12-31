@@ -3,7 +3,8 @@ repository (design section 4, decision 2026-09-26).
 
 - Every call is scoped to the caller. Another user's subscription or
   portfolio reads as missing (404).
-- Subscribing and changing a subscription need ``portfolio.trade``.
+- Alerts and Paper on a paper portfolio need ``paper.manage``. What can
+  reach a broker needs ``portfolio.trade``.
 - Switching to ``auto`` needs ``subscription.auto_enable``, which asks for
   a fresh second factor (403 ``step_up_required``), and then the auto gate:
   an active strategy, an active broker portfolio and at least
