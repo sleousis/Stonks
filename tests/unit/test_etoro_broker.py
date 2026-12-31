@@ -355,6 +355,35 @@ def test_a_closed_opening_is_asked_again_at_the_next_buy():
     assert len(fake.orders) == 1
 
 
+def test_a_refused_partial_close_is_asked_again_at_the_next_sale():
+    fake = FakeEtoro()
+    fake.add_position(1001, 4, 150.0)
+    fake.instruments[1001].allow_partial_close = False
+    b = broker(fake)
+    with pytest.raises(OrderRejectedError, match="closing part"):
+        b.place_order(sell(cid="c-1", qty=1))
+    fake.instruments[1001].allow_partial_close = True
+    b.place_order(sell(cid="c-2", qty=1))
+    assert len(fake.close_orders) == 1
+
+
+def test_one_instrument_etoro_refuses_costs_few_calls():
+    """The rules share the order budget, so a refused batch must not turn
+    into one call per instrument."""
+    fake = FakeEtoro()
+    tickers = _many(fake, 64)
+    answer = fake._eligibility
+
+    def refuse_one(body):
+        if 2005 in body["instrumentIds"]:
+            return httpx2.Response(400, json={"errorMessage": "bad instrument"})
+        return answer(body)
+
+    fake._eligibility = refuse_one  # type: ignore[method-assign]
+    assert set(broker(fake).lot_specs(tickers)) == set(tickers) - {"T5.US"}
+    assert fake.calls.count(("POST", ELIGIBILITY)) <= 13
+
+
 # ---- a close whose answer never came (platform review 173) ------------------------------
 
 

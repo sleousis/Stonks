@@ -51,13 +51,18 @@ class RuleBook:
         self._lock = threading.Lock()
 
     def one(
-        self, client: EtoroClient, path: str, instrument_id: int, *, to_open: bool = False
+        self,
+        client: EtoroClient,
+        path: str,
+        instrument_id: int,
+        *,
+        allows: Callable[[TradingRules], bool],
     ) -> TradingRules | None:
         """The rules of one instrument, ``None`` when eToro sent none.
-        ``to_open``: an earlier "no opening" is asked again, since eToro
-        lifts it when a market opens."""
+        ``allows``: what the caller is about to do. A kept answer that forbids
+        it is asked again, since eToro lifts a refusal within the day."""
         known = self._fresh(instrument_id)
-        if known is not None and (known.allow_open or not to_open):
+        if known is not None and allows(known):
             return known
         return self._ask(client, path, [instrument_id]).get(instrument_id)
 
@@ -80,11 +85,11 @@ class RuleBook:
             _log.info("etoro.rules_unread", instruments=len(ids), error=type(exc).__name__)
             if len(ids) == 1 or not refuses_the_batch(exc):
                 return {}
-        # one instrument eToro will not answer for never costs the others theirs
-        out: dict[int, TradingRules] = {}
-        for i in ids:
-            out |= self._ask_batch(client, path, [i])
-        return out
+        # one instrument eToro will not answer for never costs the others theirs.
+        # Halves find it in a few calls, where one by one would take the order
+        # budget for minutes
+        half = len(ids) // 2
+        return self._ask_batch(client, path, ids[:half]) | self._ask_batch(client, path, ids[half:])
 
     def _ask(self, client: EtoroClient, path: str, ids: list[int]) -> dict[int, TradingRules]:
         data = client.post_read("eligibility", path, {"instrumentIds": ids, "currency": "USD"})

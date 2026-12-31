@@ -53,8 +53,8 @@ _WRITE_WAIT = 65.0
 
 class OutcomeUnknown(ProviderUnavailable):
     """An order call failed after it may have reached eToro (a timeout, a
-    dropped link, a ``5xx``, a success whose body cannot be read). Look the order up before sending anything
-    again."""
+    dropped link, a ``5xx``, a success whose body cannot be read). Look the
+    order up before sending anything again."""
 
 
 class EtoroClient:

@@ -7,4 +7,4 @@ el = "Οι συναλλαγές από τον χρηματιστή σας μετ
 
 [body]
 en = "A trade that comes from both a statement and a connected broker counts once, even if it was filled in parts. A share you sell in parts at eToro keeps its whole purchase. With SnapTrade, shares you got from a dividend count as shares, and cash in another currency has its own line."
-el = "Μια συναλλαγή που έρχεται και από κατάσταση κινήσεων και από συνδεδεμένο χρηματιστή μετρά μία φορά, ακόμη κι αν έγινε σε κομμάτια. Μια μετοχή που πουλάτε τμηματικά στην eToro κρατά ολόκληρη την αγορά της. Με το SnapTrade, οι μετοχές από μέρισμα μετρούν ως μετοχές."
+el = "Μια συναλλαγή που υπάρχει σε κατάσταση κινήσεων και σε συνδεδεμένο χρηματιστή μετρά μία φορά, ακόμη κι αν έγινε σε κομμάτια. Μια μετοχή που πουλάτε τμηματικά στην eToro κρατά ολόκληρη την αγορά της. Με το SnapTrade, οι μετοχές από μέρισμα μετρούν ως μετοχές και τα μετρητά σε άλλο νόμισμα έχουν δική τους γραμμή."

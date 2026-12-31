@@ -42,7 +42,7 @@ from __future__ import annotations
 import math
 import threading
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -422,7 +422,7 @@ class EtoroBroker:
             raise OrderRejectedError(
                 "eToro shorts are CFDs, which Stonks does not open: there is no short to cover"
             )
-        rules = self._rules(inst, to_open=True)
+        rules = self._rules(inst, lambda r: r.allow_open)
         if not rules.allow_open:
             raise OrderRejectedError(f"eToro does not allow opening {order.ticker} now")
         if not rules.real_long:
@@ -516,7 +516,7 @@ class EtoroBroker:
         plan = _close_plan(held, order.quantity)
         if (
             any(units is not None for _, units in plan)
-            and not self._rules(inst).allow_partial_close
+            and not self._rules(inst, lambda r: r.allow_partial_close).allow_partial_close
         ):
             raise OrderRejectedError(
                 f"eToro does not allow closing part of a {order.ticker} position"
@@ -753,11 +753,11 @@ class EtoroBroker:
         inst = self._instruments([iid]).get(iid)
         return (inst.ticker if inst else None) or f"etoro:{iid}"
 
-    def _rules(self, inst: EtoroInstrument, *, to_open: bool = False) -> TradingRules:
+    def _rules(self, inst: EtoroInstrument, allows: Callable[[TradingRules], bool]) -> TradingRules:
         path = self._paths.eligibility
         rules = self._read(
             "eligibility",
-            lambda: self._rulebook.one(self._client, path, inst.id, to_open=to_open),
+            lambda: self._rulebook.one(self._client, path, inst.id, allows=allows),
         )
         if rules is None:
             raise OrderRejectedError(f"eToro sent no trading rules for {inst.symbol}")
