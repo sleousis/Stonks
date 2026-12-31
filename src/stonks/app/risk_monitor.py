@@ -9,10 +9,11 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from stonks.app.context import AppContext
 from stonks.app.pagination import Page
+from stonks.app.price_currency import BOOK_CURRENCY, book_currency
 from stonks.production.risk_metrics import (
     PORTFOLIO_BOOK,
     RiskMonitorSettings,
@@ -33,6 +34,7 @@ class RiskSnapshotView(BaseModel):
     tick_id: str | None
     #: Portfolio: cash plus positions. Sleeve: gross exposure.
     value: float
+    currency: str | None = Field(default=None, description=BOOK_CURRENCY)
     exposures: dict[str, float]
     sigma: float | None
     var_95: float | None
@@ -67,10 +69,12 @@ class RiskSnapshotView(BaseModel):
     ratio_out_of_band: bool
 
     @classmethod
-    def of(cls, snap: RiskSnapshot, settings: RiskMonitorSettings) -> RiskSnapshotView:
+    def of(
+        cls, snap: RiskSnapshot, settings: RiskMonitorSettings, currency: str | None = None
+    ) -> RiskSnapshotView:
         data: dict[str, Any] = snap.as_dict()
         data.pop("created_at", None)
-        return cls(**data, ratio_out_of_band=snap.ratio_out_of_band(settings))
+        return cls(**data, currency=currency, ratio_out_of_band=snap.ratio_out_of_band(settings))
 
 
 class RiskSummaryView(BaseModel):
@@ -87,11 +91,16 @@ class RiskMonitorService:
         # ``[production.risk_monitor]``, not the defaults (BE-51)
         self._settings = context.settings.production.risk_monitor
 
+    def _currency(self, state: Any, portfolio_id: str) -> str | None:
+        """The risk job marks every book at the instruments' own prices."""
+        return book_currency(self._context, state, portfolio_id, converted=False)
+
     def latest(self, portfolio_id: str) -> RiskSummaryView:
         """The portfolio and each strategy sleeve on the latest day."""
         with self._context.state() as state:
             snaps = latest_snapshots(state, portfolio_id) if risk_snapshots_enabled(state) else []
-        views = [RiskSnapshotView.of(s, self._settings) for s in snaps]
+            currency = self._currency(state, portfolio_id) if snaps else None
+        views = [RiskSnapshotView.of(s, self._settings, currency) for s in snaps]
         whole = next((v for v in views if v.strategy_id is None), None)
         return RiskSummaryView(
             portfolio_id=portfolio_id,
@@ -118,8 +127,9 @@ class RiskMonitorService:
             snaps, total = list_snapshots(
                 state, portfolio_id, strategy_id=book, since=since, limit=limit, offset=offset
             )
+            currency = self._currency(state, portfolio_id) if snaps else None
         return Page[RiskSnapshotView](
-            items=[RiskSnapshotView.of(s, self._settings) for s in snaps],
+            items=[RiskSnapshotView.of(s, self._settings, currency) for s in snaps],
             total=total,
             limit=limit,
             offset=offset,

@@ -1056,7 +1056,7 @@ class FactorService:
         return first, second
 
     def _before_lockbox[R: (RankTestRequest, FactorBenchRequest)](
-        self, request: R, *, what: str = "rank tests"
+        self, request: R
     ) -> tuple[R, date | None]:
         """``request`` ending the day before the lab's lockbox, and the
         lockbox start when the window was cut (REQ-LEAD-RANK-8). A window
@@ -1069,7 +1069,7 @@ class FactorService:
         last = start - timedelta(days=1)
         if request.start >= last:
             raise ValidationError(
-                f"{what} stop before the lockbox, which starts on {start}: "
+                f"these tests stop before the lockbox, which starts on {start}: "
                 f"start the window before {last}"
             )
         return request.model_copy(update={"end": last}), start
@@ -1184,7 +1184,7 @@ class FactorService:
 
     def bench_size(self, request: FactorBenchRequest) -> int:
         """How many names the bench reads, refused when that is too many."""
-        cut, _ = self._before_lockbox(request, what="factor benches")
+        cut, _ = self._before_lockbox(request)
         with self._ctx.lake() as lake:
             names = self._panel_request(lake, cut, _interval(cut.interval)).universe
         self._check_size(cut, len(names))
@@ -1214,7 +1214,7 @@ class FactorService:
         the query that is running, and counts nothing."""
         factors = self._bench_factors(request, owner_id)
         interval = _interval(request.interval)
-        request, lockbox = self._before_lockbox(request, what="factor benches")
+        request, lockbox = self._before_lockbox(request)
         with self._ctx.lake() as lake, _interruptible(job, lake):
             with step("names", "Finding the names", weight=1):
                 panel_request = self._panel_request(lake, request, interval)

@@ -1,0 +1,10 @@
+kind = "better"
+link = "/data"
+
+[title]
+en = "The Data page loads its top part first"
+el = "Η σελίδα Δεδομένα φορτώνει πρώτα το πάνω μέρος"
+
+[body]
+en = "How fresh your prices are comes first. The panels further down load right after it."
+el = "Πρώτα βλέπετε πόσο πρόσφατες είναι οι τιμές σας. Τα υπόλοιπα τμήματα πιο κάτω φορτώνουν αμέσως μετά."

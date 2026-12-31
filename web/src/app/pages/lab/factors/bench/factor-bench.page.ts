@@ -156,6 +156,7 @@ const RECENT = 10;
             [rowKey]="key"
             [hoist]="false"
             [pageSize]="0"
+            urlKey="earlier"
             filter="off"
             density="compact"
           >

@@ -1,0 +1,11 @@
+kind = "new"
+link = "/ops/schedule"
+audience = "admins"
+
+[title]
+en = "Let your deputy practise stopping trading"
+el = "Ο αναπληρωτής σας μπορεί να κάνει δοκιμαστική διακοπή"
+
+[body]
+en = "On Schedule and backups, ask your deputy to stop one of your paper portfolios with the printed page alone. Stonks keeps the day, how long it took and what was unclear. No real money is involved."
+el = "Στη σελίδα Πρόγραμμα και αντίγραφα ασφαλείας, ζητήστε από τον αναπληρωτή σας να σταματήσει ένα εικονικό σας χαρτοφυλάκιο μόνο με την τυπωμένη σελίδα. Το Stonks κρατά την ημέρα, πόσο χρόνο πήρε και τι δεν ήταν σαφές. Δεν εμπλέκονται πραγματικά χρήματα."

@@ -380,7 +380,7 @@ export class DemoPage {
     this.busy.set(true);
     try {
       await this.api.remove();
-      this.override.set({ exists: false, label: 'Sample data' } as DemoPortfolioView);
+      this.override.set({ exists: false, label: t('Sample data') } as DemoPortfolioView);
     } catch {
       // The error interceptor already showed the API's message.
     } finally {

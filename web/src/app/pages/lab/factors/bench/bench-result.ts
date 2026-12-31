@@ -134,6 +134,7 @@ interface LabelPill {
           [rowLabel]="nameOf"
           [pageSize]="25"
           [hoist]="false"
+          urlKey="scores"
           filter="off"
           density="compact"
         >

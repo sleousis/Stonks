@@ -183,7 +183,10 @@ export class FormKeeperService {
     );
   }
 
-  /** Put one kept value in its field, as if typed. `not yet` while the field cannot take it. */
+  /**
+   * Put one kept value in its field, as if typed. `not yet` while the field
+   * cannot take it. i18n-ok: the answers are states, nobody reads them.
+   */
   private type(el: Field, kept: KeptField): 'typed' | 'same' | 'not yet' {
     if (isBox(el) ? el.checked === !!kept.checked : el.value === kept.value) return 'same';
     if (el.disabled) return 'not yet';

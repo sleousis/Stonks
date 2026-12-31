@@ -184,6 +184,8 @@ ROUTES: dict[str, tuple[str, ...]] = {
         "POST /api/assistant/turns/{turn_id}/stop",
         "POST /api/assistant/turns/{turn_id}/resume",
     ),
+    "data source move": ("POST /api/source-moves",),
+    "data source decide": ("POST /api/source-moves/{move_id}/decide",),
 }
 
 #: Commands that change something and have no route on purpose.
@@ -246,6 +248,7 @@ READS: frozenset[str] = frozenset({
     "record publishing show", "settings list", "starter list",
     "studio tradingview",
     "ops away", "ops status", "retention show", "data quarantine list",
+    "data source list",
 })  # fmt: skip
 
 

@@ -8,8 +8,9 @@ stop trading.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime
 
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.progress import counted
 from stonks.lab.offload.queue import QueueStats, queue_stats
 from stonks.lab.offload.settings import LabOffloadSettings
@@ -38,7 +39,7 @@ def queue_health(
     now: datetime | None = None,
     lease_seconds: float = DEFAULT_LEASE_SECONDS,
 ) -> tuple[bool, str]:
-    stats = queue_stats(state, lease_seconds=lease_seconds, now=now or datetime.now(UTC))
+    stats = queue_stats(state, lease_seconds=lease_seconds, now=now or SYSTEM_CLOCK.now())
     return assess(stats, stuck_minutes=stuck_minutes)
 
 
@@ -86,5 +87,5 @@ def metrics_text(
     now: datetime | None = None,
     lease_seconds: float = DEFAULT_LEASE_SECONDS,
 ) -> str:
-    stats = queue_stats(state, lease_seconds=lease_seconds, now=now or datetime.now(UTC))
+    stats = queue_stats(state, lease_seconds=lease_seconds, now=now or SYSTEM_CLOCK.now())
     return render_prometheus(metric_families(stats))

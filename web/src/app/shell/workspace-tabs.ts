@@ -33,7 +33,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
         class="tabs"
         [class.fade-start]="edges().start"
         [class.fade-end]="edges().end"
-        [attr.aria-label]="ws.name + ' pages'"
+        [attr.aria-label]="'{name} pages' | t: { name: ws.name | t }"
         (scroll)="measure()"
       >
         @for (item of ws.items; track item.path) {
@@ -42,7 +42,9 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
             [routerLink]="item.path"
             [attr.aria-current]="state.isActive(item) ? 'page' : null"
             [attr.aria-label]="state.spoken(item)"
-            [attr.title]="state.hint(item) ? 'Shortcut: ' + state.hint(item) : null"
+            [attr.title]="
+              state.hint(item) ? ('Shortcut: {keys}' | t: { keys: state.hint(item) }) : null
+            "
           >
             {{ item.label | t }}
             @if (state.badge(item); as n) {

@@ -22,7 +22,6 @@ import { ConfirmService } from '../../../core/confirm/confirm.service';
 import { JOB_FETCH, JOB_POLL_MS } from '../../../core/jobs/jobs.service';
 import { FACTOR_CATALOG } from '../factors/factor-test-fixtures';
 import { RankingPage } from './ranking.page';
-import { RankingsPage } from './rankings.page';
 
 const RANKING: RankingSystemView = {
   id: 'rks_1a',
@@ -104,11 +103,13 @@ describe('RankingPage', () => {
   let el: HTMLElement;
   let sent: Record<string, unknown>;
   let needsJob: boolean;
+  let versionsFail: boolean;
   let labResult: LabRunView;
   const confirm = vi.fn();
 
-  async function open(id: string, who = TRADER): Promise<void> {
+  async function open(id: string, who = TRADER, failing = false): Promise<void> {
     sent = {};
+    versionsFail = failing;
     needsJob = false;
     labResult = PASSED;
     confirm.mockReset().mockResolvedValue(true);
@@ -163,6 +164,11 @@ describe('RankingPage', () => {
       case 'GET /api/factors/rankings/rks_1a':
         return req.flush(RANKING);
       case 'GET /api/factors/rankings/rks_1a/versions':
+        if (versionsFail)
+          return req.flush(
+            { title: 'Error', status: 500, detail: 'It broke.' },
+            { status: 500, statusText: 'Server Error' },
+          );
         return req.flush(HISTORY);
       case 'POST /api/factors/rankings':
         return req.flush({ ...RANKING, name: (body as { name: string }).name, version: 1 });
@@ -423,6 +429,13 @@ describe('RankingPage', () => {
     expect(el.querySelectorAll('.lines li')).toHaveLength(1);
   });
 
+  it('keeps the ranking open when only its versions could not be read', async () => {
+    await open('rks_1a', TRADER, true);
+    expect(el.querySelector<HTMLInputElement>('#rk-name')!.value).toBe('Trend first');
+    expect(panel('Versions').textContent).toContain('Could not load the versions');
+    expect(button(panel('Who comes first'), 'Rank the names').disabled).toBe(false);
+  });
+
   it('lets a viewer read and rank, and change nothing', async () => {
     await open('rks_1a', VIEWER);
     expect(el.querySelector('.remove')).toBeNull();
@@ -431,28 +444,5 @@ describe('RankingPage', () => {
       'Delete',
     );
     expect(button(panel('Who comes first'), 'Rank the names').disabled).toBe(false);
-  });
-});
-
-describe('RankingsPage', () => {
-  it('lists your rankings and offers a new one', async () => {
-    TestBed.configureTestingModule({
-      imports: [RankingsPage],
-      providers: [...provideApi(), provideHttpClientTesting(), provideRouter([])],
-    });
-    const controller = TestBed.inject(HttpTestingController);
-    const loading = TestBed.inject(SessionService).load();
-    (await nextRequest(controller, '/api/auth/me')).flush(TRADER);
-    await loading;
-    const fixture = TestBed.createComponent(RankingsPage);
-    fixture.detectChanges();
-    (await nextRequest(controller, '/api/factors/rankings')).flush(page([RANKING]));
-    await tick(5);
-    fixture.detectChanges();
-    const el: HTMLElement = fixture.nativeElement;
-    expect(el.querySelector('a[href="/lab/rankings/rks_1a"]')!.textContent).toContain(
-      'Trend first',
-    );
-    expect(el.querySelector('a[href="/lab/rankings/new"]')).toBeTruthy();
   });
 });

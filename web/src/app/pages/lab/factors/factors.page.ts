@@ -256,6 +256,7 @@ function mediaSignal(query: string): Signal<boolean> {
           />
         } @else {
           <app-data-table
+            urlKey="factors"
             [caption]="'Factors in the library' | t"
             [rows]="shown()"
             [columns]="columns()"

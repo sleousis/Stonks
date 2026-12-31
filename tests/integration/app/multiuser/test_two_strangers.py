@@ -119,6 +119,7 @@ CASES: dict[str, Case] = {
     "getScreen": _get("/api/screener/screens/{screen}", 404),
     "updateScreen": Case("PATCH", "/api/screener/screens/{screen}", {"name": "x"}, status=404),
     "deleteScreen": Case("DELETE", "/api/screener/screens/{screen}", status=404),
+    "restoreScreen": Case("POST", "/api/screener/screens/{screen}/restore", status=404),
     "saveScreenAsUniverse": Case(
         "POST",
         "/api/screener/universes",
@@ -134,6 +135,7 @@ CASES: dict[str, Case] = {
         "PUT", "/api/screener/screens/{screen}/alert", {"cadence": "daily"}, status=404
     ),
     "deleteScreenAlert": Case("DELETE", "/api/screener/screens/{screen}/alert", status=404),
+    "restoreScreenAlert": Case("POST", "/api/screener/screens/{screen}/alert/restore", status=404),
     # factors
     "listFactors": _get("/api/factors", 200),
     "getFactor": _get("/api/factors/KMID", 200),

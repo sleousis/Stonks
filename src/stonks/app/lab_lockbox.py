@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Any
 
 from pydantic import BaseModel
@@ -27,6 +27,7 @@ from stonks.accounts.audit import AuditLog
 from stonks.app.errors import ValidationError
 from stonks.app.serialize import UtcText
 from stonks.auth.errors import PermissionDenied
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.lab.governance import lockbox_start
 
 __all__ = ["LabLockbox", "LockboxOpening", "LockboxOpeningView", "LockboxView"]
@@ -63,7 +64,7 @@ class LockboxView(BaseModel):
 
 
 def _today() -> date:
-    return datetime.now(UTC).date()
+    return SYSTEM_CLOCK.now().date()
 
 
 class LabLockbox:
@@ -126,7 +127,7 @@ class LabLockbox:
         """One ``lab_lockbox_openings`` row per strategy class, and one
         ``audit_log`` row."""
         classes = sorted(set(strategy_classes))
-        now = datetime.now(UTC).isoformat(timespec="seconds")
+        now = SYSTEM_CLOCK.now().isoformat(timespec="seconds")
         with self._ctx.state() as state, state.transaction():
             for cls in classes:
                 state.execute(

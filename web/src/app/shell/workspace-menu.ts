@@ -71,7 +71,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
                 <span class="blurb">{{ ws.blurb | t }}</span>
               </span>
             </a>
-            <ul class="pages" [attr.aria-label]="ws.name + ' pages'">
+            <ul class="pages" [attr.aria-label]="'{name} pages' | t: { name: ws.name | t }">
               @for (item of ws.items; track item.path) {
                 <li>
                   <a

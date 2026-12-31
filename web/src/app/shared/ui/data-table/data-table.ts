@@ -22,6 +22,9 @@
 // - Sort and filter: every value column sorts in client mode; server mode
 //   sorts only with `serverSort` (emits `sortChange`). The filter bar shows
 //   over 20 rows or with a `facet` column; server mode emits `filterChange`.
+// - Tickers: a `ticker` column shows the instrument's name under the code
+//   (unless the table has a `name` column) and a Watch button (`watch`).
+// - Address: `urlKey="orders"` keeps sort, page, search and filters in it.
 // - Phones: cards (title, one figure, one meta line, 4 labelled fields, a
 //   Details button) or `phone="scroll"` for a dense figure grid.
 
@@ -53,6 +56,9 @@ import { ModeStamp } from '../mode-stamp';
 import { SideTag } from '../side-tag';
 import { EmptyState, ErrorState } from '../states';
 import { StatusPill } from '../status-pill';
+import { TICKER_HELP } from '../../ticker/instrument-names.service';
+import { TickerName } from '../../ticker/ticker-name';
+import { WatchButton } from '../../ticker/watch-button';
 import { ValueText } from '../value-text';
 import {
   type CellText,
@@ -68,6 +74,7 @@ import {
   rawValue,
 } from './cell-format';
 import { RowDetail } from './row-detail';
+import { NO_ADDRESS, type TableAddress, tableAddress } from './table-address';
 import { type FacetGroup, TableToolbar } from './table-toolbar';
 import {
   HOIST_MIN_ROWS,
@@ -188,7 +195,9 @@ function readTableState(key: string | null): Stored {
     EmptyState,
     ErrorState,
     TableToolbar,
+    TickerName,
     TranslatePipe,
+    WatchButton,
   ],
   templateUrl: './data-table.html',
   styleUrl: './data-table.scss',
@@ -201,6 +210,8 @@ function readTableState(key: string | null): Stored {
 export class DataTable<T extends object> {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly uid = `dt${nextId++}`;
+  private readonly address = tableAddress();
+  protected readonly tickerHelp = inject(TICKER_HELP);
 
   readonly rows = input.required<readonly T[]>();
   readonly columns = input.required<readonly TableColumn<T>[]>();
@@ -250,6 +261,15 @@ export class DataTable<T extends object> {
   /** Row key kept first on page one whatever the sort (the best trial). */
   readonly pinned = input<string | null>(null);
 
+  /** A Watch button after every ticker (REQ-UX-NAV-10). Off where the row is the watchlist. */
+  readonly watch = input(true);
+  /**
+   * Keeps the sort, the page, the search and the filters in the address as
+   * `?<key>-sort=`, `-page=`, `-q=` and `-<column>=` (REQ-UX-NAV-12). In
+   * server mode the page belongs to the caller (`queryPage`).
+   */
+  readonly urlKey = input<string | null>(null);
+
   readonly pageChange = output<PageRequest>();
   readonly sortChange = output<SortState>();
   readonly filterChange = output<FilterState>();
@@ -265,13 +285,18 @@ export class DataTable<T extends object> {
   });
 
   private readonly stored = computed(() => readTableState(this.storageKey()));
+  private readonly fromUrl = computed<TableAddress>(() => {
+    const key = this.urlKey();
+    return key ? this.address.read(key, this.columns()) : NO_ADDRESS;
+  });
   protected readonly sort = linkedSignal<SortState | null>(
-    () => this.stored().sort ?? this.initialSort(),
+    () => this.fromUrl().sort ?? this.stored().sort ?? this.initialSort(),
   );
-  protected readonly query = signal('');
-  protected readonly facetSel = linkedSignal<Record<string, string>>(
-    () => this.stored().facets ?? {},
-  );
+  protected readonly query = linkedSignal(() => this.fromUrl().query);
+  protected readonly facetSel = linkedSignal<Record<string, string>>(() => {
+    const facets = this.fromUrl().facets;
+    return Object.keys(facets).length ? facets : (this.stored().facets ?? {});
+  });
   protected readonly liveMessage = signal('');
   protected readonly openKey = signal<unknown>(null);
 
@@ -383,6 +408,11 @@ export class DataTable<T extends object> {
       .sort((a, b) => Number(b.entries[0]?.long ?? false) - Number(a.entries[0]?.long ?? false));
   });
 
+  /** A table with its own name column does not repeat the name. */
+  protected readonly namesTickers = computed(
+    () => this.tickerHelp && !this.columns().some((c) => c.key === 'name'),
+  );
+
   protected readonly facetCols = computed(() => this.columns().filter((c) => c.facet));
 
   // Server mode filters only when the page says it refetches on
@@ -445,19 +475,25 @@ export class DataTable<T extends object> {
   });
 
   protected readonly page = linkedSignal<
-    { rows: readonly T[]; offset: number | null; filtered: number },
+    { rows: readonly T[]; offset: number | null; filtered: number; url: number },
     number
   >({
     source: () => ({
       rows: this.rows(),
       offset: this.offset(),
       filtered: this.filteredRows().length,
+      url: this.fromUrl().page,
     }),
     // Client mode: new rows start from page one, but a refresh that brings
     // the same rows again (autoRefresh) keeps the page. Server mode: the page
     // comes from the offset when given, else it stays where it was.
-    computation: ({ rows, offset, filtered }, prev) => {
+    computation: ({ rows, offset, filtered, url }, prev) => {
       if (this.total() === null) {
+        // The page of the address, kept while the first rows load.
+        if (!rows.length) return url;
+        if (!prev || !prev.source.rows.length || prev.source.url !== url) {
+          return Math.min(url, this.lastPage(filtered));
+        }
         return prev && prev.source.filtered === filtered && this.sameRows(prev.source.rows, rows)
           ? prev.value
           : 0;
@@ -535,7 +571,28 @@ export class DataTable<T extends object> {
     );
   });
 
+  /** The number of the last page, from 0. */
+  private lastPage(rows: number): number {
+    const size = this.pageSize();
+    return size > 0 ? Math.max(0, Math.ceil(rows / size) - 1) : 0;
+  }
+
   constructor() {
+    effect(() => {
+      const key = this.urlKey();
+      if (!key) return;
+      const server = this.serverMode();
+      const initial = this.initialSort();
+      const sort = this.sort();
+      const same = sort?.key === initial?.key && sort?.dir === initial?.dir;
+      this.address.write(key, untracked(this.fromUrl), {
+        // A remembered sort is always written, so the first one can come back.
+        sort: (same && !this.storageKey()) || (server && !this.serverSort()) ? null : sort,
+        page: server ? 0 : this.page(),
+        query: this.query().trim(),
+        facets: this.facetSel(),
+      });
+    });
     effect(() => {
       const key = this.storageKey();
       if (!key) return;
@@ -588,6 +645,13 @@ export class DataTable<T extends object> {
       (col.ticker ?? (col.key === 'ticker' || col.format === 'ticker')) &&
       !this.cellTemplates().has(col.key)
     );
+  }
+
+  /** The ticker a cell is about, when its column is one (REQ-UX-COPY-9). */
+  protected tickerOf(row: T, col: TableColumn<T>): string | null {
+    if (!(col.ticker ?? (col.key === 'ticker' || col.format === 'ticker'))) return null;
+    const value = rawValue(row, col);
+    return typeof value === 'string' && value ? value : null;
   }
 
   protected alignEnd(col: TableColumn<T>): boolean {

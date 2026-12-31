@@ -34,11 +34,13 @@ describe('FactorBenchPage', () => {
   let sent: unknown;
   let view: FactorBenchView;
   let earlier: ReturnType<typeof job>[];
+  let broken: string[];
 
   beforeEach(() => {
     sent = null;
     view = BENCH;
     earlier = [];
+    broken = [];
   });
 
   async function open(id?: string, who = TRADER): Promise<void> {
@@ -79,6 +81,8 @@ describe('FactorBenchPage', () => {
     const path = new URL(req.request.url, 'http://localhost').pathname;
     switch (`${method} ${path}`) {
       case 'GET /api/factors':
+        if (broken.includes('factors'))
+          return req.flush(null, { status: 500, statusText: 'Error' });
         return req.flush(FACTOR_CATALOG);
       case 'GET /api/universes':
         return req.flush(page([{ id: 'sp40', kind: 'list', name: 'Forty', spec: {} }]));
@@ -87,6 +91,7 @@ describe('FactorBenchPage', () => {
       case 'GET /api/lab/lockbox':
         return req.flush(lockboxView());
       case 'GET /api/jobs':
+        if (broken.includes('jobs')) return req.flush(null, { status: 500, statusText: 'Error' });
         return req.flush(page(earlier));
       case 'POST /api/factors/bench':
         sent = body;
@@ -218,6 +223,23 @@ describe('FactorBenchPage', () => {
     await settle();
     expect(el.textContent).toContain('1 of 5 factors worked');
     expect(el.textContent).not.toContain('Earlier comparisons');
+  });
+
+  it('keeps the form when only the earlier comparisons could not be read', async () => {
+    broken = ['jobs'];
+    await open();
+    expect(el.textContent).toContain('Could not load your earlier comparisons');
+    expect(button('Compare the factors').disabled).toBe(false);
+  });
+
+  it('offers a retry when the factor library fails to load', async () => {
+    broken = ['factors'];
+    await open();
+    expect(el.textContent).toContain('Could not load the factor library');
+    broken = [];
+    button('Try again').click();
+    await settle();
+    expect(button('Compare the factors').disabled).toBe(false);
   });
 
   it('a viewer reads what is missing instead of a button', async () => {
