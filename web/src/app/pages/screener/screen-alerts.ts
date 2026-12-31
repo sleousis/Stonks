@@ -217,7 +217,7 @@ export function alertBody(when: string): ScreenAlertSet {
       font-size: var(--text-sm);
     }
     .intro {
-      max-width: 68ch;
+      max-width: var(--measure);
     }
     .alerts,
     .events {

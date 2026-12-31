@@ -21,7 +21,7 @@ pytestmark = pytest.mark.e2e
 WORK_PAGES: dict[str, tuple[str, str]] = {
     "Data": ("/data", "admin"),
     "Watchlists": ("/watchlists", "trader"),
-    "System settings": ("/settings", "admin"),
+    "System settings": ("/ops/settings", "admin"),
 }
 #: What still counts as steady: a rounding error, not a jump.
 STEADY_CLS = 0.02

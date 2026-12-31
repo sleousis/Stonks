@@ -430,10 +430,11 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
               [label]="'Order type' | t"
               [options]="types()"
               [value]="orderType()"
+              [problemId]="errors().type ? 'mo-type-error' : null"
               (valueChange)="edit(orderType, $any($event))"
             />
             @if (errors().type; as e) {
-              <span class="hint error" role="alert">{{ e }}</span>
+              <span id="mo-type-error" class="hint error" role="alert">{{ e }}</span>
             }
           </div>
 

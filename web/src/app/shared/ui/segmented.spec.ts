@@ -135,4 +135,18 @@ describe('Segmented', () => {
     expect(host.value()).toBe('c');
     expect(radios()[2].getAttribute('aria-checked')).toBe('true');
   });
+
+  it('names the message that says why the pick is refused (WCAG 3.3.1)', () => {
+    const fixture = TestBed.createComponent(Segmented);
+    fixture.componentRef.setInput('label', 'Order type');
+    fixture.componentRef.setInput('options', [{ value: 'market', label: 'Market' }]);
+    fixture.componentRef.setInput('value', 'market');
+    fixture.detectChanges();
+    const group = fixture.nativeElement.querySelector('[role=radiogroup]') as HTMLElement;
+    expect(group.hasAttribute('aria-invalid')).toBe(false);
+    fixture.componentRef.setInput('problemId', 'type-error');
+    fixture.detectChanges();
+    expect(group.getAttribute('aria-invalid')).toBe('true');
+    expect(group.getAttribute('aria-describedby')).toBe('type-error');
+  });
 });

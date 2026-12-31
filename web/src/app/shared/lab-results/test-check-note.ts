@@ -75,7 +75,7 @@ export function windowSentences(c: TestCheck): string[] {
   styles: `
     p {
       margin: 0;
-      max-width: 70ch;
+      max-width: var(--measure);
       font-size: var(--text-sm);
       color: var(--ink-2);
       overflow-wrap: anywhere;

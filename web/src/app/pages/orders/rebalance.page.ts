@@ -646,7 +646,7 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
       font-weight: var(--weight-semibold);
     }
     .note {
-      max-width: 70ch;
+      max-width: var(--measure);
       padding: var(--space-3) 0 0;
       font-size: var(--text-sm);
       color: var(--ink-2);

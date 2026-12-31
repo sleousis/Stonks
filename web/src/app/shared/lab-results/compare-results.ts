@@ -215,7 +215,7 @@ export function compareSeries(a: CompareSide, b: CompareSide): ChartSeries[] {
       font-size: var(--text-sm);
     }
     .differences {
-      max-width: 68ch;
+      max-width: var(--measure);
     }
     .small {
       margin-top: calc(-1 * var(--space-2));

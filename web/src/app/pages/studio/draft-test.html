@@ -101,6 +101,7 @@
           class="input"
           type="date"
           [attr.aria-invalid]="submitted() && !!windowError()"
+          [attr.aria-describedby]="submitted() && windowError() ? 't-window-error' : null"
           [value]="start()"
           (change)="start.set($any($event.target).value)"
         />
@@ -112,11 +113,12 @@
           class="input"
           type="date"
           [attr.aria-invalid]="submitted() && !!windowError()"
+          [attr.aria-describedby]="submitted() && windowError() ? 't-window-error' : null"
           [value]="end()"
           (change)="end.set($any($event.target).value)"
         />
         @if (submitted() && windowError(); as e) {
-          <p class="error">{{ e }}</p>
+          <p class="error" id="t-window-error">{{ e }}</p>
         }
       </div>
       <div class="field">

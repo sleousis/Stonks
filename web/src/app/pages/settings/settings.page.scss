@@ -158,7 +158,7 @@ app-system-settings {
 .presets-intro {
   margin: var(--space-4) 0 0;
   font-size: var(--text-sm);
-  max-width: 68ch;
+  max-width: var(--measure);
 }
 
 .presets-fold > summary {

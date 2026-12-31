@@ -510,7 +510,11 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
             @let id = 'set-' + f.key;
             @let err = shownError(f.key);
             @let kind = kindOf(f);
-            @let described = id + '-hint' + (err ? ' ' + id + '-error' : '');
+            @let described =
+              id +
+              '-hint' +
+              (f.problem ? ' ' + id + '-problem' : '') +
+              (err ? ' ' + id + '-error' : '');
             <div class="field">
               @if (kind === 'bool') {
                 <label class="check">
@@ -652,7 +656,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
                 </span>
               }
               @if (f.problem) {
-                <span class="error">{{
+                <span class="error" [id]="id + '-problem'">{{
                   'The saved value is not used: {problem}' | t: { problem: f.problem }
                 }}</span>
               }
@@ -672,14 +676,18 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
                   [value]="reason()"
                   maxlength="500"
                   [attr.aria-invalid]="reasonError() ? 'true' : null"
-                  aria-describedby="ops-settings-reason-hint"
+                  [attr.aria-describedby]="
+                    reasonError()
+                      ? 'ops-settings-reason-hint ops-settings-reason-error'
+                      : 'ops-settings-reason-hint'
+                  "
                   (input)="reason.set($any($event.target).value)"
                 />
                 <span id="ops-settings-reason-hint" class="hint">
                   {{ 'Kept in the audit log with what changed.' | t }}
                 </span>
                 @if (reasonError(); as r) {
-                  <span class="error">{{ r }}</span>
+                  <span class="error" id="ops-settings-reason-error">{{ r }}</span>
                 }
               </div>
               @if (formError(); as s) {
@@ -724,7 +732,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
       margin: 0;
       color: var(--ink-2);
       font-size: var(--text-sm);
-      max-width: 68ch;
+      max-width: var(--measure);
     }
     .saved,
     .changed {

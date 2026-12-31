@@ -334,7 +334,7 @@ export function reportRows(r: PeriodReportView): ReportRow[] {
       margin: var(--space-4) 0;
     }
     .hint {
-      max-width: 68ch;
+      max-width: var(--measure);
       margin: 0 0 var(--space-3);
       color: var(--muted);
       font-size: var(--text-sm);
