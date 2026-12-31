@@ -24,24 +24,23 @@ export function totalPercent(rows: readonly MixRow[]): number {
   return Math.round(rows.reduce((sum, r) => sum + (Number(r.percent) || 0), 0) * 100) / 100;
 }
 
-/** The shares as the API takes them, with the problem to show when there is one. */
+/** The shares as the API takes them, with every problem to show, or null. */
 export function readMix(rows: readonly MixRow[]): {
   weights: Record<string, number>;
   error: string | null;
 } {
   const weights: Record<string, number> = {};
-  let error = totalPercent(rows) === 100 ? null : t('The shares must add up to 100%.');
+  const problems = new Set<string>();
   for (const row of rows) {
     const percent = Number(row.percent);
-    if (!row.ticker || !(percent > 0)) {
-      error = t('Give each ticker a share above 0%.');
-    } else if (weights[row.ticker]) {
-      error = t('{ticker} is listed twice.', { ticker: row.ticker });
-    } else {
-      weights[row.ticker] = percent / 100;
-    }
+    if (!row.ticker) problems.add(t('Pick a ticker in each row, like VWCE.XETRA.'));
+    else if (row.ticker in weights) {
+      problems.add(t('{ticker} is listed twice.', { ticker: row.ticker }));
+    } else weights[row.ticker] = percent / 100;
+    if (!(percent > 0)) problems.add(t('Give each ticker a share above 0%.'));
   }
-  return { weights, error };
+  if (totalPercent(rows) !== 100) problems.add(t('The shares must add up to 100%.'));
+  return { weights, error: problems.size ? [...problems].join(' ') : null };
 }
 
 /**
@@ -75,7 +74,7 @@ export function readMix(rows: readonly MixRow[]): {
                 max="100"
                 step="any"
                 [value]="row.percent"
-                [attr.aria-invalid]="!!error()"
+                [attr.aria-invalid]="!!error() && (total() !== 100 || !(+row.percent > 0))"
                 [attr.aria-describedby]="error() ? idPrefix() + '-mix-error' : null"
                 (input)="set(row.id, 'percent', $any($event.target).value)"
               />
@@ -111,7 +110,9 @@ export function readMix(rows: readonly MixRow[]): {
         >
       </div>
       @if (error(); as e) {
-        <span [id]="idPrefix() + '-mix-error'" class="hint error" role="alert">{{ e }}</span>
+        <div class="field">
+          <span [id]="idPrefix() + '-mix-error'" class="hint error" role="alert">{{ e }}</span>
+        </div>
       }
     </div>
   `,

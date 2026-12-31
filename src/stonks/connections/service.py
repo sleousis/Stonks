@@ -38,6 +38,7 @@ from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
@@ -952,7 +953,9 @@ class ConnectionService:
             external_account_id=pf.target.account_id,
             snapshot_id=snapshot_id,
             positions=len(merged),
-            unmapped=tuple(sorted(p.raw_symbol for p in merged.values() if p.ticker is None)),
+            unmapped=tuple(
+                sorted(p.raw_symbol for p in merged.values() if p.ticker is None and not p.is_cash)
+            ),
             activities_new=new,
             activities_seen=len(pf.activities),
         )
@@ -1019,14 +1022,20 @@ class ConnectionService:
     # ---- trading (auto mode, S6) -----------------------------------------------------------
 
     def open_trader(
-        self, scope: Scope, portfolio_id: str, *, session: Literal["tick", "api"] = "tick"
+        self,
+        scope: Scope,
+        portfolio_id: str,
+        *,
+        session: Literal["tick", "api"] = "tick",
+        lake_path: str | Path | None = None,
     ) -> Any:
         """The ``Broker`` placing orders in the account ``portfolio_id``
         mirrors, through its connection's trading adapter. Refused when the
         portfolio isn't linked, the provider is disabled or can't trade.
         Provider errors come back redacted. ``session`` names the calling
         process, so a provider with one session per process (IBKR's client
-        ids) opens the right one: ``api`` for the API (roadmap 19.17)."""
+        ids) opens the right one: ``api`` for the API (roadmap 19.17).
+        ``lake_path`` lets the trader read a stored FX rate."""
 
         portfolio = owned_portfolio(self._state, scope, portfolio_id)
         if not portfolio.broker_connection_id or not portfolio.external_account_id:
@@ -1048,6 +1057,7 @@ class ConnectionService:
                 extra={
                     "state": self._state,
                     "session": session,
+                    "lake_path": lake_path,
                     "clock": FixedClock(self._clock()),
                 },
             )

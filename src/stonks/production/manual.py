@@ -86,6 +86,7 @@ from stonks.logging import get_logger
 from stonks.portfolio.lots import LotRule, book_lot_rule
 from stonks.portfolio.pipeline import orders_to_book, orders_to_native
 from stonks.production import send_lock as send_locks
+from stonks.production.asked_price import ASKED_KEY, AskedPrice, asked_price
 from stonks.production.corporate_actions import load_corporate_actions
 from stonks.production.fat_finger import (
     FatFingerSettings,
@@ -245,6 +246,9 @@ class ManualOrder:
     time_in_force: ManualTimeInForce | None = None
     #: A one-time override that waives one rule (REQ-PORT-PRE-11).
     override_id: str | None = None
+    #: What the person chose, when a change resends the price band's limit of
+    #: a market order. ``None``: ``order_type`` and ``limit_price`` say it.
+    asked: AskedPrice | None = None
     #: The broad fund a fixed mix plan may hold whole (REQ-PORT-RULE-5). Only
     #: the plans service sets it, for its own buy. No request can.
     whole_fund: str | None = None
@@ -304,6 +308,10 @@ class ManualResult:
     stop_note: str | None = None
     #: Set when the order is large and needs its amount typed (PRE-14).
     large_order: LargeOrder | None = None
+    #: A preview of a simulated book only: whether the order fills when it is
+    #: placed. ``False`` is a limit the last close does not meet, with
+    #: ``reason`` saying so. ``None``: the broker decides.
+    fills_now: bool | None = None
     #: A preview only: the order as it would be sent, and what the live
     #: safeguards read from the broker (its account and quotes), for
     #: :mod:`stonks.production.manual_preview`.
@@ -578,6 +586,12 @@ def place_manual_order(
             "trigger": MANUAL_ORIGIN,
             "reason": order.reason,
             "placed_by": order.actor,
+            # the price band may turn a market order into a limit: keep what
+            # the person chose (``production.asked_price``)
+            ASKED_KEY: {
+                "order_type": (order.asked or order).order_type,
+                "limit_price": (order.asked or order).limit_price,
+            },
             **plan,
         },
         expected_cost_bps=_expected_cost(tick, allowed, float(price), asset_classes, priced),
@@ -597,8 +611,17 @@ def place_manual_order(
         large_order=large,
     )
     if preview:
+        unmet = (
+            not external
+            and decided.order_type == "limit"
+            and not _marketable(decided, float(price))
+        )
         return replace(
             result,
+            fills_now=None if external else not unmet,
+            reason=limit_unmet(decided.side, float(decided.limit_price or 0.0), float(price))
+            if unmet
+            else None,
             order=decided,
             live_context=context.live if context is not None else None,
         )
@@ -975,10 +998,7 @@ def _fill_simulated(
     arrival: float | None = None
     if decided.order_type == "limit" and not _marketable(decided, price):
         status = "rejected"
-        reason = (
-            f"limit {decided.limit_price:g} is not marketable at the latest close {price:g}; "
-            "a simulated book fills at once or not at all"
-        )
+        reason = limit_unmet(decided.side, float(decided.limit_price or 0.0), price)
     else:
         broker = tick.simulated_costs.build_broker(portfolio)
         if book.allow_short:
@@ -986,7 +1006,9 @@ def _fill_simulated(
             # (roadmap 16.1): without it every short sale is refused.
             broker.enable_shorts(*short_account(book.risk))
         broker.set_asset_classes(dict(asset_classes))  # type: ignore[arg-type]
-        broker.set_prices(priced.prices, as_of=now.date(), volumes=priced.volumes)
+        # The moment itself, not its day: a day alone reads as midnight UTC,
+        # hours before the person placed the order.
+        broker.set_prices(priced.prices, as_of=now, volumes=priced.volumes)
         # The simulated broker fills market orders; a marketable limit
         # fills the same way at the close.
         fill = broker.place_order(replace(decided, order_type="market", limit_price=None))
@@ -1296,6 +1318,19 @@ def change_manual_order(
     if new_qty <= _QTY_EPS:
         raise ManualOrderRefused(f"{filled:g} already filled; the new quantity must be larger")
 
+    # Only the quantity changes: what the person asked for stays as it was.
+    asked = (
+        asked_price(
+            row["order_type"],
+            row["limit_price"],
+            ticker=row["ticker"],
+            tick_id=row["tick_id"],
+            context=row["decision_context_json"],
+        )
+        if limit_price is None
+        else None
+    )
+
     def replacement(qty: float) -> ManualOrder:
         return ManualOrder(
             portfolio_id=book.portfolio_id,
@@ -1311,6 +1346,7 @@ def change_manual_order(
             confirm_amount=confirm_amount,
             trigger_price=row["stop_price"] if row["order_type"] in _STOPS else None,
             time_in_force=row["time_in_force"] if row["time_in_force"] in ("day", "gtc") else None,
+            asked=asked,
         )
 
     # Every check runs on the replacement before anything is cancelled: a
@@ -1603,6 +1639,17 @@ def _reduces(order: Order, portfolio: Portfolio) -> bool:
     if order.side == "sell":
         return held > _QTY_EPS and order.quantity <= held + _QTY_EPS
     return held < -_QTY_EPS and order.quantity <= -held + _QTY_EPS
+
+
+def limit_unmet(side: OrderSide, limit: float, close: float) -> str:
+    """Why a paper limit order does not fill, in plain words. A paper book
+    fills at the last close or not at all: no run visits a book that follows
+    nothing, and nothing would check cash, halts and limits again later."""
+    where = "below" if side == "buy" else "above"
+    return (
+        f"your limit of {limit:g} is {where} the last close of {close:g}, and a paper order "
+        "fills at the last close or not at all"
+    )
 
 
 def _marketable(order: Order, price: float) -> bool:

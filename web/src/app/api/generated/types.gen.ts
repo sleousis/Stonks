@@ -19169,6 +19169,12 @@ export type ManualOrderResult = {
      */
     filled_quantity?: number;
     /**
+     * Fills Now
+     *
+     * A preview of a simulated portfolio: false when the limit does not meet the last close, so placing it would only be refused. Null at a broker, where it can wait.
+     */
+    fills_now?: boolean | null;
+    /**
      * Halt
      *
      * A halt that limits the book.
@@ -19203,6 +19209,12 @@ export type ManualOrderResult = {
      */
     portfolio_id: string;
     /**
+     * Price Limit
+     *
+     * The worst price the order may trade at, when the price band set or tightened it. order_type and limit_price are what you asked for.
+     */
+    price_limit?: number | null;
+    /**
      * Protective Stop
      *
      * The client id of the stop order placed at the broker.
@@ -19217,7 +19229,7 @@ export type ManualOrderResult = {
     /**
      * Reason
      *
-     * Why it ended in its status.
+     * Why it ended in its status. In a preview: why it would not fill (fills_now is false).
      */
     reason?: string | null;
     /**
@@ -22966,6 +22978,14 @@ export type OrderSyncView = {
  */
 export type OrderView = {
     /**
+     * Asked Limit Price
+     */
+    asked_limit_price?: number | null;
+    /**
+     * Asked Order Type
+     */
+    asked_order_type?: string;
+    /**
      * Avg Fill Price
      */
     avg_fill_price?: number | null;
@@ -23027,6 +23047,10 @@ export type OrderView = {
      * Portfolio Id
      */
     portfolio_id?: string | null;
+    /**
+     * Price Limit
+     */
+    price_limit?: number | null;
     /**
      * Protective
      */
@@ -42357,6 +42381,16 @@ export type TicketView = {
      */
     as_of: string;
     /**
+     * Asked Limit Price
+     */
+    asked_limit_price?: number | null;
+    /**
+     * Asked Order Type
+     *
+     * What the strategy asked for. A market order goes out as a limit at the worst price the price band allows (price_limit).
+     */
+    asked_order_type?: string;
+    /**
      * Client Id
      *
      * The order the ticket becomes at the broker.
@@ -42471,6 +42505,12 @@ export type TicketView = {
      */
     position_effect: 'open' | 'close' | null;
     /**
+     * Price Limit
+     *
+     * The worst price it may trade at, when the price band set it. Null when the order goes out as asked.
+     */
+    price_limit?: number | null;
+    /**
      * Quantity
      */
     quantity: number;
@@ -42496,6 +42536,12 @@ export type TicketView = {
     rules: Array<{
         [key: string]: unknown;
     }>;
+    /**
+     * Sends To
+     *
+     * Where it goes once approved: broker (real money), broker_paper (the broker's paper account) or none. None: the portfolio trades at no broker, so nothing is sent and the ticket expires.
+     */
+    sends_to: 'broker' | 'broker_paper' | 'none';
     /**
      * Shared By
      *

@@ -65,7 +65,9 @@ class ScratchBarStore(DuckDBTableBarStore):
     def upsert(self, frame: pd.DataFrame) -> int:
         """Last-write-wins upsert, as the table store, without the revision
         log or the write record."""
-        return self._lake._upsert(frame, table="bars", cols=BAR_COLUMNS, pk=BAR_KEY)
+        return self._lake._upsert(
+            frame, table="bars", cols=BAR_COLUMNS, pk=BAR_KEY, nulls_overwrite=True
+        )
 
     def replace(
         self, frame: pd.DataFrame, interval: Interval, coarser: Sequence[Interval] = ()

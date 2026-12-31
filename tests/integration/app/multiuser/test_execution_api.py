@@ -327,6 +327,8 @@ def test_a_plans_buys_meet_the_rules_at_one_conversion(client, settings, people)
     [ticket] = client.get(f"/api/tickets?portfolio_id={pf}", headers=alice).json()["items"]
     euros = ticket["quantity"] * ticket["reference_price"] / 2.0
     assert 4_500.0 < euros <= 5_000.0 + 1e-6
+    # nobody set a limit on a plan's buy (REQ-EXEC-ORD-16)
+    assert (ticket["asked_order_type"], ticket["asked_limit_price"]) == ("market", None)
 
 
 def test_a_plans_buys_leave_the_owners_own_shares_out_of_the_drawdown(client, settings, people):

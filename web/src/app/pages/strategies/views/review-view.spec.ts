@@ -140,6 +140,39 @@ describe('ReviewView (Strategies > To review)', () => {
     expect(el.querySelector('section[aria-labelledby="broker-title"]')).toBeNull();
   });
 
+  it('names the broker of a live Interactive Brokers account', async () => {
+    fixture.detectChanges();
+    await flushAll(BOARD, {
+      ...PAPER_BROKER,
+      kind: 'ibkr',
+      paper: false,
+      allow_live: true,
+      trades_real_money: true,
+    });
+    const line = el.querySelector('.money-line')!;
+    expect(line.querySelector('app-mode-stamp')?.textContent).toContain('LIVE');
+    expect(line.textContent).toContain('Interactive Brokers live account');
+    expect(line.textContent).not.toContain('Ibkr');
+  });
+
+  it('counts portfolios that trade real money behind a paper broker', async () => {
+    fixture.detectChanges();
+    await flushAll(BOARD, { ...PAPER_BROKER, real_money_books: 2, trades_real_money: true });
+    const line = el.querySelector('.money-line')!;
+    expect(line.querySelector('app-mode-stamp')?.textContent).toContain('LIVE');
+    expect(line.textContent).toContain('2 portfolios at a real-money stage');
+    expect(line.textContent).not.toContain('moves no real money');
+  });
+
+  it('never says no real money when the portfolios could not be counted', async () => {
+    fixture.detectChanges();
+    await flushAll(BOARD, { ...PAPER_BROKER, real_money_books: null, trades_real_money: null });
+    const line = el.querySelector('.money-line')!;
+    expect(line.querySelector('app-mode-stamp')?.textContent).toContain('LIVE');
+    expect(line.textContent).toContain('Could not read whether a portfolio trades real money');
+    expect(line.textContent).not.toContain('moves no real money');
+  });
+
   it('uses trader words only (UX-09, B1)', async () => {
     fixture.detectChanges();
     await flushAll();

@@ -101,6 +101,37 @@ export function holdWords(hold: TicketView['hold'], ofPlan = false): string | nu
   return null;
 }
 
+/** How the words say where an approved ticket goes. */
+type Destination = Pick<TicketView, 'sends_to' | 'submit_after' | 'expires_at'> &
+  Partial<Pick<TicketView, 'exchange_time_zone'>>;
+
+/**
+ * Where an approved ticket goes and when, in one sentence (REQ-EXEC-TKT-20).
+ * "Your broker" is said only when a broker gets it: a book on broker paper
+ * names the paper account, and one with no broker says nothing is sent.
+ */
+export function destinationWords(ticket: Destination, now = Date.now()): string {
+  const opens = Date.parse(ticket.submit_after);
+  const time = marketDateTime(
+    opens > now ? ticket.submit_after : ticket.expires_at,
+    ticket.exchange_time_zone,
+  );
+  if (ticket.sends_to === 'none') {
+    return t(
+      'This portfolio has no broker connected, so nothing is sent unless you connect one before {time}.',
+      { time: marketDateTime(ticket.expires_at, ticket.exchange_time_zone) },
+    );
+  }
+  if (ticket.sends_to === 'broker_paper') {
+    return opens > now
+      ? t("It goes to your broker's paper account around {time}.", { time })
+      : t("It goes to your broker's paper account before {time}.", { time });
+  }
+  return opens > now
+    ? t('It goes to your broker around {time}.', { time })
+    : t('It goes to your broker before {time}.', { time });
+}
+
 /** A shared ticket's pill: it waits for its owner, never for the reader. */
 export function sharedTicketLook(status: string): TicketStatusLook {
   const look = ticketStatusLook(status);
@@ -118,7 +149,9 @@ export function sharedTicketDetail(ticket: TicketView): string {
         time: marketDateTime(ticket.expires_at, ticket.exchange_time_zone),
       });
     case 'approved':
-      return t('Approved. It goes to the broker before the open.');
+      return ticket.sends_to === 'none'
+        ? t('Approved. The portfolio has no broker connected, so nothing is sent.')
+        : t('Approved. It goes to the broker before the open.');
     case 'submitted':
       return t('Sent to the broker.');
     case 'rejected': {
@@ -203,31 +236,36 @@ export function ticketStatusDetail(
       return holdWords(ticket.hold, fromPlan(ticket)) ?? t('Waiting for you.');
     case 'approved': {
       const halt = haltHolding(halts, ticket, meId);
-      if (halt)
+      if (halt) {
         return t('Held by {halt}. Nothing is sent until it ends.', {
           halt: haltKindText(halt.kind),
         });
+      }
       // The exchange paused the market. Stonks asks again until the ticket expires.
-      if (ticket.status_reason)
+      if (ticket.status_reason) {
         return `${brokerWords(ticket.status_reason)} ${t('Stonks tries again until {time}.', {
           time: marketDateTime(ticket.expires_at, ticket.exchange_time_zone),
         })}`;
-      return decidedWhere(ticket)
-        ? t('Approved {where}. It goes to your broker before the open.', {
-            where: decidedWhere(ticket),
-          })
-        : t('Approved. It goes to your broker before the open.');
+      }
+      const where = decidedWhere(ticket);
+      return `${where ? t('Approved {where}.', { where }) : t('Approved.')} ${destinationWords(ticket)}`;
     }
     case 'submitted':
       return ticket.submitted_at
         ? t('Sent to your broker {time}.', { time: formatDateTime(ticket.submitted_at) })
         : t('Sent to your broker.');
     case 'expired':
-      if (ticket.decided_at && ticket.status_reason && ticket.status_reason !== DEADLINE)
+      if (ticket.decided_by && ticket.status_reason && ticket.status_reason !== DEADLINE) {
         return t('Expired {time}. {why}', {
           time: marketDateTime(ticket.expires_at, ticket.exchange_time_zone),
           why: brokerWords(ticket.status_reason),
         });
+      }
+      if (ticket.decided_by) {
+        return t('Approved, but not sent by {time}, so it expired. Nothing was sent.', {
+          time: marketDateTime(ticket.expires_at, ticket.exchange_time_zone),
+        });
+      }
       return t('Expired {time} without approval. Nothing was sent.', {
         time: marketDateTime(ticket.expires_at, ticket.exchange_time_zone),
       });
