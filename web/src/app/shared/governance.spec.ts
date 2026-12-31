@@ -475,14 +475,20 @@ describe('followerBooks (STRAT-GATE-12)', () => {
     ]);
   });
 
-  it('keeps a portfolio it cannot name as a plain line', () => {
+  it('keeps a portfolio it cannot name as a plain line that never reads as paper', () => {
     const out = followerBooks(
       's1',
-      [{ strategy_id: 's1', portfolio_id: 'pf_x', mode: 'paper' }],
+      [{ strategy_id: 's1', portfolio_id: 'pf_x', mode: 'auto' }],
       [],
     );
     expect(out).toEqual([
-      { name: 'One of your portfolios', mode: 'Paper', live: false, stage: null, readOnly: false },
+      {
+        name: 'One of your portfolios',
+        mode: 'Automatic',
+        live: true,
+        stage: null,
+        readOnly: false,
+      },
     ]);
   });
 });

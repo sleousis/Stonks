@@ -140,6 +140,7 @@ describe('StrategiesPage', () => {
 
   beforeEach(() => {
     canLab = true;
+    subs = SUBS;
     TestBed.configureTestingModule({
       imports: [StrategiesPage],
       providers: [...provideApi(), provideHttpClientTesting(), provideRouter([])],
@@ -158,6 +159,7 @@ describe('StrategiesPage', () => {
   /** Paper summaries answer on their own; `paperFails` makes them fail. */
   let paperFails = false;
   let summaries = PAPER;
+  let subs: object[] = SUBS;
   async function settle(): Promise<void> {
     for (let i = 0; i < 4; i++) {
       await tick(5);
@@ -171,7 +173,7 @@ describe('StrategiesPage', () => {
           req.flush(page(summaries));
         }
       }
-      for (const req of controller.match(isSubs)) req.flush(page(SUBS));
+      for (const req of controller.match(isSubs)) req.flush(page(subs));
       for (const req of controller.match(isBoard)) req.flush(BOARD);
       for (const req of controller.match(isCurve)) {
         req.flush(curve(req.request.url.split('/').at(-2)!));
@@ -528,6 +530,16 @@ describe('StrategiesPage', () => {
       tr.textContent?.includes('momentum-v3'),
     )!;
     expect(row.querySelector('.following')?.textContent).toContain('Paused');
+  });
+
+  it('never stamps an automatic follow PAPER while the portfolio list has not answered', async () => {
+    subs = [{ ...SUBS[0], mode: 'auto', portfolio_id: 'pf_real' }];
+    (await nextRequest(controller, '/api/strategies')).flush(page(ALL));
+    await settle();
+    const row = Array.from(el.querySelectorAll('tbody tr')).find((tr) =>
+      tr.textContent?.includes('momentum-v3'),
+    )!;
+    expect(row.querySelector('app-mode-stamp')?.textContent).toContain('LIVE');
   });
 
   it('filters by search text in the browser and explains no matches', async () => {

@@ -11,6 +11,7 @@ import pytest
 from stonks.accounts import PortfolioRepository, Scope
 from stonks.engine.settings import EngineBookSettings
 from stonks.production.halts import active_halts
+from stonks.production.live.stages import change_stage
 from stonks.store.state import SqliteState
 
 
@@ -52,6 +53,40 @@ def test_each_person_sees_their_own_book_and_an_admin_all(books, client, people)
     assert view["tickers"] == ["AAPL.US"]
     assert (view["running"], view["delayed_data"], view["stopped"]) == (False, False, False)
     assert one["engine_enabled"] is True
+
+
+def _real_money(settings, pid: str) -> None:
+    """Move a euro book to the first real-money stage."""
+    with SqliteState(settings.state.path) as state:
+        for to in ("gateway_readonly", "broker_paper", "live_small"):
+            change_stage(
+                state, pid, to, actor="user:test", reason="test",  # type: ignore[arg-type]
+                gate_report={"target": to, "passed": True},
+            )  # fmt: skip
+        state.execute("UPDATE portfolios SET base_currency = 'EUR' WHERE id = ?", [pid])
+
+
+def test_a_real_money_book_says_so_to_its_owner_and_to_an_admin(books, client, people, settings):
+    """REQ-API-WRITE-5: an admin's own portfolio list never holds this book,
+    so the view itself says real money and names the currency."""
+    _real_money(settings, books["bob"])
+    url = "/api/stream/engine-books"
+    [own] = client.get(url, headers=people["bob"]["headers"]).json()["items"]
+    assert (own["live"], own["mode"], own["currency"]) == (True, "auto", "EUR")
+    assert own["portfolio_name"] == "Bob intraday"
+
+    seen = client.get(url, headers=people["ada"]["headers"]).json()["items"]
+    views = {b["id"]: b for b in seen}
+    assert (views["bob_bars"]["live"], views["bob_bars"]["currency"]) == (True, "EUR")
+    assert (views["alice_bars"]["live"], views["alice_bars"]["currency"]) == (False, "USD")
+    # Another person's portfolio is stamped, never named (REQ-UX-ROLE-8).
+    assert views["bob_bars"]["portfolio_name"] is None
+    assert "Bob intraday" not in client.get(url, headers=people["ada"]["headers"]).text
+
+    stopped = client.post(
+        f"{url}/bob_bars/stop", json={"reason": "runaway"}, headers=people["ada"]["headers"]
+    ).json()
+    assert (stopped["stopped"], stopped["live"], stopped["currency"]) == (True, True, "EUR")
 
 
 def test_a_trader_stops_their_own_book(books, client, people, settings):

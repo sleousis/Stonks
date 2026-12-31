@@ -130,6 +130,14 @@ type Group = TicketRun;
       [id]="tabBar.panelId(view())"
       [attr.aria-labelledby]="tabBar.tabId(view())"
     >
+      <!-- A read that failed never looks like "nothing waits for you". -->
+      @if (drafts.error(); as err) {
+        <app-error-state
+          [title]="'Could not load your suggested orders' | t"
+          [error]="err"
+          (retry)="drafts.reload()"
+        />
+      }
       @if (list.error(); as err) {
         <app-error-state
           [title]="'Could not load your tickets' | t"
@@ -147,16 +155,20 @@ type Group = TicketRun;
         </app-empty-state>
       } @else if (view() === 'waiting') {
         @if (waitingCount() === 0) {
-          <app-empty-state
-            tone="good"
-            [title]="'Nothing waits for you' | t"
-            [message]="
-              'Orders appear here after a trading run when a strategy you follow uses Approve each trade, and when the assistant suggests an order.'
-                | t
-            "
-          >
-            <a routerLink="/" class="btn">{{ 'Back to Today' | t }}</a>
-          </app-empty-state>
+          @if (drafts.hasValue()) {
+            <app-empty-state
+              tone="good"
+              [title]="'Nothing waits for you' | t"
+              [message]="
+                'Orders appear here after a trading run when a strategy you follow uses Approve each trade, and when the assistant suggests an order.'
+                  | t
+              "
+            >
+              <a routerLink="/" class="btn">{{ 'Back to Today' | t }}</a>
+            </app-empty-state>
+          } @else if (!drafts.error()) {
+            <app-loading-state [label]="'Loading your suggested orders' | t" [rows]="3" />
+          }
         } @else {
           <p class="standfirst lead">
             {{
@@ -884,9 +896,9 @@ export class TicketsPage {
   protected readonly waitingCount = computed(
     () => this.waiting().length + this.pendingDrafts().length,
   );
-  /** The nav badge follows what this page shows (22.10). */
+  /** The nav badge follows what this page shows (22.10), once both reads have answered. */
   private readonly badge = effect(() => {
-    if (this.list.hasValue()) {
+    if (this.list.hasValue() && this.drafts.hasValue()) {
       this.ticketCount.set(this.waiting().length, this.pendingDrafts().length);
     }
   });

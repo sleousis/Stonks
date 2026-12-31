@@ -18,7 +18,7 @@ import { translatedWithNextStep } from '../../core/http/next-step';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
-import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { PortfolioContextService, liveIn } from '../../core/portfolio/portfolio-context.service';
 import { brokerWords } from '../../shared/broker-words';
 import { AgoPipe, DateTimePipe } from '../../shared/format.pipes';
 import { BrokerSyncNote } from '../../shared/ui/broker-sync-note';
@@ -220,8 +220,11 @@ export class ConnectionDetailPage implements OnInit {
     const books = linked.map((a) => ({
       account: a.name,
       portfolio: this.portfolios.options().find((p) => p.id === a.portfolio_id),
+      // A linked portfolio the list cannot speak for never reads as paper.
+      realMoney: liveIn(this.portfolios.options(), a.portfolio_id) ?? true,
     }));
-    const live = books.some((b) => b.portfolio?.trading === 'live');
+    const live = books.some((b) => b.realMoney);
+    const kind = (real: boolean) => (real ? t('live') : t('paper'));
     const names = [...new Set(books.map((b) => b.portfolio?.name ?? t('a portfolio')))];
     const archived = names.length
       ? names.length === 1
@@ -242,9 +245,7 @@ export class ConnectionDetailPage implements OnInit {
         lines: books.length
           ? books.map((b) => ({
               label: b.account,
-              value: b.portfolio
-                ? `${b.portfolio.name} (${b.portfolio.trading === 'live' ? t('live') : t('paper')})`
-                : t('A portfolio'),
+              value: b.portfolio ? `${b.portfolio.name} (${kind(b.realMoney)})` : t('A portfolio'),
             }))
           : [{ label: t('Linked portfolios'), value: t('None') }],
       },

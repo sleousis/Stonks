@@ -9013,6 +9013,12 @@ export type EngineBookView = {
      */
     broker: string;
     /**
+     * Currency
+     *
+     * The portfolio's base currency. Null when it is not known.
+     */
+    currency?: string | null;
+    /**
      * Day Return
      */
     day_return?: number | null;
@@ -9028,6 +9034,18 @@ export type EngineBookView = {
      * Id
      */
     id: string;
+    /**
+     * Live
+     *
+     * The book trades real money (LIVE). False: paper money (PAPER).
+     */
+    live: boolean;
+    /**
+     * Mode
+     *
+     * How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.
+     */
+    mode: 'notify' | 'paper' | 'approve' | 'auto';
     /**
      * Open Orders
      */
@@ -9048,6 +9066,10 @@ export type EngineBookView = {
      * Portfolio Id
      */
     portfolio_id: string;
+    /**
+     * Portfolio Name
+     */
+    portfolio_name?: string | null;
     /**
      * Running
      */
