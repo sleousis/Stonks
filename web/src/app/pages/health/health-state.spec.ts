@@ -140,6 +140,17 @@ describe('splitChecks', () => {
     expect(split.other.map((c) => c.name)).toEqual(['freshness', 'stuck_ticks']);
   });
 
+  it('says in plain words that a price file is damaged', () => {
+    const damaged = check(
+      'freshness:A.US',
+      false,
+      'a stored price file is damaged, the next price update fetches it again',
+    );
+    expect(splitChecks([damaged]).freshness[0].detail).toBe(
+      'A stored price file is damaged. The next daily update fetches the prices again.',
+    );
+  });
+
   it('leaves out lab workers while none are in use', () => {
     const idle = check('lab_queue', true, '0 queued, 0 running, 0 workers alive');
     expect(splitChecks([idle]).other).toEqual([]);

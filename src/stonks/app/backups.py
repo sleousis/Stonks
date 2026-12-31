@@ -326,10 +326,10 @@ class BackupService:
         """Re-check the backup's checksums, schema versions and row counts.
         Audited under ``actor`` (REQ-OPS-BAK-20)."""
         report = verify_backup(self._path(backup_id))
-        problems = list(report.problems)
-        outcome: Outcome = "succeeded" if report.ok else "failed"
+        problems = report.findings
+        outcome: Outcome = "failed" if problems else "succeeded"
         self._audit(actor, "backup.verify", backup_id, outcome, {"problems": problems[:20]})
-        return VerifyView(backup_id=backup_id, ok=report.ok, problems=problems)
+        return VerifyView(backup_id=backup_id, ok=not problems, problems=problems)
 
     def confirm(self, backup_id: str, *, actor: str = SYSTEM_ACTOR) -> VerifyView:
         """The check a backup job made before it stored ``backup_id``, for the

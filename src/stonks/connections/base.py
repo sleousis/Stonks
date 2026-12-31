@@ -245,6 +245,24 @@ class ExternalPosition:
     market_value: float | None = None
     currency: str | None = None
     description: str | None = None
+    #: Cash in another currency than the account's own (:meth:`cash_in`),
+    #: not an instrument that could not be recognised.
+    is_cash: bool = False
+
+    @classmethod
+    def cash_in(cls, currency: str, amount: float) -> ExternalPosition:
+        """Cash the account holds in ``currency`` beside its own, as a
+        holding worth 1 a unit. Whoever adds it up converts it like any
+        holding, or names the rate that is missing."""
+        return cls(
+            raw_symbol=f"{currency} cash",
+            quantity=amount,
+            price=1.0,
+            market_value=amount,
+            currency=currency,
+            description=f"Cash in {currency}",
+            is_cash=True,
+        )
 
     @property
     def value(self) -> float | None:
