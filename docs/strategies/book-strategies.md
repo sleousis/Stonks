@@ -66,7 +66,8 @@ two momentum strategies read split- and dividend-adjusted daily bars, and
 | `universe` | `""` | the lake's tickers |
 
 Metadata: `alpha_family = "trend"`, `label_horizon_bars = 63`,
-`required_history_bars = 253`. Selected names get `estimate_return = 1.0`.
+`required_history_bars = 322`: the window, plus the quarter its ranking may be
+held. Selected names get `estimate_return = 1.0`.
 
 ## `stocks_on_the_move` (Clenow, *Stocks on the Move*)
 
@@ -190,7 +191,8 @@ until the next one, also in a portfolio that sizes from the scores.
 | `max_statement_age_days` | 550 | older statements are ignored |
 
 Metadata: `alpha_family = "value"`, `premise = "mean_reversion"`,
-`label_horizon_bars = 252`, `required_history_bars = 1`. Features include
+`label_horizon_bars = 252`, `required_history_bars = 277`: the year the picks
+may be held, plus one bar. Features include
 `ebit_tev`, `tev`, `roc`, `bm`, `sta`, `snoa`, `beneish_m`, `pman`,
 `altman_z`, `fs`, `f_score`, the `fp_*` inputs and `years_used`.
 
