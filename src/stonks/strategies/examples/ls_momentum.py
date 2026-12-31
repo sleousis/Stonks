@@ -38,7 +38,9 @@ from stonks.features.momentum import trailing_return_skip
 from stonks.portfolio.orders import orders_from_targets
 from stonks.strategies._common import is_fresh
 from stonks.strategies.examples._cross_section import (
+    EVERY_MONTH,
     _MonthEndStrategy,
+    bars_since_anchor,
     rebalance_months_spec,
     session_cutoff,
     universe_spec,
@@ -79,7 +81,7 @@ class LongShortMomentum(_MonthEndStrategy):
     alpha_family = "trend"
     premise = "trend"
     label_horizon_bars = 21
-    required_history_bars = 253
+    required_history_bars = 253 + bars_since_anchor(EVERY_MONTH)
     short_capable: ClassVar[bool] = True
 
     def __init__(self, params: Any) -> None:
@@ -88,7 +90,7 @@ class LongShortMomentum(_MonthEndStrategy):
             raise ValueError("skip_bars must be shorter than formation_bars")
 
     def param_metadata(self) -> dict[str, int]:
-        return {"required_history_bars": int(self.params["formation_bars"]) + 1}
+        return {"required_history_bars": self._history_from(int(self.params["formation_bars"]) + 1)}
 
     @classmethod
     def parameter_spec(cls):

@@ -88,7 +88,9 @@ from stonks.features.rhythm import last_month_end
 from stonks.store.pit import PointInTimeLake
 from stonks.strategies._common import DayMemo, memo_scope, oldest_fresh_stamp, visible_cutoff
 from stonks.strategies.examples._cross_section import (
+    EVERY_MONTH,
     _MonthEndStrategy,
+    bars_since_anchor,
     lake_universe,
     parse_universe,
     rebalance_months_spec,
@@ -121,7 +123,7 @@ class LearningRanker(_MonthEndStrategy):
     alpha_family = "data_driven"
     premise = "none"
     label_horizon_bars = 22
-    required_history_bars = 61
+    required_history_bars = 61 + bars_since_anchor(EVERY_MONTH)
     applicable_asset_classes = _ALL_CLASSES
     saves_model_file = True
     #: Its runs are ranking backtests (up to 5,000 names on daily bars).
@@ -152,7 +154,7 @@ class LearningRanker(_MonthEndStrategy):
         warm = max((f.lookback_bars for f in factors), default=0)
         return {
             "label_horizon_bars": int(self.params["horizon_bars"]) + 1,
-            "required_history_bars": warm + 1,
+            "required_history_bars": self._history_from(warm + 1),
         }
 
     @classmethod

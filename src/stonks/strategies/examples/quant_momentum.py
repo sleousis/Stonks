@@ -46,6 +46,7 @@ from stonks.features.momentum import (
 from stonks.strategies._common import is_fresh
 from stonks.strategies.examples._cross_section import (
     _MonthEndStrategy,
+    bars_since_anchor,
     rebalance_months_spec,
     session_cutoff,
     universe_spec,
@@ -94,12 +95,12 @@ class QuantMomentum(_MonthEndStrategy):
     # C[t-252] needs 252 bars before today's: 253 closes. The skipped month
     # lies inside that window, so it adds nothing (the backlog's 273 counted
     # it twice), and Barroso vol scaling (126 bars) is not implemented.
-    required_history_bars = 253
+    required_history_bars = 253 + bars_since_anchor("2,5,8,11")
 
     def param_metadata(self) -> dict[str, int]:
         p = self.params
         return {
-            "required_history_bars": int(p["formation_bars"]) + 1,
+            "required_history_bars": self._history_from(int(p["formation_bars"]) + 1),
         }
 
     def __init__(self, params: Any) -> None:

@@ -56,6 +56,7 @@ from stonks.strategies._common import as_datetime
 from stonks.strategies._fundamentals import FUNDAMENTAL_TABLES, FundamentalsReader, is_intraday
 from stonks.strategies.examples._cross_section import (
     _MonthEndStrategy,
+    bars_since_anchor,
     rebalance_months_spec,
     universe_spec,
 )
@@ -237,7 +238,7 @@ class QuantValue(_MonthEndStrategy):
     alpha_family = "value"
     premise = "mean_reversion"
     label_horizon_bars = 252
-    required_history_bars = 1
+    required_history_bars = 1 + bars_since_anchor("6")
     #: Statements, and the sector labels the excluded sectors are read from
     #: (REQ-LEAD-HIST-2: its results show how point in time they are).
     data_tables = (*FUNDAMENTAL_TABLES, "instrument_sector_versions")
@@ -257,6 +258,9 @@ class QuantValue(_MonthEndStrategy):
         )
         self._annual: weakref.WeakKeyDictionary[Any, dict[tuple, Any]]
         self._annual = weakref.WeakKeyDictionary()
+
+    def param_metadata(self) -> dict[str, int]:
+        return {"required_history_bars": self._history_from(1)}
 
     @classmethod
     def parameter_spec(cls):

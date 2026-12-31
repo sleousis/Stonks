@@ -66,8 +66,12 @@ from stonks.factors.expression import ExpressionError
 from stonks.factors.groups import day_index, sector_labels
 from stonks.factors.registry import resolve_factor
 from stonks.factors.selection import select_top_capped
+from stonks.strategies._common import as_datetime, is_fresh, memo_scope
 from stonks.strategies.examples._cross_section import (
+    EVERY_MONTH,
+    CrossSectionMemo,
     _MonthEndStrategy,
+    bars_since_anchor,
     equal_weight_orders,
     rebalance_months_spec,
     session_cutoff,
@@ -104,7 +108,7 @@ class FactorStrategy(_MonthEndStrategy):
     alpha_family = "data_driven"
     premise = "none"
     label_horizon_bars = 21
-    required_history_bars = 253
+    required_history_bars = 253 + bars_since_anchor(EVERY_MONTH)
     applicable_asset_classes = ("equity", "crypto", "commodity", "bond")
     #: A library factor id a named subclass always holds; ``None`` reads the
     #: ``factor`` param.
@@ -134,13 +138,15 @@ class FactorStrategy(_MonthEndStrategy):
         self.applicable_asset_classes = tuple(self._factor.asset_classes)  # type: ignore[assignment]
         #: ``{day: {ticker: rank}}`` of every scored name, 1 the best.
         self._ranks: dict[Any, dict[str, int]] = {}
+        #: The sell band without the names that stopped trading, per decision.
+        self._bands = CrossSectionMemo()
 
     def param_metadata(self) -> dict[str, int]:
         try:
             factor = resolve_factor(self._factor_name())
         except (ExpressionError, ValueError):
             return {}  # __init__ reports the bad factor
-        return {"required_history_bars": factor.lookback_bars + 1}
+        return {"required_history_bars": self._history_from(factor.lookback_bars + 1)}
 
     def _factor_name(self) -> str:
         return self.fixed_factor or str(self.params["factor"])
@@ -246,8 +252,16 @@ class FactorStrategy(_MonthEndStrategy):
 
         # the band and the ranks go with the day asked about, also when a
         # wrapper asked about older days in between
-        held, self._band_names, ranks = self._at_anchor(as_of, lake, rank)
+        held, band, ranks = self._at_anchor(as_of, lake, rank)
         day = self.anchor(as_of, lake)
+
+        def still_trading() -> tuple[Any, dict[str, float]]:
+            cache = self._bar_caches.for_lake(lake)
+            return band[0], {t: r for t, r in band[1].items() if is_fresh(cache, t, as_of)}
+
+        self._band_names = None
+        if band is not None:
+            self._band_names = self._bands.get(memo_scope(lake), as_datetime(as_of), still_trading)
         if day not in self._ranks:
             self._keep_ranks(day, ranks)
         return held

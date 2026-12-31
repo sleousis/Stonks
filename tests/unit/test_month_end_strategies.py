@@ -95,6 +95,35 @@ def test_a_name_that_stops_trading_between_two_rebalances_loses_its_score(lake, 
     assert strategy.estimate_return(STOPS, limit + timedelta(days=1), lake) is None
 
 
+def test_a_name_that_stops_trading_between_two_rebalances_leaves_the_sell_band(lake):
+    """The band keeps a held name in the book, so it must not keep a dead one."""
+    strategy = _strategy("factor", top_pct=0.05, sell_pct=0.8)
+    limit = LAST_BAR + timedelta(days=MAX_STALENESS_DAYS + 1)
+    strategy.estimate_return(NAMES[0], limit, lake)
+    band = strategy.band_scores(limit)
+    assert STOPS in band and len(band) > 2
+    dead = limit + timedelta(days=1)
+    strategy.estimate_return(NAMES[0], dead, lake)
+    assert strategy.band_scores(dead) == {t: r for t, r in band.items() if t != STOPS}
+
+
+@pytest.mark.parametrize("months", [REBALANCE_MONTHS[0], QUARTERLY, "12"])
+@pytest.mark.parametrize("name", STRATEGIES)
+def test_the_declared_history_covers_the_ranking_held_on_any_day(tmp_path, name, months):
+    """The lab fetches this many bars before a test starts: with too few the
+    book stays empty until the next rebalance."""
+    strategy = _strategy(name, rebalance_months=months)
+    day = pd.Timestamp(last_month_end(date(2025, 3, 31), strategy.months)) - pd.Timedelta(days=1)
+    days = pd.bdate_range(end=day, periods=strategy.required_history_bars)
+    short = make_lake(tmp_path / "short.duckdb")
+    try:
+        for name_, (_, closes) in _series().items():
+            write_bars(short, name_, days, np.resize(closes, len(days)))
+        assert _scores(strategy, short, day.date())
+    finally:
+        short.close()
+
+
 @pytest.mark.parametrize("name", STRATEGIES)
 def test_prices_after_the_period_end_never_change_its_ranking(lake, tmp_path, name):
     other = make_lake(tmp_path / "future.duckdb")

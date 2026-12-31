@@ -47,6 +47,8 @@ from stonks.strategies.base import BaseStrategy
 _log = get_logger("stonks.strategies.cross_section")
 
 EVERY_MONTH = ",".join(str(m) for m in range(1, 13))
+#: No month has more sessions.
+MOST_SESSIONS_PER_MONTH = 23
 #: The ``rebalance_months`` a strategy offers unless it has a list of its own.
 REBALANCE_MONTHS = (EVERY_MONTH, "3,6,9,12", "2,5,8,11", "1,4,7,10", "6,12", "12")
 
@@ -182,6 +184,15 @@ def rebalance_months_spec(
     )
 
 
+def bars_since_anchor(months: str) -> int:
+    """The most daily bars between a rebalance session of ``months`` and a
+    decision that still holds its ranking. The ranking needs its history
+    before that session, so a test needs this many bars more before it starts."""
+    due = sorted({int(m) for m in months.split(",")})
+    gaps = [b - a for a, b in zip(due, [*due[1:], due[0] + 12], strict=True)]
+    return MOST_SESSIONS_PER_MONTH * max(gaps)
+
+
 class _CrossSectionStrategy(BaseStrategy):
     """A strategy that ranks its ``universe`` param or the lake's names."""
 
@@ -209,6 +220,10 @@ class _MonthEndStrategy(_CrossSectionStrategy):
     @property
     def months(self) -> frozenset[int]:
         return frozenset(int(m) for m in str(self.params["rebalance_months"]).split(","))
+
+    def _history_from(self, bars: int) -> int:
+        """``required_history_bars`` of a ranking that reads ``bars``."""
+        return bars + bars_since_anchor(str(self.params["rebalance_months"]))
 
     def anchor(self, as_of: Any, lake: Any = None) -> date:
         """The rebalance session the answer at ``as_of`` was ranked on. Never
