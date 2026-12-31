@@ -17187,7 +17187,7 @@ Size an entry from the risk you choose and the distance to the stop.
 | `equity` | number | yes | The book's value at the latest closes. |
 | `note` | string \| null | no |  |
 | `notional` | number | yes |  |
-| `quantity` | integer | yes | Whole shares whose loss at the stop fits the risk. |
+| `quantity` | number | yes | The size whose loss at the stop fits the risk, in what the portfolio trades. |
 | `reward_risk` | number \| null | yes | The gain at the target over the risk. |
 | `risk_amount` | number | yes | The loss at the stop for that quantity. |
 | `risk_budget` | number | yes | The risk you chose, as an amount. |

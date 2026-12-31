@@ -424,12 +424,9 @@ def place_manual_order(
     )
     if vendor is not None and not closes and not vendor.gone:
         _check_source(order.ticker, vendor)
-    lots = tick.lot_rule(external=external)
-    if external:
-        lots = book_lot_rule(lots, book.broker, [order.ticker])
     _check_lots(
         order,
-        lots,
+        _lot_rule(book, tick, order.ticker),
         _asset_classes(lake, [order.ticker]),
         float(price),
         held=float(portfolio.positions.get(order.ticker, 0.0)),
@@ -817,6 +814,15 @@ def _check_source(ticker: str, vendor: VendorWatch) -> None:
     )
 
 
+def _lot_rule(book: ManualBook, tick: TickSettings, ticker: str) -> LotRule:
+    """How ``ticker`` trades in ``book``: its broker's rule, asked for this
+    ticker, or the paper books' own."""
+    rule = tick.lot_rule(external=book.broker is not None)
+    if book.broker is None:
+        return rule
+    return book_lot_rule(rule, book.broker, [ticker])
+
+
 def _check_lots(
     order: ManualOrder,
     rule: LotRule,
@@ -1127,7 +1133,7 @@ def _live_context(
 
 @dataclass(frozen=True)
 class ManualPlan:
-    """A whole-share size for a manual entry from a chosen risk."""
+    """The size of a manual entry from a chosen risk."""
 
     ticker: str
     side: OrderSide
@@ -1158,8 +1164,9 @@ def plan_manual_order(
     now: datetime | None = None,
 ) -> ManualPlan:
     """Size a manual entry so its loss at ``stop_price`` fits the chosen
-    risk (a percent of the book's value, or an amount), in whole shares and
-    within the cash. Reads the book and places nothing. Raises
+    risk (a percent of the book's value, or an amount), rounded down to what
+    the book trades (the lot rule its orders are checked with) and within the
+    cash. Reads the book and places nothing. Raises
     :class:`ManualOrderRefused` when the plan does not make sense."""
     now = now or _utcnow()
     if book.broker is not None:
@@ -1190,6 +1197,9 @@ def plan_manual_order(
             risk_amount=risk_amount,
             cash=portfolio.cash,
             target=target_price,
+            ticker=ticker,
+            asset_class=_asset_classes(lake, [ticker]).get(ticker),
+            lots=_lot_rule(book, tick, ticker),
         )
     except PlanError as exc:
         raise ManualOrderRefused(str(exc)) from None

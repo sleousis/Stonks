@@ -198,8 +198,8 @@ function optionalPrice(raw: string): number | null {
 /** "Risk 498.00 at the stop, 166 shares, 3.0 to 1" for a worked-out size. */
 export function planText(p: TradePlanView): string {
   if (p.quantity === 0) {
-    if (p.capped_by === 'cash') return t('Not enough cash for one share.');
-    return p.note ? tidyMessage(p.note) : t('The risk is too small for one share.');
+    if (p.capped_by === 'cash') return t('Not enough cash for the smallest order.');
+    return p.note ? tidyMessage(p.note) : t('The risk is too small for the smallest order.');
   }
   const parts = [
     t('{quantity} shares risk {risk} at the stop', {
@@ -606,7 +606,7 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
               @if (plan(); as pl) {
                 {{ planLine(pl) }}
               } @else {
-                {{ 'The size whose loss at the stop fits your risk, in whole shares.' | t }}
+                {{ 'The largest size whose loss at the stop fits your risk.' | t }}
               }
             </p>
           </fieldset>
@@ -1180,7 +1180,7 @@ export class ManualTicketPage implements OnInit, HasUnsavedChanges {
     if (!this.tickerField().trim()) out.ticker = t('Enter a ticker, like AAPL.US.');
     const qty = Number(this.quantity());
     if (!(qty > 0)) out.quantity = t('Enter a quantity above zero.');
-    else if (this.wholeShares() && !Number.isInteger(qty)) {
+    else if (this.wholeShares() && !Number.isInteger(qty) && qty !== this.plan()?.quantity) {
       out.quantity = t('Enter a whole number. Your broker trades whole shares only.');
     }
     if (usesLimit(this.orderType()) && !(Number(this.limit()) > 0)) {
@@ -1196,7 +1196,8 @@ export class ManualTicketPage implements OnInit, HasUnsavedChanges {
     return out;
   });
 
-  /** A book at a broker takes whole shares of anything but crypto. */
+  /** A book at a broker takes whole shares of anything but crypto, unless
+   *  the worked-out size says its broker takes fractions. */
   private wholeShares(): boolean {
     return this.ctx.current()?.kind === 'broker' && !tradesInFractions(this.tickerField());
   }

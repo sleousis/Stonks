@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/orders"
+
+[title]
+en = "Work out the size of a small crypto trade"
+el = "Υπολογίστε το μέγεθος μιας μικρής συναλλαγής κρυπτονομισμάτων"
+
+[body]
+en = "Work out size on the order page used to answer zero when your risk was less than one whole coin would lose. It now gives you the part of a coin, or of a share, that your portfolio can buy."
+el = "Ο υπολογισμός μεγέθους στη σελίδα εντολών έδινε μηδέν όταν ο κίνδυνός σας ήταν μικρότερος από όσο θα έχανε ένα ολόκληρο νόμισμα. Τώρα σας δίνει το μέρος του νομίσματος, ή της μετοχής, που μπορεί να αγοράσει το χαρτοφυλάκιό σας."

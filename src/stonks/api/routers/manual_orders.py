@@ -93,7 +93,8 @@ def plan_manual_order(
     services: ServicesDep, principal: PrincipalDep, body: TradePlanRequest
 ) -> TradePlanView:
     """Size an entry from the risk you choose (a percent of the book or an
-    amount) and the distance to your stop, in whole shares within the cash.
+    amount) and the distance to your stop, within the cash, in whole
+    shares or in fractions, as the portfolio trades it.
     Nothing is placed."""
     return services.manual_orders.plan(principal, body)
 

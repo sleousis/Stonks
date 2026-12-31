@@ -318,7 +318,7 @@ describe('ManualTicketPage', () => {
     await settle();
     expect(el.querySelector<HTMLInputElement>('#mo-qty')!.value).toBe(qtyBefore);
     expect(el.querySelector('#mo-plan-result')?.textContent).not.toContain('to 1');
-    expect(el.querySelector('#mo-plan-result')?.textContent).toContain('whole shares');
+    expect(el.querySelector('#mo-plan-result')?.textContent).toContain('largest size');
   });
 
   it('drops a check made for another portfolio, and keeps what was typed (REQ-UX-SHELL-14)', async () => {
@@ -869,6 +869,39 @@ describe('ManualTicketPage', () => {
     expect(el.querySelector('#mo-qty-error')?.textContent).toContain('whole number');
     await tick(5);
     expect(http.match(() => true)).toHaveLength(0);
+  });
+
+  it('takes a fraction the size was worked out in, at a broker that trades them', async () => {
+    setup(false, 'broker');
+    const el = await render();
+    fill(el);
+    type(el, '#mo-stop', '24');
+    type(el, '#mo-risk', '1');
+    button(el, 'Work out size').click();
+    (await nextRequest(http, '/api/orders/manual/plan', 'POST')).flush({
+      ticker: 'AAA.US',
+      side: 'buy',
+      entry_price: 25,
+      entry_is_close: true,
+      stop_price: 24,
+      target_price: null,
+      equity: 250,
+      cash: 250,
+      risk_budget: 2.5,
+      risk_per_share: 1,
+      quantity: 2.5,
+      risk_amount: 2.5,
+      notional: 62.5,
+      reward_risk: null,
+      capped_by: null,
+      note: null,
+    });
+    await settle();
+    expect(el.querySelector('#mo-plan-result')?.textContent).toContain('2.5 shares');
+    button(el, 'Review order').click();
+    const sent = await nextRequest(http, '/api/orders/manual/preview', 'POST');
+    expect((sent.request.body as { quantity: number }).quantity).toBe(2.5);
+    expect(el.querySelector('#mo-qty-error')).toBeNull();
   });
 
   it('shows a partial fill: what filled, at what average, and what still works (REQ-EXEC-ORD-10)', async () => {

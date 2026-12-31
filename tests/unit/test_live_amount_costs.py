@@ -37,6 +37,21 @@ def test_a_large_amount_stays_under_the_limits():
     assert big.yearly_cost_share < 0.01
 
 
+def test_an_order_in_fractions_never_rounds_away():
+    """Crypto trades in fractions, and so does an instrument the broker
+    already filled a fraction of."""
+    fills = [
+        PaperFill("BTC-USD.CC", 1.0, 60_000.0),
+        PaperFill("AAPL.US", 2.5, 200.0),
+        PaperFill("AAPL.US", 3.0, 200.0),
+        PaperFill("MSFT.US", 3.0, 400.0),
+    ]
+    costs = amount_costs(
+        fills, paper_value=100_000, amount=1_000, sessions=20, schedule="ibkr_fixed"
+    )
+    assert costs.zero_orders == 1  # the whole-share one
+
+
 @pytest.fixture
 def book(state):
     state.execute(

@@ -13,7 +13,7 @@ from stonks.config import RiskPolicy
 from stonks.core.types import Order
 from stonks.execution.brokers.base import StopSupport
 from stonks.production.live.stops import load_working_stops
-from stonks.production.manual import ManualOrderRefused, place_manual_order
+from stonks.production.manual import ManualOrderRefused, place_manual_order, plan_manual_order
 from stonks.production.manual_history import manual_context
 from stonks.production.manual_stops import pending_manual_stops, sync_manual_stops
 from stonks.production.rules.manual_discipline import ManualDisciplineSettings
@@ -230,7 +230,7 @@ def test_discipline_counts_entries_and_losing_exits(state, lake, tick, portfolio
         state, lake, _order(portfolio_id, owner, client_key="a"), book, tick, now=NOW
     )
     place_manual_order(
-        state, lake, _order(portfolio_id, owner, client_key="b", ticker="FLAT.US"), book, tick,
+        state, lake, _order(portfolio_id, owner, client_key="b", ticker="UP.US"), book, tick,
         now=NOW,
     )  # fmt: skip
     with pytest.raises(ManualOrderRefused, match="2 manual entries"):
@@ -412,3 +412,34 @@ def test_a_working_short_sale_counts_as_an_entry(state, lake, tick, portfolio_id
 
     ctx = manual_context(state, portfolio_id, datetime.now(UTC), live=False, has_stop=False)
     assert ctx.entries_today == 1
+
+
+@pytest.mark.parametrize(("at_broker", "quantity"), [(False, 33.333333), (True, 33)])
+def test_a_worked_out_size_is_one_the_book_takes(
+    state, lake, tick, portfolio_id, owner, at_broker, quantity
+):
+    """The size follows the lot rule the order is then checked with."""
+    book = _book(portfolio_id, owner, broker=WorkingBroker() if at_broker else None)
+    settings = replace(tick, broker_kind="ibkr") if at_broker else tick
+    plan = plan_manual_order(
+        state,
+        lake,
+        book,
+        settings,
+        ticker="UP.US",
+        side="buy",
+        stop_price=97.0,
+        risk_amount=100.0,
+        now=NOW,
+    )
+    assert plan.size.quantity == quantity
+    out = place_manual_order(
+        state,
+        lake,
+        _order(portfolio_id, owner, ticker="UP.US", quantity=quantity, stop_price=97.0),
+        book,
+        settings,
+        preview=True,
+        now=NOW,
+    )
+    assert out.quantity == quantity
