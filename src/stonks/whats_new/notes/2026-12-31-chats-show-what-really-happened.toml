@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/assistant"
+
+[title]
+en = "Chats show what really happened"
+el = "Οι συζητήσεις δείχνουν τι έγινε στ' αλήθεια"
+
+[body]
+en = "If your answer to a question from the assistant could not be sent, the question comes back and tells you why. A chat no longer waits for a model that has already finished loading or failed. On a slow day you see the chat as it is now, not an older copy."
+el = "Αν η απάντησή σας σε μια ερώτηση του βοηθού δεν μπορεί να σταλεί, η ερώτηση επιστρέφει και σας λέει γιατί. Μια συζήτηση δεν περιμένει πια ένα μοντέλο που έχει ήδη φορτώσει ή αποτύχει. Όταν το Stonks αργεί, βλέπετε τη συζήτηση όπως είναι τώρα και όχι ένα παλιότερο αντίγραφο."

@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/orders"
+
+[title]
+en = "Pages keep their figures when Stonks is busy"
+el = "Οι σελίδες κρατούν τα στοιχεία τους όταν το Stonks είναι απασχολημένο"
+
+[body]
+en = "When a page could not update itself for a moment, its orders, approvals or halts used to disappear behind an error. Now they stay, with a line that says how old they are and a button to try again."
+el = "Όταν μια σελίδα δεν μπορούσε να ανανεωθεί για λίγο, οι εντολές, οι εγκρίσεις ή οι διακοπές της χάνονταν πίσω από ένα σφάλμα. Τώρα μένουν, με μια γραμμή που λέει πόσο παλιές είναι και ένα κουμπί για νέα προσπάθεια."

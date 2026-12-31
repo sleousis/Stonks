@@ -1,0 +1,9 @@
+kind = "fixed"
+
+[title]
+en = "Updates wait for what you are doing"
+el = "Οι ενημερώσεις περιμένουν να τελειώσετε"
+
+[body]
+en = "A new version of Stonks no longer reloads the page while you have an order, a strategy or a setting half done, or a window with a question open. It waits until you are finished."
+el = "Μια νέα έκδοση του Stonks δεν ξαναφορτώνει πια τη σελίδα όσο έχετε μισοτελειωμένη μια εντολή, μια στρατηγική ή μια ρύθμιση, ή ένα ανοιχτό παράθυρο με ερώτηση. Περιμένει να τελειώσετε."
