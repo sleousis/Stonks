@@ -34,7 +34,7 @@ from __future__ import annotations
 import json
 import math
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
@@ -51,7 +51,7 @@ from stonks.accounts.models import (
     Portfolio,
     Subscription,
 )
-from stonks.accounts.paper import paper_days_completed
+from stonks.accounts.paper import paper_days_of
 from stonks.accounts.portfolios import refuse_archived
 from stonks.accounts.scope import Scope, owned_portfolio
 from stonks.core.clock import SYSTEM_CLOCK, Clock, today
@@ -95,7 +95,7 @@ class SubscriptionRepository:
             " WHERE s.user_id = ? AND u.status = 'active' ORDER BY s.created_at, s.id",
             [scope.user_id],
         )
-        return [self._load(r) for r in rows]
+        return self._load_all(rows)
 
     def list_for_portfolio(self, scope: Scope, portfolio_id: str) -> list[Subscription]:
         owned_portfolio(self._state, scope, portfolio_id)
@@ -103,7 +103,7 @@ class SubscriptionRepository:
             "SELECT * FROM subscriptions WHERE portfolio_id = ? ORDER BY created_at, id",
             [portfolio_id],
         )
-        return [self._load(r) for r in rows]
+        return self._load_all(rows)
 
     # ---- writes ------------------------------------------------------------
 
@@ -217,6 +217,15 @@ class SubscriptionRepository:
         sub = self.get(scope, subscription_id)
         return self._auto_blockers(scope, sub)
 
+    def list_auto_blockers(
+        self, scope: Scope, subs: Sequence[Subscription]
+    ) -> dict[str, list[str]]:
+        """:meth:`auto_blockers` of each of ``subs`` (just read by this
+        repository), to show in a list: what several share, a person, a
+        portfolio or a strategy, is read once. A switch never uses it."""
+        facts = _ChecklistFacts(self._state, scope, self._clock)
+        return {s.id: self._auto_blockers(scope, s, facts=facts) for s in subs}
+
     def set_mode(
         self,
         scope: Scope,
@@ -329,15 +338,14 @@ class SubscriptionRepository:
 
     def _load(self, row: Any) -> Subscription:
         """A row with its paper-day count from ``portfolio_runs``."""
-        sub = Subscription.from_row(row)
-        days = paper_days_completed(self._state, sub.id, row["paper_since"])
-        return replace(sub, paper_days_completed=days)
+        return self._load_all([row])[0]
+
+    def _load_all(self, rows: Sequence[Any]) -> list[Subscription]:
+        days = paper_days_of(self._state, {r["id"]: r["paper_since"] for r in rows})
+        return [replace(Subscription.from_row(r), paper_days_completed=days[r["id"]]) for r in rows]
 
     def _strategy_status(self, strategy_id: str) -> str:
-        rows = self._state.sql("SELECT status FROM strategies WHERE id = ?", [strategy_id])
-        if not rows:
-            raise NotFound(f"strategy {strategy_id!r} not found")
-        return str(rows[0]["status"])
+        return _strategy_status(self._state, strategy_id)
 
     @staticmethod
     def _check_mode_allowed(status: str, mode: Mode, strategy_id: str) -> None:
@@ -346,22 +354,29 @@ class SubscriptionRepository:
                 f"strategy {strategy_id!r} is {status}; {mode.value} mode is not allowed"
             )
 
-    def _auto_blockers(self, scope: Scope, sub: Subscription, mode: Mode = Mode.AUTO) -> list[str]:
+    def _auto_blockers(
+        self,
+        scope: Scope,
+        sub: Subscription,
+        mode: Mode = Mode.AUTO,
+        facts: _ChecklistFacts | None = None,
+    ) -> list[str]:
+        # without facts of its own a check reads everything now
+        facts = facts or _ChecklistFacts(self._state, scope, self._clock)
         reasons: list[str] = []
-        if self._strategy_status(sub.strategy_id) != "active":
+        if facts.strategy_status(sub.strategy_id) != "active":
             reasons.append("the strategy is not active")
-        portfolio: Portfolio | None = None
         if sub.portfolio_id is None:
             reasons.append(f"{mode.value} mode needs a portfolio")
         else:
-            portfolio = owned_portfolio(self._state, scope, sub.portfolio_id)
+            portfolio = facts.portfolio(sub.portfolio_id)
             if portfolio.kind != "broker":
                 reasons.append(f"{mode.value} mode needs a broker portfolio")
             if portfolio.status != "active":
                 reasons.append(f"the portfolio is {portfolio.status}")
             if portfolio.kind == "broker":
-                reasons += connection_blockers(self._state, portfolio)
-            reasons += halt_blockers(self._state, portfolio, self._clock)
+                reasons += facts.connection(portfolio)
+            reasons += facts.halts(portfolio)
         if sub.paper_days_completed < MIN_PAPER_DAYS_FOR_AUTO:
             reasons.append(
                 f"{sub.paper_days_completed} of {MIN_PAPER_DAYS_FOR_AUTO} paper trading days"
@@ -369,10 +384,58 @@ class SubscriptionRepository:
             )
         # REQ-ACCT-REG-5, REQ-ACCT-REG-20: the follower's account checks,
         # listed with everything else (SUB-4).
+        reasons += facts.real_money(sub.user_id)
+        return reasons
+
+
+class _ChecklistFacts:
+    """What the auto checklist reads, each fact once. One per check, or one
+    for a whole list that is only shown."""
+
+    def __init__(self, state: SqliteState, scope: Scope, clock: Clock) -> None:
+        self._state = state
+        self._scope = scope
+        self._clock = clock
+        self._known: dict[tuple[str, str], Any] = {}
+
+    def _once(self, what: str, key: str, read: Callable[[], Any]) -> Any:
+        if (what, key) not in self._known:
+            self._known[what, key] = read()
+        return self._known[what, key]
+
+    def strategy_status(self, strategy_id: str) -> str:
+        return self._once(
+            "strategy", strategy_id, lambda: _strategy_status(self._state, strategy_id)
+        )
+
+    def portfolio(self, portfolio_id: str) -> Portfolio:
+        return self._once(
+            "portfolio",
+            portfolio_id,
+            lambda: owned_portfolio(self._state, self._scope, portfolio_id),
+        )
+
+    def connection(self, portfolio: Portfolio) -> list[str]:
+        return self._once(
+            "connection", portfolio.id, lambda: connection_blockers(self._state, portfolio)
+        )
+
+    def halts(self, portfolio: Portfolio) -> list[str]:
+        return self._once(
+            "halts", portfolio.id, lambda: halt_blockers(self._state, portfolio, self._clock)
+        )
+
+    def real_money(self, user_id: str) -> list[str]:
         from stonks.accounts.real_money import real_money_blockers
 
-        reasons += real_money_blockers(self._state, sub.user_id)
-        return reasons
+        return self._once("real_money", user_id, lambda: real_money_blockers(self._state, user_id))
+
+
+def _strategy_status(state: SqliteState, strategy_id: str) -> str:
+    rows = state.sql("SELECT status FROM strategies WHERE id = ?", [strategy_id])
+    if not rows:
+        raise NotFound(f"strategy {strategy_id!r} not found")
+    return str(rows[0]["status"])
 
 
 def connection_blockers(state: SqliteState, portfolio: Portfolio) -> list[str]:

@@ -31,6 +31,15 @@ def _range_start(result: dict[str, Any]) -> Any:
     return None
 
 
+def _day_change(result: dict[str, Any], last: dict[str, Any]) -> float | None:
+    """The day change every page shows, deposits taken out. The row's own
+    counts them, so it stands in only for a book without the headline."""
+    headline = result.get("day_change")
+    if isinstance(headline, dict):
+        return _num(headline.get("change"))
+    return _num(last.get("daily_change"))
+
+
 def shape(tool: str, arguments: dict[str, Any], result: Any, rows: int) -> Shaped | None:
     if not isinstance(result, dict) or not isinstance(result.get("rows"), list):
         return None
@@ -52,7 +61,7 @@ def shape(tool: str, arguments: dict[str, Any], result: Any, rows: int) -> Shape
         change = round(value - start - flows - open_money, 2)
     items: list[dict[str, Any]] = [
         {"label": "Value", "value": value},
-        {"label": "Day change", "value": _num(last.get("daily_change"))},
+        {"label": "Day change", "value": _day_change(result, last)},
         {"label": "Change over the range", "value": change},
     ]
     if flows:

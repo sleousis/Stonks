@@ -164,7 +164,15 @@ const STOP_SOURCES: Record<string, string> = {
                     </dd>
                   </div>
                   <div>
-                    <dt>{{ l.is_open ? ('Last close' | t) : ('Exited' | t) }}</dt>
+                    <dt>
+                      {{
+                        !l.is_open
+                          ? ('Exited' | t)
+                          : l.mark_date
+                            ? ('Last close' | t)
+                            : ('Last price' | t)
+                      }}
+                    </dt>
                     <dd class="num">
                       {{ l.exit_price | money: { currency: l.currency, price: true } }}
                       @if (!l.is_open) {
@@ -172,7 +180,9 @@ const STOP_SOURCES: Record<string, string> = {
                       } @else if (l.mark_date) {
                         <span class="when">{{ 'on {day}' | t: { day: (l.mark_date | day) } }}</span>
                       } @else {
-                        <span class="when">{{ 'No close stored, last fill price shown' | t }}</span>
+                        <span class="when num-text">{{
+                          'No close since this trade opened, last fill price shown' | t
+                        }}</span>
                       }
                     </dd>
                   </div>
@@ -221,7 +231,7 @@ const STOP_SOURCES: Record<string, string> = {
                     }}
                   </p>
                 }
-                @if (noMoves(l.excursions_missing); as why) {
+                @if (noMoves(l.excursions_missing, l.is_open); as why) {
                   <p class="muted">{{ why }}</p>
                 }
                 @if (l.stop_price !== null && l.stop_price !== undefined) {
@@ -586,8 +596,8 @@ export class JournalTradePage {
     return sourceLabel(source);
   }
 
-  protected noMoves(reason: string | null | undefined): string | null {
-    return excursionsNote(reason);
+  protected noMoves(reason: string | null | undefined, isOpen: boolean): string | null {
+    return excursionsNote(reason, isOpen);
   }
 
   protected stopSource(source: string | null | undefined): string {

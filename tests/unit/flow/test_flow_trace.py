@@ -471,7 +471,7 @@ def test_every_step_of_the_path_says_its_name() -> None:
     with the step."""
     day, ticker = _a_buy()
     names = {s["id"]: s["name"] for s in _values(BUYS, day=day, ticker=ticker)["trace"]["steps"]}
-    assert names["rsi"]["en"] == "How hard it fell or rose"
+    assert names["rsi"]["en"] == "RSI (0 to 100)"
     assert all(n["en"] and n["el"] for n in names.values())
 
 

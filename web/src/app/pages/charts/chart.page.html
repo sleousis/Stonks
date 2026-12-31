@@ -8,7 +8,7 @@
 @if (quote(); as q) {
   <p class="quote" [attr.aria-label]="'Latest price and change' | t">
     <span class="price headline-figure"
-      >{{ q.whole }}<span class="minor">{{ q.cents }}</span></span
+      >{{ q.money }}<span class="minor">{{ q.cents }}</span></span
     >
     @if (q.day !== null) {
       <span class="day-change num" [class.gain]="q.day > 0" [class.loss]="q.day < 0"
@@ -19,9 +19,7 @@
     @if (q.range !== null) {
       <span class="range-change num"
         >{{ q.range | pct: { signed: true } }}
-        <span class="change-label">{{
-          'over {range}' | t: { range: rangeLabel() | t }
-        }}</span></span
+        <span class="change-label">{{ q.rangeLabel }}</span></span
       >
     }
     <app-live-price class="price-age" part="age" [ticker]="symbol()" />
@@ -270,7 +268,7 @@
     <section *appSection class="page-section" aria-labelledby="compare-title">
       <header class="section-head">
         <h2 id="compare-title">{{ 'Compare' | t }}</h2>
-        <span class="muted head-note">{{ 'Rebased to 100' | t }}</span>
+        <span class="muted head-note">{{ compareNote() }}</span>
       </header>
       <div class="section-body compare-body">
         <app-ticker-input
@@ -322,7 +320,9 @@
                 <th scope="col">{{ 'Ticker' | t }}</th>
                 <th scope="col" class="end">{{ 'Change' | t }}</th>
                 <th scope="col" class="end">{{ 'Worst drawdown' | t }}</th>
-                <th scope="col" class="end">{{ 'Sharpe' | t }}</th>
+                <th scope="col" class="end">
+                  {{ 'Rolling Sharpe ({window} days)' | t: { window: sharpeWindow() } }}
+                </th>
               </tr>
             </thead>
             <tbody>
