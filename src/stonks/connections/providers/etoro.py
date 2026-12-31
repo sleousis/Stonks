@@ -52,6 +52,7 @@ from stonks.connections.registry import register_provider
 from stonks.connections.settings import ConnectionsConfig
 from stonks.core.finite import finite_number
 from stonks.execution.brokers.etoro.account import (
+    HISTORY_LIMIT,
     SETTLEMENT_REAL,
     Env,
     EtoroAccount,
@@ -62,6 +63,10 @@ from stonks.execution.brokers.etoro.broker import EtoroBroker
 from stonks.execution.brokers.etoro.client import EtoroClient
 from stonks.execution.brokers.etoro.instruments import EtoroInstrument, catalog_for
 from stonks.execution.brokers.etoro.prices import quote_of, usd_rates
+from stonks.execution.brokers.etoro.rules import rules_for
+from stonks.logging import get_logger
+
+_log = get_logger("stonks.connections.etoro")
 
 #: Every eToro connection together, and one connection (reads). The
 #: per-connection figure follows ``[connections.etoro].reads_per_minute``.
@@ -193,7 +198,12 @@ class EtoroConnection(BrokerConnection):
     def activities(self, account_id: str, since: date) -> list[Activity]:
         """Buys from each position's open and sells from each close.
         eToro lists no dividends, fees or cash moves for the trading
-        account, so there are none (``docs/design/etoro.md``, gaps)."""
+        account, so there are none (``docs/design/etoro.md``, gaps).
+
+        The buy of a position that is closed by now is what all its closes
+        add up to, and a sync asks for a few days only. So for a position
+        opened before ``since`` the closes are read from its open on: a buy
+        summed from the last close alone would replace the stored one."""
         self._check(account_id)
         snap = self._account.snapshot()
         closed = self._account.history(since)
@@ -216,7 +226,7 @@ class EtoroConnection(BrokerConnection):
             pid = _int(row.get("positionId"))
             if pid not in open_ids:
                 opened.setdefault(pid, []).append(row)
-        for pid, rows in opened.items():
+        for pid, rows in self._every_close(opened, since).items():
             act = _closed_open_activity(
                 account_id, found.get(_int(rows[0].get("instrumentId"))), pid, rows
             )
@@ -225,6 +235,27 @@ class EtoroConnection(BrokerConnection):
         return sorted(
             out.values(), key=lambda a: (a.trade_date or date.min, a.provider_activity_id)
         )
+
+    def _every_close(
+        self, opened: dict[int, list[dict[str, Any]]], since: date
+    ) -> dict[int, list[dict[str, Any]]]:
+        """``opened`` (closes since ``since`` by position) with every close
+        of the positions opened before that day."""
+        starts = {pid: parse_time(rows[0].get("openTimestamp")) for pid, rows in opened.items()}
+        older = {pid: at.date() for pid, at in starts.items() if at and at.date() < since}
+        if not older:
+            return opened
+        history = self._account.history(min(older.values()))
+        whole = {pid: rows for pid, rows in opened.items() if pid not in older}
+        if len(history) >= HISTORY_LIMIT:
+            # cut off: a buy that is too small is worse than the stored one
+            _log.warning("etoro.history_too_long", positions=len(older))
+            return whole
+        for row in history:
+            pid = _int(row.get("positionId"))
+            if pid in older:
+                whole.setdefault(pid, []).append(row)
+        return whole
 
     # ---- trading ---------------------------------------------------------------------
 
@@ -248,6 +279,7 @@ class EtoroConnection(BrokerConnection):
             self._catalog,
             account_id=account_id,
             state=self._context.extra.get("state"),
+            rules=rules_for(self._config.base_url, account_id),
         )
         if self.env == "real" and not self._config.allow_real_money:
             broker.refuse_opens(

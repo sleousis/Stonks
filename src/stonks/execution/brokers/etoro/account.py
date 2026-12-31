@@ -25,6 +25,8 @@ SETTLEMENT_CFD = 0
 SETTLEMENT_REAL = 1
 _HISTORY_PAGE = 100
 _MAX_HISTORY_PAGES = 50
+#: Closed trades one read returns at most. An answer this long may be cut off.
+HISTORY_LIMIT = _HISTORY_PAGE * _MAX_HISTORY_PAGES
 
 
 class EtoroPaths:
