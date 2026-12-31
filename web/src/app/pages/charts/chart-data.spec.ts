@@ -145,6 +145,15 @@ describe('chart data', () => {
     expect(withMa.markers.map((m) => m.kind)).toEqual(['buy', 'sell', 'entry', 'change']);
   });
 
+  it('keeps the oldest bars of a long history for the averages, so they start on the first candle', () => {
+    const day = (i: number) => new Date(Date.UTC(2010, 0, 1 + i)).toISOString().slice(0, 10);
+    const old = { ...VIEW, bars: Array.from({ length: 4_999 }, (_, i) => bar(day(i), 10)) };
+    const opts = { months: null, fills: false, signals: false, volume: false };
+    const data = chartData(old, { ...opts, averages: [200] });
+    expect(data.candles.length).toBe(4_800);
+    expect(data.overlays[0].points[0].time).toBe(data.candles[0].time);
+  });
+
   it('keeps the zoom when a toggle rebuilds the same bars, and fits new ones', () => {
     const opts = { months: null, averages: [], fills: true, signals: true, volume: true };
     const before = chartData(LONG, opts).candles;

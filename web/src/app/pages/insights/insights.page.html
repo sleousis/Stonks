@@ -428,7 +428,7 @@
                         <span class="twr bench">{{ bench }}</span>
                       }
                       @if (p.net_flows && p.start_day) {
-                        <span class="twr">{{
+                        <span class="twr num-text">{{
                           'Net deposits {amount}, left out'
                             | t: { amount: signedMoney(p.net_flows) }
                         }}</span>

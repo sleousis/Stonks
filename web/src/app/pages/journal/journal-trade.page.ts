@@ -164,7 +164,15 @@ const STOP_SOURCES: Record<string, string> = {
                     </dd>
                   </div>
                   <div>
-                    <dt>{{ l.is_open ? ('Last close' | t) : ('Exited' | t) }}</dt>
+                    <dt>
+                      {{
+                        !l.is_open
+                          ? ('Exited' | t)
+                          : l.mark_date
+                            ? ('Last close' | t)
+                            : ('Last price' | t)
+                      }}
+                    </dt>
                     <dd class="num">
                       {{ l.exit_price | money: { currency: l.currency, price: true } }}
                       @if (!l.is_open) {
@@ -172,7 +180,9 @@ const STOP_SOURCES: Record<string, string> = {
                       } @else if (l.mark_date) {
                         <span class="when">{{ 'on {day}' | t: { day: (l.mark_date | day) } }}</span>
                       } @else {
-                        <span class="when">{{ 'No close stored, last fill price shown' | t }}</span>
+                        <span class="when num-text">{{
+                          'No close since this trade opened, last fill price shown' | t
+                        }}</span>
                       }
                     </dd>
                   </div>

@@ -173,12 +173,16 @@ describe('JournalTradePage', () => {
     create(true);
     const none = { mae_pct: null, mfe_pct: null, exit_efficiency: null };
     const day = leg({ ...none, excursions_missing: 'no_bars', is_open: false });
-    const open = leg({ ...none, excursions_missing: 'no_bars', is_open: true });
+    const open = leg({ ...none, excursions_missing: 'no_bars', is_open: true, mark_date: null });
     await load(detail({ legs: [day, open] }));
     const text = el.textContent ?? '';
     expect(text).toContain('No closing price fell inside this trade, so the moves are not shown.');
     expect(text).toContain('No closing price has come in since this trade opened');
     expect(text).not.toContain('stored for this ticker');
+    // A last fill is not called a close, and nothing denies the closes the chart shows.
+    expect(text).toContain('Last price');
+    expect(text).toContain('No close since this trade opened, last fill price shown');
+    expect(text).not.toContain('No close stored');
   });
 
   it('saves the review with parsed labels and the plan flag', async () => {

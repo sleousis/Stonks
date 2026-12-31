@@ -284,6 +284,10 @@ class CommandHandler:
         if headline is not None and headline.day == today and headline.change is not None:
             pct = f" ({headline.change_pct:+.2%})" if headline.change_pct is not None else ""
             lines.append(f"P&L change: {headline.change:+,.2f}{pct}")
+        elif missing and headline is not None and headline.day == today:
+            lines.append(
+                f"P&L change: not known, a deposit or withdrawal has no exchange rate ({missing})."
+            )
         else:
             lines.append("No P&L for today yet.")
         return "\n".join(lines)

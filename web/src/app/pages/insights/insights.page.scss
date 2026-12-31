@@ -286,6 +286,11 @@
   font-weight: var(--weight-medium);
 }
 
+// A sentence with a figure in it wraps on a small phone.
+.returns .num-text {
+  white-space: normal;
+}
+
 .returns .not-final {
   color: var(--warn);
   font-family: var(--font-sans);

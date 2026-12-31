@@ -153,7 +153,7 @@ describe('ChartPage', () => {
     req.flush(view(400));
     const cmp = await nextRequest(http, '/api/charts/compare');
     expect(param(cmp.request.urlWithParams, 'tickers')).toBe('UP.US');
-    expect(param(cmp.request.urlWithParams, 'limit')).toBe('369');
+    expect(param(cmp.request.urlWithParams, 'limit')).toBe(String(369 + 199));
     // The very days the candles show: a year back from 4 February 2026 (U-23).
     expect(param(cmp.request.urlWithParams, 'start')).toBe('2025-02-04');
     expect(param(cmp.request.urlWithParams, 'end')).toBe('2026-02-04');
@@ -221,7 +221,7 @@ describe('ChartPage', () => {
     expect(limitOf(wider.request.urlWithParams)).toBe(String(1_099 + 199));
     wider.flush(view(400));
     const wideCmp = await nextRequest(http, '/api/charts/compare');
-    expect(param(wideCmp.request.urlWithParams, 'limit')).toBe('1099');
+    expect(param(wideCmp.request.urlWithParams, 'limit')).toBe(String(1_099 + 199));
     wideCmp.flush(comparison(['UP.US']));
     await tick(5);
   });

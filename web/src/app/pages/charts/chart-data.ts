@@ -9,6 +9,10 @@ import type {
   PriceMarker,
 } from '../../shared/chart/chart-engine';
 
+/** The most candles any range draws. One request holds 5,000 bars: these and
+ * the ones before them that the averages need. */
+export const MOST_SHOWN = 4_800;
+
 /**
  * Ranges the chart offers, in calendar months back from the last close, so
  * "1Y" is a year for a share (about 252 candles) and for crypto (365).
@@ -19,7 +23,7 @@ export const RANGES = [
   { id: '6m', label: msg('6M'), months: 6, bars: 187 },
   { id: '1y', label: msg('1Y'), months: 12, bars: 369 },
   { id: '3y', label: msg('3Y'), months: 36, bars: 1_099 },
-  { id: 'all', label: msg('All'), months: null, bars: 4_800 },
+  { id: 'all', label: msg('All'), months: null, bars: MOST_SHOWN },
 ] as const;
 export type RangeId = (typeof RANGES)[number]['id'];
 
@@ -33,7 +37,7 @@ export const AVERAGES: readonly { length: number; color: ChartColor; dashed: boo
 export const WARMUP = 199;
 
 export interface ChartOptions {
-  /** Calendar months back from the last close; null shows every candle. */
+  /** Calendar months back from the last close; null shows the newest `MOST_SHOWN` candles. */
   months: number | null;
   averages: readonly number[];
   fills: boolean;
@@ -59,10 +63,11 @@ export function monthsBefore(day: string, months: number): string {
  * so the change over the range starts at that day's close. */
 function firstShown(candles: readonly Candle[], months: number | null): number {
   const last = candles.at(-1);
-  if (!last || months === null) return 0;
+  const oldest = Math.max(0, candles.length - MOST_SHOWN);
+  if (!last || months === null) return oldest;
   const from = monthsBefore(String(last.time), months);
   const after = candles.findIndex((c) => dayOf(String(c.time)) > from);
-  return after < 0 ? candles.length - 1 : Math.max(0, after - 1);
+  return after < 0 ? candles.length - 1 : Math.max(oldest, after - 1);
 }
 
 /**

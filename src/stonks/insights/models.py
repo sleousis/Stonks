@@ -74,7 +74,8 @@ class PeriodPnl(BaseModel):
         default=None,
         description="What the portfolio made: change less net_flows and unconfirmed_flows, so "
         "a deposit is never a gain. The figure to show first. Null without a start value, or "
-        "when a deposit or withdrawal has no exchange rate.",
+        "when a deposit or withdrawal has no exchange rate. In the `history_currency` of the "
+        "answer.",
     )
     net_flows: float = Field(
         default=0.0, description="Deposits less withdrawals inside the period (roadmap 20.5)."

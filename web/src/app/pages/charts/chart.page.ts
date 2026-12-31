@@ -156,6 +156,8 @@ export class ChartPage {
   protected readonly showVolume = signal(true);
 
   private readonly span = computed(() => RANGES.find((r) => r.id === this.range()) ?? RANGES[2]);
+  /** The shown range and the bars its averages need, within one request. */
+  private readonly barLimit = computed(() => Math.min(5_000, this.span().bars + WARMUP));
 
   // ---- compare and performance ---------------------------------------------------
   protected readonly maxCompared = MAX_COMPARED;
@@ -199,7 +201,8 @@ export class ChartPage {
             tickers: [this.symbol(), ...this.compared()],
             start,
             end,
-            limit: this.span().bars,
+            // As many as the candles were picked from, so none of their days is cut off.
+            limit: this.barLimit(),
             window: this.sharpeWindow(),
           }
         : undefined;
@@ -246,7 +249,7 @@ export class ChartPage {
       this.symbol()
         ? {
             ticker: this.symbol(),
-            limit: Math.min(5_000, this.span().bars + WARMUP),
+            limit: this.barLimit(),
             portfolio: this.portfolioCtx.selectedId(),
           }
         : undefined,

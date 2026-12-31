@@ -10720,7 +10720,7 @@ Pause alerts that are not high urgency (REQ-NOTIF-PREF-10): for an hour, eight h
 | `change_pct` | number \| null | yes | change / start_value (0.05 = +5%). |
 | `end_day` | date | yes |  |
 | `end_value` | number | yes | In the `history_currency` of the answer. |
-| `gain` | number \| null | no | What the portfolio made: change less net_flows and unconfirmed_flows, so a deposit is never a gain. The figure to show first. Null without a start value, or when a deposit or withdrawal has no exchange rate. |
+| `gain` | number \| null | no | What the portfolio made: change less net_flows and unconfirmed_flows, so a deposit is never a gain. The figure to show first. Null without a start value, or when a deposit or withdrawal has no exchange rate. In the `history_currency` of the answer. |
 | `net_flows` | number | no | Deposits less withdrawals inside the period (roadmap 20.5). |
 | `not_final` | boolean | no | The return can still change: the period holds unconfirmed_flows. |
 | `period` | "1d" \| "1w" \| "1m" \| "3m" \| "ytd" \| "1y" \| "inception" | yes |  |
