@@ -7,12 +7,16 @@
 //   wide     1280px +       wider page bodies
 //   xwide    1440px +       the full search field in the chrome bar
 //
+//   short    under 500px tall, any width: a phone on its side, or a page
+//            zoomed to 200%. Only the slim bar stays pinned (REQ-UX-SHELL-16).
+//
 // Use in a component stylesheet: `@use 'breakpoints' as bp;`
 
 $tablet: 768px;
 $desktop: 1100px;
 $wide: 1280px;
 $xwide: 1440px;
+$short: 500px;
 
 @mixin phone {
   @media (max-width: ($tablet - 0.02px)) {
@@ -52,6 +56,14 @@ $xwide: 1440px;
 
 @mixin from-wide {
   @media (min-width: $wide) {
+    @content;
+  }
+}
+
+// Low windows: a zoomed page (WCAG 1.4.10) or a phone on its side. Little may
+// stay pinned here, or two lines of the page are left to read.
+@mixin short {
+  @media (max-height: ($short - 0.02px)) {
     @content;
   }
 }

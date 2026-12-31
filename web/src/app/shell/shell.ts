@@ -284,13 +284,15 @@ export class Shell {
   /**
    * Publishes the pinned header's real height as --header-h on the root, for
    * scroll-padding-top and every sticky top: the bar and rail on wider
-   * screens, the bar alone on phones (where the rail scrolls away), and the
+   * screens, the bar alone on phones and in low windows (where the rail
+   * scrolls away), and the
    * halt band too while it shows (WCAG 2.4.11).
    */
   private publishHeaderHeight(): void {
     const root = globalThis.document?.documentElement;
     if (!root || typeof ResizeObserver === 'undefined') return;
-    const phone = globalThis.matchMedia?.('(max-width: 767.98px)');
+    // The bar alone is pinned on phones and in low windows (_chrome.scss).
+    const phone = globalThis.matchMedia?.('(max-width: 767.98px), (max-height: 499.98px)');
     const publish = () => {
       const header = this.chrome()?.nativeElement;
       const bar = this.chromeBar()?.nativeElement;

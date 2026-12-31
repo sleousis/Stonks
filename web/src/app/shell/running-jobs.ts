@@ -306,7 +306,7 @@ export function runningRow(job: Job): RunningRow {
     @include bp.phone {
       .jobs-sheet {
         position: fixed;
-        top: calc(52px + env(safe-area-inset-top));
+        top: calc(var(--chrome-phone-h) + env(safe-area-inset-top));
         right: 8px;
         left: 8px;
         width: auto;

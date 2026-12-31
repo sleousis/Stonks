@@ -224,13 +224,11 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
     @include bp.phone {
       .ws-menu {
         position: fixed;
-        top: calc(52px + env(safe-area-inset-top));
+        top: calc(var(--chrome-phone-h) + env(safe-area-inset-top));
         left: 8px;
         right: 8px;
         width: auto;
         max-width: none;
-        max-height: calc(100dvh - 140px);
-        overflow-y: auto;
         grid-template-columns: minmax(0, 1fr);
       }
       .cell:last-child:nth-child(odd) {

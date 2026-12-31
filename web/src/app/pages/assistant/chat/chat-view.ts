@@ -376,7 +376,10 @@ export class ChatView {
   /** Server time, ticking each second (timers, expiries). */
   protected readonly now = signal(0);
   protected readonly timeZone = computed(() => this.status.prefs().timeZone);
-  protected readonly follow = new FollowScroll(() => this.scroller()?.nativeElement ?? null);
+  /** Nothing to follow in an empty chat: it opens at its top, first note and all. */
+  protected readonly follow = new FollowScroll(() =>
+    this.session.messages().length ? (this.scroller()?.nativeElement ?? null) : null,
+  );
   private readonly anchor = new ReadingAnchor(() => this.scroller()?.nativeElement ?? null);
   protected readonly dropped = computed(() =>
     this.session
@@ -572,8 +575,11 @@ export class ChatView {
     }
     // Focus the composer when a chat opens (CHAT-A11Y-4), but not on a touch screen:
     // there it would pop the keyboard over half the chat and hide the bottom nav (spec 9.8).
+    // Opening never moves the page: its heading stays in view (REQ-UX-SHELL-16).
     afterNextRender(() => {
-      if (!globalThis.matchMedia?.('(pointer: coarse)').matches) this.composer()?.focus();
+      if (!globalThis.matchMedia?.('(pointer: coarse)').matches) {
+        this.composer()?.focus({ preventScroll: true });
+      }
     });
     // Only a reader's own scroll up stops the follow (CHAT-STREAM-2): mark
     // their wheel, touch, key and pointer presses on the transcript.
@@ -772,6 +778,7 @@ export class ChatView {
   protected async discard(draftId: string): Promise<void> {
     if (!this.drafts) return;
     try {
+      // check-i18n: not shown (the audit record)
       await this.drafts.reject(draftId, 'Discarded in the assistant chat');
       this.announcer.announce(t('Suggested order discarded'));
     } catch {

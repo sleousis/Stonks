@@ -54,6 +54,7 @@ import { AsOf, EmptyState, ErrorState, LoadingState, PartialNote } from '../../s
 import { InsightsNav } from './insights-nav';
 import { leftOutTexts, otherNotes } from './unpriced';
 import { ValueChange } from './value-change';
+import { serverText } from '../../core/i18n/server-text';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { BookStamp } from '../../shared/ui/book-stamp';
@@ -463,6 +464,7 @@ export class InsightsPage {
   protected readonly loss = (value: number | null | undefined) =>
     formatPercent(value == null ? value : Math.abs(value), { digits: 1 });
   protected readonly stance = STANCE;
+  protected readonly words = serverText;
   protected readonly agreementLine = agreementLine;
 
   protected readonly strategyName = (id: string) => strategyDisplayName(id);

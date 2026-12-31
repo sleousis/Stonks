@@ -270,6 +270,7 @@ function runTime(iso: string, now: number): string {
                   class="rail-chip next stopped"
                   routerLink="/ops/schedule"
                   [attr.aria-label]="'Scheduler stopped: no run will fire. Open the schedule.' | t"
+                  [attr.title]="'Scheduler stopped: no run will fire' | t"
                 >
                   <span class="stopped-mark" aria-hidden="true"></span>
                   <span class="job">{{ 'Scheduler stopped: no run will fire' | t }}</span>
@@ -461,6 +462,20 @@ function runTime(iso: string, now: number): string {
         white-space: normal;
       }
       font-weight: var(--weight-semibold);
+      /* Gives way first on a tablet, so the portfolio's name and Stop keep
+         their room. The line under the rail says it in full. */
+      @include bp.from-tablet {
+        flex: 0 9999 auto;
+        min-width: 7rem;
+      }
+    }
+    .stopped .job {
+      @include bp.from-tablet {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
     }
     .stopped-mark {
       flex: none;
