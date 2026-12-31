@@ -34,7 +34,7 @@ from stonks.connections.activity_match import matched_import_ids
 from stonks.connections.outside_trades import outside_trades
 from stonks.core.options import is_option_id, parse_contract_id
 from stonks.fx import FxRates, RatesUsed, load_fx_rates
-from stonks.fx.units import price_scales, quote_scale
+from stonks.fx.units import latest_marks, quote_scale, quote_units
 from stonks.insights.benchmark import benchmark_return
 from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.insights.labels import return_figures
@@ -50,7 +50,6 @@ from stonks.journal.trips import (
     openings_in_trade_currency,
 )
 from stonks.production.pnl import load_pnl
-from stonks.store.bars import prices_relation
 
 
 class PeriodBenchmarkView(BaseModel):
@@ -384,24 +383,9 @@ class PeriodReportService:
         fx = FxRates([])
         with self._ctx.lake() as lake:
             if names:
-                cur = lake.sql(
-                    "SELECT id, currency FROM instruments WHERE id = ANY(?)"
-                    " AND currency IS NOT NULL",
-                    [names],
-                )
-                raw = {str(i): str(c) for i, c in zip(cur["id"], cur["currency"], strict=True)}
-                scales = price_scales(lake, names)
-                df = lake.sql(
-                    "SELECT ticker, max(date) AS day, arg_max(close, date) AS close"
-                    f" FROM {prices_relation(lake, names)}"
-                    " WHERE ticker = ANY(?) AND date <= ? AND close IS NOT NULL GROUP BY ticker",
-                    [names, end],
-                )
-                for r in df.to_dict("records"):
-                    when = r["day"]
-                    day = when.date() if isinstance(when, datetime) else when
-                    scale = scales.get(str(r["ticker"]), 1.0)
-                    closes[str(r["ticker"])] = (day, float(r["close"]) * scale)
+                raw = quote_units(lake, names)
+                marks = latest_marks(lake, names, end)
+                closes = {t: (m.day, m.price) for t, m in marks.items()}
             needed = {*raw.values(), *currencies}
             if any(c.upper() != base for c in needed):
                 fx = load_fx_rates(lake, {*needed, base}, end=end)

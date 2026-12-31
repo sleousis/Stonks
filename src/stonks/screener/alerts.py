@@ -3,12 +3,15 @@
 A saved screen can alert its owner. The ``screen_alerts`` scheduler job
 runs every due alert on the day's data and compares the matches with the
 names the screen matched last time (``screen_alert_matches``). Names that
-newly match go to the owner through the notification router, in the
-``screen_alert`` category, so the person's channels, quiet hours and
+newly match (and, when the alert asks for it, names that dropped out) go to
+the owner through the notification router, in the ``screen_alert`` category, so the person's channels, quiet hours and
 category switch apply. It only notifies: nothing trades.
 
 - The first run of an alert stores its matches as a baseline and sends
   nothing. Every name would be "new" otherwise.
+- Drop-outs are a separate switch per alert (``notify_dropped``, off by
+  default, REQ-UNIV-SALRT-6). New names and drop-outs of one run are one
+  notification.
 - ``daily`` alerts run on every run of the job, ``weekly`` ones on their
   weekday. When that weekday is a market holiday, a weekly alert runs on
   the next trading day of the same week (REQ-NOTIF-SCREEN-6). An alert runs
@@ -71,11 +74,13 @@ class ScreenAlertRule:
     cadence: Cadence
     weekday: int | None
     last_as_of: date | None
+    #: Also tell the owner about names that left the screen.
+    notify_dropped: bool = False
 
 
 @dataclass(frozen=True)
 class ScreenAlertFinding:
-    """Names a screen newly matched on ``as_of``."""
+    """Names a screen newly matched, or that left it, on ``as_of``."""
 
     screen_id: str
     owner_id: str
@@ -83,6 +88,8 @@ class ScreenAlertFinding:
     as_of: date
     new: tuple[str, ...]
     matched: int
+    #: Names that no longer match, when the alert reports them.
+    dropped: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -138,8 +145,9 @@ def load_alerts(state: SqliteState) -> list[ScreenAlertRule]:
     tried longest ago first (``updated_at``), so a run that is out of time
     never skips the same alert twice in a row."""
     rows = state.sql(
-        "SELECT a.screen_id, a.owner_id, a.cadence, a.weekday, a.last_as_of, s.name,"
-        " s.spec_json, u.role FROM screen_alerts a JOIN screens s ON s.id = a.screen_id"
+        "SELECT a.screen_id, a.owner_id, a.cadence, a.weekday, a.last_as_of,"
+        " a.notify_dropped, s.name, s.spec_json, u.role"
+        " FROM screen_alerts a JOIN screens s ON s.id = a.screen_id"
         " JOIN users u ON u.id = a.owner_id"
         " WHERE a.enabled = 1 AND u.status = 'active' ORDER BY a.updated_at, a.created_at,"
         " a.screen_id"
@@ -162,6 +170,7 @@ def load_alerts(state: SqliteState) -> list[ScreenAlertRule]:
                 cadence=r["cadence"],
                 weekday=r["weekday"],
                 last_as_of=date.fromisoformat(r["last_as_of"]) if r["last_as_of"] else None,
+                notify_dropped=bool(r["notify_dropped"]),
             )
         )
     return out
@@ -189,7 +198,7 @@ def run_screen_alerts(
     is_session: IsSession | None = None,
 ) -> ScreenAlertRunSummary:
     """Run every due alert on ``as_of`` and notify about names that newly
-    match. Idempotent per alert and day. ``allowed`` may refuse an alert by
+    match, and about names that dropped out when the alert asks for it. Idempotent per alert and day. ``allowed`` may refuse an alert by
     raising: its screen starts from a universe the owner can no longer read.
     No alert starts once
     ``run_seconds`` have passed (``None``: no budget), and ``run`` bounds
@@ -240,7 +249,10 @@ def run_screen_alerts(
                     baselines += 1
                 else:
                     new = tuple(t for t in tickers if t not in previous)
-                    if new:
+                    dropped = (
+                        tuple(sorted(previous.difference(tickers))) if rule.notify_dropped else ()
+                    )
+                    if new or dropped:
                         finding = ScreenAlertFinding(
                             screen_id=rule.screen_id,
                             owner_id=rule.owner_id,
@@ -248,6 +260,7 @@ def run_screen_alerts(
                             as_of=as_of,
                             new=new,
                             matched=len(tickers),
+                            dropped=dropped,
                         )
                         event_id = _record_event(state, finding, now)
                         if event_id is None:
@@ -276,21 +289,43 @@ def run_screen_alerts(
     return summary
 
 
+def finding_title(name: str, new: int, dropped: int) -> str:
+    """``2 new names in Cheap``, ``1 name left Cheap``, or both in one line."""
+
+    def names(count: int) -> str:
+        return "name" if count == 1 else "names"
+
+    if new and dropped:
+        return f"{name}: {new} new {names(new)}, {dropped} left"
+    if dropped:
+        return f"{dropped} {names(dropped)} left {name}"
+    return f"{new} new {names(new)} in {name}"
+
+
+def finding_text(new: Sequence[str], dropped: Sequence[str], matched: int) -> str:
+    """Which names came and went, and how many match in all."""
+    parts = []
+    if new:
+        parts.append(f"{name_some(new)} now match.")
+    if dropped:
+        verb = "matches" if len(dropped) == 1 else "match"
+        parts.append(f"{name_some(dropped)} no longer {verb}.")
+    return " ".join([*parts, f"{matched} match in all."])
+
+
 def finding_event(finding: ScreenAlertFinding, event_id: int) -> Event:
     """The notification: the owner only, one per screen and day. It opens the
-    first new name's page, which shows the screen and links the other new
-    names (REQ-UX-XAREA-5)."""
-    count = len(finding.new)
-    noun = "name" if count == 1 else "names"
+    first new name's page (the first that left when none is new), which shows
+    the screen and links the other names (REQ-UX-XAREA-5)."""
+    first = (*finding.new, *finding.dropped)[0]
+    text = finding_text(finding.new, finding.dropped, finding.matched)
     return Event(
         category="screen_alert",
-        title=f"{count} new {noun} in {finding.name}",
-        body=(
-            f"{name_some(finding.new)} now match. {finding.matched} match in all. {RESEARCH_ONLY}"
-        ),
+        title=finding_title(finding.name, len(finding.new), len(finding.dropped)),
+        body=f"{text} {RESEARCH_ONLY}",
         audience=Audience.users(finding.owner_id),
         dedupe_key=f"screen:{finding.screen_id}:{finding.as_of.isoformat()}",
-        deep_link=f"/charts/{quote(finding.new[0], safe='')}?alert=screen.{event_id}",
+        deep_link=f"/charts/{quote(first, safe='')}?alert=screen.{event_id}",
     )
 
 
@@ -348,7 +383,7 @@ def _record_event(state: SqliteState, finding: ScreenAlertFinding, now: datetime
     """Insert the event and return its id; ``None`` when that day has one."""
     cur = state.execute(
         "INSERT OR IGNORE INTO screen_alert_events (screen_id, owner_id, as_of, tickers_json,"
-        " matched, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        " matched, created_at, dropped_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
         [
             finding.screen_id,
             finding.owner_id,
@@ -356,6 +391,7 @@ def _record_event(state: SqliteState, finding: ScreenAlertFinding, now: datetime
             json.dumps(list(finding.new)),
             finding.matched,
             _iso(now),
+            json.dumps(list(finding.dropped)),
         ],
     )
     return int(cur.lastrowid or 0) if cur.rowcount else None

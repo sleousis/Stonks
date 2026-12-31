@@ -3,7 +3,8 @@
 Orders, fills, the trade journal (orders and their costs), the round trips
 of the journal with their legs, R, excursions and reviews, portfolio
 snapshots, daily P&L, positions and cash flows of one of the caller's
-portfolios, and the lab's trial results. The portfolio is
+portfolios, the lab's trial results, and a universe's members on a date and
+its membership spans (REQ-UNIV-SET-21). The portfolio is
 resolved against the caller by the route (``PortfolioService.resolve``), so
 another person's book is a 404. Trial results need ``lab.run``, like the
 trial ledger.
@@ -32,6 +33,7 @@ from stonks.app.context import AppContext
 from stonks.app.orders import OrdersService
 from stonks.app.portfolio import PortfolioService
 from stonks.app.tca import TcaService
+from stonks.app.universes import UniverseService
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.csv_cells import escape_formula
@@ -50,6 +52,8 @@ ExportKind = Literal[
     "positions",
     "cash-flows",
     "lab-trials",
+    "universe-members",
+    "universe-history",
 ]
 
 #: Rows in one file at most; a longer history is cut to the newest rows.
@@ -556,6 +560,57 @@ class ExportService:
             ],
             lambda r: r["started_at"],
         )
+
+    # ---- universes (REQ-UNIV-SET-21) -------------------------------------------------
+
+    def universe_members(
+        self, principal: Principal, universes: UniverseService, universe_id: str, as_of: date | None
+    ) -> tuple[CsvExport, date]:
+        """The members on ``as_of`` (default today in UTC), and that date.
+        404 for a universe the person may not see."""
+        view = universes.members(universe_id, as_of, principal)
+        kept = view.tickers[:MAX_EXPORT_ROWS]
+        info = self._instruments(kept)
+        export = _export(
+            ["as_of", "ticker", "name", "exchange"],
+            kept,
+            len(view.tickers) > len(kept),
+            lambda t: [view.as_of.isoformat(), t, *info.get(t, (None, None))],
+            lambda t: view.as_of,
+        )
+        return export, view.as_of
+
+    def universe_history(
+        self, principal: Principal, universes: UniverseService, universe_id: str
+    ) -> CsvExport:
+        """Every membership span, latest change first. An empty ``joined``
+        is from the start of the records, an empty ``left`` still a member."""
+        spans, cut = self._paged(
+            lambda limit, offset: (
+                universes.history(
+                    universe_id, ticker=None, limit=limit, offset=offset, principal=principal
+                ).items
+            )
+        )
+        info = self._instruments([s.ticker for s in spans])
+        return _export(
+            ["ticker", "name", "exchange", "joined", "left"],
+            spans,
+            cut,
+            lambda s: [s.ticker, *info.get(s.ticker, (None, None)), s.start_date, s.end_date],
+            lambda s: s.end_date or s.start_date,
+        )
+
+    def _instruments(self, tickers: Sequence[str]) -> dict[str, tuple[str | None, str | None]]:
+        """``{ticker: (name, exchange)}`` for the tickers the lake knows."""
+        if not tickers:
+            return {}
+        with self._ctx.lake() as lake:
+            rows = lake.con.execute(
+                "SELECT id, name, exchange FROM instruments WHERE id = ANY(?)",
+                [list(dict.fromkeys(tickers))],
+            ).fetchall()
+        return {r[0]: (r[1], r[2]) for r in rows}
 
     @staticmethod
     def _paged[T](fetch: Callable[[int, int], Sequence[T]]) -> tuple[list[T], bool]:

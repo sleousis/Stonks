@@ -367,6 +367,20 @@ export function formatTime(value: string | null | undefined): string {
   }).format(d);
 }
 
+/** Clock time with seconds in the preferred zone, 24-hour: "14:05:30". For bars of seconds. */
+export function formatClock(value: string | null | undefined): string {
+  if (!value) return MISSING;
+  const d = parseInstant(value);
+  if (!d) return value;
+  return dateFormat('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+    timeZone: activeFormat().timeZone,
+  }).format(d);
+}
+
 /**
  * The same moment in an exchange's own zone, for a tooltip beside a time
  * shown in the person's zone (REQ-UX-DS-7): "Exchange time: 09:30 New
