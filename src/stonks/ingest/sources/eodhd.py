@@ -63,6 +63,7 @@ Things to keep in mind
 from __future__ import annotations
 
 import json
+import math
 import threading
 import time
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
@@ -72,7 +73,7 @@ from types import MappingProxyType
 from typing import Any, ClassVar, Literal
 
 import requests
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.clock import today as utc_today
@@ -889,6 +890,52 @@ def _log_parse_drops(parser: str, ticker: str, kept: int, dropped: int) -> None:
         )
 
 
+class _SideRows[Row: BaseModel]:
+    """Builds the rows of one side list of a company. A row the schema
+    refuses is dropped and counted (:func:`_log_parse_drops`), so one odd
+    value never costs the company its other data. Statements stay strict."""
+
+    def __init__(self, row_class: type[Row], ticker: str, parser: str | None = None) -> None:
+        self._class = row_class
+        self._parser = parser or row_class.__name__
+        self._ticker = ticker
+        self._kept = 0
+        self._dropped = 0
+
+    def row(self, **values: Any) -> Row | None:
+        try:
+            row = self._class(ticker=self._ticker, **values)
+        except ValidationError:
+            return self.drop()
+        self._kept += 1
+        return row
+
+    def drop(self) -> None:
+        self._dropped += 1
+
+    def log(self) -> None:
+        _log_parse_drops(self._parser, self._ticker, self._kept, self._dropped)
+
+
+def _side_row[Row: BaseModel](row_class: type[Row], ticker: str, **values: Any) -> Row | None:
+    """A side row a company has one of (``None``: the schema refuses it)."""
+    rows = _SideRows(row_class, ticker)
+    row = rows.row(**values)
+    rows.log()
+    return row
+
+
+def _profile_row(ticker: str, **values: Any) -> TickerProfile:
+    """The profile without the values the schema refuses. They are logged and
+    left empty, so what is stored for them stays."""
+    try:
+        return TickerProfile(id=ticker, **values)
+    except ValidationError as exc:
+        odd = {str(e["loc"][0]) for e in exc.errors() if e.get("loc")}
+        _PARSER_LOG.warning("eodhd.profile.odd_values", ticker=ticker, fields=sorted(odd))
+        return TickerProfile(id=ticker, **{k: v for k, v in values.items() if k not in odd})
+
+
 def _parse_date(value: Any) -> date | None:
     if isinstance(value, date):
         return value
@@ -904,9 +951,10 @@ def _coerce_optional_float(value: Any) -> float | None:
     if value is None or value == "None" or value == "":
         return None
     try:
-        return float(value)
+        number = float(value)
     except (TypeError, ValueError):
         return None
+    return number if math.isfinite(number) else None
 
 
 def _coerce_optional_int(value: Any) -> int | None:
@@ -966,8 +1014,8 @@ def parse_profile_from_fundamentals(ticker: str, payload: Any) -> TickerProfile 
     general = payload.get("General") or {}
     address_data = general.get("AddressData") or {}
 
-    return TickerProfile(
-        id=ticker,
+    return _profile_row(
+        ticker,
         exchange=general.get("Exchange"),
         currency=general.get("CurrencyCode"),
         name=general.get("Name"),
@@ -1030,8 +1078,9 @@ def parse_ticker_snapshot_from_fundamentals(
     if all(v is None for v in (beta, short_percent, percent_insiders, percent_institutions)):
         return None
 
-    return TickerSnapshotRow(
-        ticker=ticker,
+    return _side_row(
+        TickerSnapshotRow,
+        ticker,
         snapshot_date=snapshot_date,
         beta=beta,
         short_percent=short_percent,
@@ -1057,14 +1106,14 @@ def parse_earnings_announcements_from_fundamentals(
 
 
 def _iter_earnings_announcements(ticker: str, history: dict) -> Iterator[EarningsAnnouncementRow]:
+    side = _SideRows(EarningsAnnouncementRow, ticker)
     for period_key, row in history.items():
         if not isinstance(row, dict):
             continue
         period_end = _parse_date(row.get("date") or period_key)
         if period_end is None:
             continue
-        yield EarningsAnnouncementRow(
-            ticker=ticker,
+        built = side.row(
             period_end=period_end,
             report_date=_parse_date(row.get("reportDate")),
             before_after_market=_BEFORE_AFTER_MARKET_MAP.get(row.get("beforeAfterMarket") or ""),
@@ -1074,6 +1123,9 @@ def _iter_earnings_announcements(ticker: str, history: dict) -> Iterator[Earning
             eps_difference=_coerce_optional_float(row.get("epsDifference")),
             surprise_percent=_coerce_optional_float(row.get("surprisePercent")),
         )
+        if built is not None:
+            yield built
+    side.log()
 
 
 def parse_analyst_forecasts_from_fundamentals(
@@ -1091,6 +1143,7 @@ def parse_analyst_forecasts_from_fundamentals(
 
 
 def _iter_analyst_forecasts(ticker: str, trend: dict) -> Iterator[AnalystForecastRow]:
+    side = _SideRows(AnalystForecastRow, ticker)
     for period_key, row in trend.items():
         if not isinstance(row, dict):
             continue
@@ -1098,8 +1151,12 @@ def _iter_analyst_forecasts(ticker: str, trend: dict) -> Iterator[AnalystForecas
         if period_end is None:
             continue
         period_relative = _PERIOD_RELATIVE_MAP.get(row.get("period") or "")
-        yield AnalystForecastRow(
-            ticker=ticker,
+        if period_relative is None:
+            # part of the row's key: without it the row cannot be stored
+            _log_unknown_vendor_value("eodhd.forecasts.unknown_period", row.get("period"))
+            side.drop()
+            continue
+        built = side.row(
             period_end=period_end,
             period_relative=period_relative,
             growth=_coerce_optional_float(row.get("growth")),
@@ -1129,6 +1186,9 @@ def _iter_analyst_forecasts(ticker: str, trend: dict) -> Iterator[AnalystForecas
             eps_revisions_down_7d=_coerce_optional_int(row.get("epsRevisionsDownLast7days")),
             eps_revisions_down_30d=_coerce_optional_int(row.get("epsRevisionsDownLast30days")),
         )
+        if built is not None:
+            yield built
+    side.log()
 
 
 def parse_analyst_ratings_from_fundamentals(
@@ -1145,8 +1205,9 @@ def parse_analyst_ratings_from_fundamentals(
     ratings = payload.get("AnalystRatings")
     if not isinstance(ratings, dict):
         return None
-    return AnalystRatingsRow(
-        ticker=ticker,
+    return _side_row(
+        AnalystRatingsRow,
+        ticker,
         snapshot_date=as_of or utc_today(SYSTEM_CLOCK),
         target_price=_coerce_optional_float(ratings.get("TargetPrice")),
         strong_buy=_coerce_optional_int(ratings.get("StrongBuy")) or 0,
@@ -1172,6 +1233,7 @@ def parse_holders_from_fundamentals(ticker: str, payload: Any) -> Iterator[Insti
 
 
 def _iter_holders(ticker: str, holders: dict) -> Iterator[InstitutionalHolderRow]:
+    side = _SideRows(InstitutionalHolderRow, ticker)
     for vendor_kind, canonical_kind in (("Institutions", "institution"), ("Funds", "fund")):
         bucket = holders.get(vendor_kind)
         if not isinstance(bucket, dict):
@@ -1183,8 +1245,7 @@ def _iter_holders(ticker: str, holders: dict) -> Iterator[InstitutionalHolderRow
             snapshot_date = _parse_date(entry.get("date"))
             if not name or snapshot_date is None:
                 continue
-            yield InstitutionalHolderRow(
-                ticker=ticker,
+            row = side.row(
                 holder_kind=canonical_kind,  # type: ignore[arg-type]
                 name=name,
                 snapshot_date=snapshot_date,
@@ -1194,6 +1255,9 @@ def _iter_holders(ticker: str, holders: dict) -> Iterator[InstitutionalHolderRow
                 change_shares=_coerce_optional_int(entry.get("change")),
                 change_pct=_coerce_optional_float(entry.get("change_p")),
             )
+            if row is not None:
+                yield row
+    side.log()
 
 
 def parse_esg_from_fundamentals(
@@ -1208,8 +1272,9 @@ def parse_esg_from_fundamentals(
     rating_date = _parse_date(esg.get("RatingDate"))
     if rating_date is None:
         return (None, [])
-    snapshot = EsgSnapshotRow(
-        ticker=ticker,
+    snapshot = _side_row(
+        EsgSnapshotRow,
+        ticker,
         rating_date=rating_date,
         total_esg=_coerce_optional_float(esg.get("TotalEsg") or esg.get("TotalESG")),
         total_esg_percentile=_coerce_optional_float(esg.get("TotalEsgPercentile")),
@@ -1223,6 +1288,7 @@ def parse_esg_from_fundamentals(
     )
     activities_raw = esg.get("ActivitiesInvolvement")
     activities: list[EsgActivityRow] = []
+    side = _SideRows(EsgActivityRow, ticker)
     if isinstance(activities_raw, dict):
         for entry in activities_raw.values():
             if not isinstance(entry, dict):
@@ -1237,14 +1303,14 @@ def parse_esg_from_fundamentals(
                 # the row rather than store an unnormalized string — keeps
                 # the schema's Literal["yes","no"] honest.
                 continue
-            activities.append(
-                EsgActivityRow(
-                    ticker=ticker,
-                    rating_date=rating_date,
-                    activity=str(activity),
-                    involvement=canonical_involvement,
-                )
+            row = side.row(
+                rating_date=rating_date,
+                activity=str(activity),
+                involvement=canonical_involvement,
             )
+            if row is not None:
+                activities.append(row)
+    side.log()
     return (snapshot, activities)
 
 
@@ -1255,6 +1321,7 @@ def parse_cross_listings_from_fundamentals(ticker: str, payload: Any) -> Iterato
     listings = (payload.get("General") or {}).get("Listings")
     if not isinstance(listings, dict):
         return iter(())
+    side = _SideRows(CrossListingRow, ticker)
     for entry in listings.values():
         if not isinstance(entry, dict):
             continue
@@ -1262,12 +1329,14 @@ def parse_cross_listings_from_fundamentals(ticker: str, payload: Any) -> Iterato
         code = entry.get("Code")
         if not exchange or not code:
             continue
-        yield CrossListingRow(
-            ticker=ticker,
+        row = side.row(
             exchange=exchange,
             exchange_code=code,
             name=entry.get("Name"),
         )
+        if row is not None:
+            yield row
+    side.log()
 
 
 def parse_officers_from_fundamentals(ticker: str, payload: Any) -> Iterator[OfficerRow]:
@@ -1277,18 +1346,21 @@ def parse_officers_from_fundamentals(ticker: str, payload: Any) -> Iterator[Offi
     officers = (payload.get("General") or {}).get("Officers")
     if not isinstance(officers, dict):
         return iter(())
+    side = _SideRows(OfficerRow, ticker)
     for entry in officers.values():
         if not isinstance(entry, dict):
             continue
         name = entry.get("Name")
         if not name:
             continue
-        yield OfficerRow(
-            ticker=ticker,
+        row = side.row(
             name=name,
             title=entry.get("Title"),
             year_born=_coerce_optional_int(entry.get("YearBorn")),
         )
+        if row is not None:
+            yield row
+    side.log()
 
 
 def _country_code(raw: Any) -> str | None:
@@ -1367,6 +1439,7 @@ def _iter_shares_outstanding(ticker: str, shares_blob: dict) -> Iterator[SharesO
     # Keyed by date: annual is read first so a quarterly entry for the same
     # date overwrites it (quarterly is the finer-grained, fresher series).
     by_date: dict[date, SharesOutstandingRow] = {}
+    side = _SideRows(SharesOutstandingRow, ticker)
     for frequency_key in ("annual", "quarterly"):
         periods = shares_blob.get(frequency_key) or {}
         if not isinstance(periods, dict):
@@ -1378,7 +1451,10 @@ def _iter_shares_outstanding(ticker: str, shares_blob: dict) -> Iterator[SharesO
             shares = _coerce_optional_float(period_entry.get("shares"))
             if d is None or shares is None or shares < 0:
                 continue
-            by_date[d] = SharesOutstandingRow(ticker=ticker, date=d, shares=shares)
+            row = side.row(date=d, shares=shares)
+            if row is not None:
+                by_date[d] = row
+    side.log()
     return iter(by_date.values())
 
 
@@ -1390,7 +1466,8 @@ def parse_employee_count_snapshot(
     count = _coerce_optional_int((payload.get("General") or {}).get("FullTimeEmployees"))
     if count is None:
         return None
-    return EmployeeCountRow(ticker=ticker, date=as_of or utc_today(SYSTEM_CLOCK), count=count)
+    day = as_of or utc_today(SYSTEM_CLOCK)
+    return _side_row(EmployeeCountRow, ticker, date=day, count=count)
 
 
 def parse_dividends_response(ticker: str, payload: Any) -> Iterator[DividendRow]:
@@ -1433,17 +1510,16 @@ def parse_news_response(ticker: str, payload: Any) -> Iterator[NewsArticleRow]:
     _check_free_tier(payload)
     if not isinstance(payload, list):
         return
-    kept = 0
-    dropped = 0
+    side = _SideRows(NewsArticleRow, ticker, "parse_news_response")
     try:
         for row in payload:
             if not isinstance(row, dict):
-                dropped += 1
+                side.drop()
                 continue
             published_at = _parse_datetime(row.get("date"))
             title = row.get("title")
             if published_at is None or not title:
-                dropped += 1
+                side.drop()
                 continue
             sentiment_polarity: float | None = None
             sentiment_pos: float | None = None
@@ -1457,9 +1533,7 @@ def parse_news_response(ticker: str, payload: Any) -> Iterator[NewsArticleRow]:
                 sentiment_neu = _coerce_optional_float(sent_obj.get("neu"))
             elif isinstance(sent_obj, (int, float)):
                 sentiment_polarity = float(sent_obj)
-            kept += 1
-            yield NewsArticleRow(
-                ticker=ticker,
+            article = side.row(
                 published_at=published_at,
                 title=title,
                 url=row.get("link"),
@@ -1476,8 +1550,10 @@ def parse_news_response(ticker: str, payload: Any) -> Iterator[NewsArticleRow]:
                 sentiment_neg=sentiment_neg,
                 sentiment_neu=sentiment_neu,
             )
+            if article is not None:
+                yield article
     finally:
-        _log_parse_drops("parse_news_response", ticker, kept, dropped)
+        side.log()
 
 
 def parse_insider_response(ticker: str, payload: Any) -> Iterator[InsiderTransactionRow]:
@@ -1498,6 +1574,7 @@ def parse_insider_response(ticker: str, payload: Any) -> Iterator[InsiderTransac
     _check_free_tier(payload)
     if not isinstance(payload, list):
         return iter(())
+    side = _SideRows(InsiderTransactionRow, ticker)
     for row in payload:
         if not isinstance(row, dict):
             continue
@@ -1509,8 +1586,7 @@ def parse_insider_response(ticker: str, payload: Any) -> Iterator[InsiderTransac
         value = (shares * price) if shares is not None and price is not None else None
         ad_raw = row.get("transactionAcquiredDisposed")
         acquired_disposed = ad_raw if ad_raw in ("A", "D") else None
-        yield InsiderTransactionRow(
-            ticker=ticker,
+        built = side.row(
             transaction_date=tx_date,
             filing_date=_parse_date(row.get("reportDate")),
             owner_name=row.get("ownerName"),
@@ -1525,6 +1601,9 @@ def parse_insider_response(ticker: str, payload: Any) -> Iterator[InsiderTransac
             post_transaction_amount=_coerce_optional_float(row.get("postTransactionAmount")),
             sec_link=row.get("link") or row.get("secLink"),
         )
+        if built is not None:
+            yield built
+    side.log()
 
 
 def parse_sentiments_response(ticker: str, payload: Any) -> Iterator[NewsSentimentRow]:
@@ -1536,18 +1615,21 @@ def parse_sentiments_response(ticker: str, payload: Any) -> Iterator[NewsSentime
         rows = payload
     else:
         return iter(())
+    side = _SideRows(NewsSentimentRow, ticker)
     for row in rows or []:
         if not isinstance(row, dict):
             continue
         d = _parse_date(row.get("date"))
         if d is None:
             continue
-        yield NewsSentimentRow(
-            ticker=ticker,
+        built = side.row(
             date=d,
             sentiment=_coerce_optional_float(row.get("normalized")),
             article_count=_coerce_optional_int(row.get("count")),
         )
+        if built is not None:
+            yield built
+    side.log()
 
 
 def parse_splits_response(ticker: str, payload: Any) -> Iterator[StockSplitRow]:
@@ -1601,6 +1683,7 @@ def parse_market_cap_response(ticker: str, payload: Any) -> Iterator[MarketCapRo
         rows = payload
     else:
         return iter(())
+    side = _SideRows(MarketCapRow, ticker)
     for row in rows:
         if not isinstance(row, dict):
             continue
@@ -1608,7 +1691,10 @@ def parse_market_cap_response(ticker: str, payload: Any) -> Iterator[MarketCapRo
         mcap = _coerce_optional_float(row.get("value"))
         if d is None or mcap is None or mcap < 0:
             continue
-        yield MarketCapRow(ticker=ticker, date=d, market_cap=mcap)
+        built = side.row(date=d, market_cap=mcap)
+        if built is not None:
+            yield built
+    side.log()
 
 
 def parse_exchanges_response(payload: Any) -> Iterator[ExchangeInfo]:

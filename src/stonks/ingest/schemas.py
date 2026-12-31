@@ -488,17 +488,16 @@ class AnalystForecastRow(FrozenRow):
 
     ticker: str
     period_end: date
-    period_relative: (
-        Literal[
-            "prior_year",
-            "prior_quarter",
-            "current_quarter",
-            "next_quarter",
-            "current_year",
-            "next_year",
-        ]
-        | None
-    ) = None
+    #: Part of the row's key, so an adapter drops a row whose period it does
+    #: not know.
+    period_relative: Literal[
+        "prior_year",
+        "prior_quarter",
+        "current_quarter",
+        "next_quarter",
+        "current_year",
+        "next_year",
+    ]
     growth: float | None = None
 
     # EPS forecast dispersion
