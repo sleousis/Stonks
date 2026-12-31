@@ -5,6 +5,13 @@ download, list by prefix, delete. Each kind is one module in
 ``stonks.ops.offsite.stores`` decorated with :func:`register_store`, found
 by import, so a new kind (SFTP, a WebDAV share) is one new module.
 
+Three rules hold for every kind (``test_ops_offsite_store_contract.py``):
+every failure is an :class:`ObjectStoreError`. A place that is gone is an
+error, never an empty list. And an upload never makes the place it goes to:
+a folder that is not there may be a disk nobody plugged in. Only
+:meth:`ObjectStore.setup` makes it, and leaves :data:`READY_FILE` in it where
+an empty mount point could stand in for the real disk.
+
 A store only moves bytes. Encryption happens before upload
 (:mod:`stonks.security.file_crypto`), so a store never sees plaintext.
 """
@@ -25,18 +32,33 @@ if TYPE_CHECKING:
     from stonks.ops.config import OffsiteConfig
 
 __all__ = [
+    "READY_FILE",
     "ObjectInfo",
     "ObjectStore",
     "ObjectStoreError",
+    "not_ready",
     "open_store",
     "register_store",
     "store_names",
 ]
 
 
+#: Left by :meth:`ObjectStore.setup` in a folder that keeps copies.
+READY_FILE = ".stonks-offsite"
+
+
 class ObjectStoreError(RuntimeError):
     """The store could not be reached, or refused an operation. Messages
     never hold credentials."""
+
+
+def not_ready(where: str, *, exists: bool) -> ObjectStoreError:
+    """The error for a place that is gone, or that nobody set up."""
+    problem = "has not been set up for copies" if exists else "is not there"
+    return ObjectStoreError(
+        f"{where} {problem}. Connect the disk or the share. If this is the right place, run"
+        " once: stonks backup offsite setup"
+    )
 
 
 @dataclass(frozen=True)
@@ -56,6 +78,11 @@ class ObjectStore(ABC):
     @abstractmethod
     def from_config(cls, config: OffsiteConfig, environ: Mapping[str, str]) -> ObjectStore:
         """Build from settings, secrets from ``environ`` only."""
+
+    def setup(self) -> None:
+        """Make the place ready for copies, once and by hand. It may be run
+        again. A bucket is made by its owner, so the default does nothing."""
+        return
 
     @abstractmethod
     def upload(self, key: str, source: Path) -> None:

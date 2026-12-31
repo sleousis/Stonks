@@ -325,7 +325,7 @@ After losing the server: create a new one (section 1), set `.env` and `backup.en
 /opt/stonks/deploy/backup/restore.sh            # latest; or pass a snapshot id
 ```
 
-It asks you to type `RESTORE` and keeps a local copy of the current data. Then `python -m stonks.ops restore-snapshot` brings back the state DB, the artifacts and the lake together. It moves the files already in `/data` aside as `<name>.pre-restore-<time>`, never deletes them, and checks that the users, strategies and orders row counts match the snapshot. A snapshot without the state DB or the lake is refused and nothing changes. Then it restarts and checks health.
+It asks you to type `RESTORE` and keeps a local copy of the current data. Then `python -m stonks.ops restore-snapshot` brings back the state DB, the artifacts and the lake together. It moves the files already in `/data` aside as `<name>.pre-restore-<time>`, never deletes them, and checks that the users, strategies and orders row counts match the snapshot. A snapshot without the state DB or the lake, or from a newer version, is refused and nothing changes. If the server stops in the middle, run the script again: it puts the old data back first and starts over. Then it restarts and checks health.
 
 The monthly restore test runs the same restore into a scratch folder and then `python -m stonks.ops check-restore`. It fails when the state DB is missing, empty or has fewer rows than the snapshot.
 

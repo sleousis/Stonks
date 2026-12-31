@@ -226,6 +226,32 @@ def test_the_persons_own_words_are_read_for_what_is_missing(helper, asked):
     _idea(helper, asked="Buy when the short average crosses above the long one")
 
 
+def test_the_name_of_the_strategy_is_no_request(helper, alice):
+    draft_id = alice.draft(flow=_flow("UP.US") | {"name": "Dividend growth"}, spec={})
+    body = {
+        "draft_id": draft_id,
+        "revision": alice.flow(draft_id)["revision"],
+        "said_back": "A slower first average.",
+        "edits": [{"op": "set_fields", "id": "fast", "set": {"period": 9}}],
+    }
+    asked = f"Change my strategy “Dividend growth” ({draft_id}): "
+    refused = helper.send("POST", PROPOSALS, 422, **body, asked=asked + "buy before the dividend")
+    assert "Dividends" in str(refused)
+    helper.send("POST", PROPOSALS, 201, **body, asked=asked + "use 9 days")
+
+
+def test_a_pair_that_sells_short_answers_a_wish_to_short(helper):
+    names = {"id": "two", "kind": "names.typed", "set": {"tickers": ["UP.US", "DOWN.US"]}}
+    blocks = [
+        names,
+        {"id": "pair", "kind": "decide.pairs", "set": {"also_short": True}, "in": {"names": "two"}},
+    ]
+    asked = "Buy whichever of UP and DOWN is cheaper and go short the other"
+    _idea(helper, asked=asked, edits=[{"op": "add_block", "block": b} for b in blocks])
+    del blocks[1]["set"]
+    _idea(helper, 422, asked=asked, edits=[{"op": "add_block", "block": b} for b in blocks])
+
+
 # ---- what the assistant never does ---------------------------------------------------
 
 

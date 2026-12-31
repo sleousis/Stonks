@@ -668,6 +668,15 @@ Every backup step writes an `audit_log` row: `backup.create`, `backup.verify`, `
 
 A data load, a top-up, a retention run and a backup keep a reason in their `audit_log` row (REQ-QUAL-LIFT-2). The console always asks for one, and the API answers 422 to a person who gives none, except for a backup asked with an API token. At the shell, pass it as `stonks ingest --reason "a gap in May" prices ...`, `stonks retention run --reason "..."` or `stonks backup backup --reason "..."`. Without it the row says nobody gave one, so a script never stops.
 
+### A restore that was cut off
+
+A restore moves the live data aside, copies the lake, the bars and the artifacts, and puts the state DB in place last, when its sessions have ended and its live portfolios are halted. A power cut or a killed process in the middle leaves `restore-in-progress.json` beside the state DB. While that file is there, `stonks serve` and `stonks db init` refuse the folder and name the two ways out:
+
+- `uv run stonks backup undo-restore` removes what was copied and puts the old data back (`--data-dir` for another folder).
+- The same restore again with `--force` does that first and then starts over. Account deletions are read from the data people used last, not from the half restored one.
+
+The disaster restore from a restic snapshot goes through the same steps and checks, so it also refuses data from a newer version, and it refuses to run while the intraday engine runs on that data.
+
 ### What a restore does to the restored data
 
 A backup is older than the data it replaces, so a restore makes the restored state safe before anything starts on it. That holds for every way back: `stonks backup restore`, the console's restore, the server's disaster restore, a deploy that puts its snapshot back, `rollback.sh --with-data` and `stonks-deploy rollback --restore`:
@@ -728,10 +737,12 @@ region = "eu-central-003"                                     # R2: "auto"
 # retention: 7 daily, 4 weekly, 12 monthly copies, as for local backups
 ```
 
-5. Send the first copy now and run a drill: `uv run stonks backup offsite push`, then `uv run stonks backup offsite drill`.
+5. For a folder or an SFTP server, connect the disk or the share and run `uv run stonks backup offsite setup` once. It makes the folder and marks it with an empty `.stonks-offsite` file. A push refuses a folder that is gone or not marked, so an unplugged disk never turns into a copy on this one. A folder used before this mark existed needs the command once too. Its old copies can be listed and fetched without it.
+6. Send the first copy now and run a drill: `uv run stonks backup offsite push`, then `uv run stonks backup offsite drill`.
 
 | Task | Command |
 |---|---|
+| Make a disk, share or server ready, once | `uv run stonks backup offsite setup` |
 | Send the newest backup now | `uv run stonks backup offsite push` |
 | What is in the bucket | `uv run stonks backup offsite list` |
 | Age of the newest copy, last drills | `uv run stonks backup offsite status` |
@@ -741,13 +752,13 @@ region = "eu-central-003"                                     # R2: "auto"
 How it works:
 
 - A copy is one object `stonks/<backup id>.tar.sbk`: the backup folder as a tar stream, sealed in 4 MiB chunks with AES-GCM under a fresh data key, which the backup key wraps. A chunk that is changed, moved or cut off fails to open. Nothing but the backup time is readable in the bucket.
-- `push` reads only the backups folder, so it runs while the app holds the lake. It checks the local backup again before sending, sends nothing the bucket already has, and prunes the bucket by `[backup.offsite.retention]`. A failed push keeps every local backup and is written to `<backups>/offsite/status.json`.
+- `push` reads only the backups folder, so it runs while the app holds the lake. It checks the local backup again before sending, sends nothing the bucket already has, and prunes the bucket by `[backup.offsite.retention]`. A failed push, whatever the reason, keeps every local backup and is written to `<backups>/offsite/status.json`, so the health detail names it.
 - `stonks health` (and the scheduled health job) shows `offsite_backup`: the age of the newest copy against the RPO. It reads the status file, never the network, and never stops trading. The status page shows "Backups off the machine".
 - The `restore_drill` job checks each Sunday and runs when the last drill is 30 days old (`drill_every_days`). It never touches the live data, and appends each result, passed or failed, with its time per step, to `<backups>/offsite/drills.jsonl`. A failed drill fails the job, which alerts.
 - To change the backup key, put the new one first in `STONKS_BACKUP_KEYS` and keep the old one after it until the old copies have aged out of the bucket.
 - On B2, set the bucket's lifecycle to keep only the last version of each file, or deleted copies keep costing space.
 - **A copy nobody can delete (REQ-OPS-BAK-15).** Create the bucket with Object Lock on (B2: "Object Lock" when you make the bucket, AWS S3: the same), then set `lock_days` in `[backup.offsite]`, for example `lock_days = 30`. Each upload is then locked for that many days in `compliance` mode (`lock_mode`), so even a stolen app or bucket key cannot delete it. A copy still under its lock is not pruned, and `push` lists it as kept. Once the lock ends, a prune removes every version of it, so nothing stays behind and costs space. A push refuses to upload to a bucket without Object Lock while `lock_days` is set, so a copy never looks safe when it is not. Until `lock_days` is set, health shows the warning `offsite_immutable`. Cloudflare R2 has no per-object lock through this API: use B2 or S3 for the locked copy.
-- The `folder` store (`store = "folder"`, `path = "E:/stonks-backups"`) writes the same encrypted copies to a USB disk or a network share instead.
+- The `folder` store (`store = "folder"`, `path = "E:/stonks-backups"`) writes the same encrypted copies to a USB disk or a network share instead. Run `uv run stonks backup offsite setup` once while the disk is connected.
 - The `sftp` store sends them to a server over SSH. Install its package first with `uv sync --extra sftp`. The password, or the passphrase of the key file, goes in `.env` as `STONKS_OFFSITE_SFTP_PASSWORD`, never in TOML. The server's host key must already be in `known_hosts` (connect once with `ssh` and check the fingerprint): an unknown or changed key is refused, never added. Each copy is written under a temporary name and renamed, so a dropped connection leaves nothing that looks like a backup.
 
 ```toml
@@ -756,7 +767,7 @@ enabled = true
 store = "sftp"
 sftp_host = "nas.local"
 sftp_user = "stonks"
-sftp_dir = "/volume1/stonks-backups"        # made when missing
+sftp_dir = "/volume1/stonks-backups"        # made by `stonks backup offsite setup`
 # sftp_port = 22
 # sftp_key_file = "C:/Users/me/.ssh/stonks_backup"   # sign in with a key instead of the password
 # sftp_known_hosts = "C:/Users/me/.ssh/known_hosts"  # default ~/.ssh/known_hosts
@@ -2025,7 +2036,7 @@ A notice names the strategy, the rule and how many orders. It never names a port
 
 ### Quit rule
 
-After each tick the quit rule checks every active strategy. It sums the strategy's share of each portfolio's P&L since promotion. When the drawdown of that P&L passes 1.5 times the backtest drawdown, or the Monte Carlo 95th percentile when it is lower, the admins get an `error` notification. `auto_demote` decides whether the strategy also moves to `shadow` with a logged reason. Left unset (the default), it demotes only a strategy someone follows in Automatic at a real-money portfolio. `true` always demotes, `false` never does. The strategy page shows the stop point and this setting side by side.
+After each tick the quit rule checks every active strategy. It sums the strategy's share of each portfolio's P&L since promotion. When the drawdown of that P&L passes 1.5 times the backtest drawdown, or the Monte Carlo 95th percentile when it is lower, the admins get an `error` notification. `auto_demote` decides whether the strategy also moves to `shadow` with a logged reason. Left unset (the default), it demotes only a strategy someone follows in Automatic at a real-money portfolio (at a real-money stage, or the default portfolio when the system broker is a live account). Broker paper does not count. `true` always demotes, `false` never does. The strategy page shows the stop point and this setting side by side.
 
 ### Stopping a strategy
 

@@ -4,6 +4,7 @@ CD-26, CD-31, CD-32, CD-34, CD-37)."""
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from datetime import timedelta
@@ -173,14 +174,14 @@ def test_pause_survives_a_new_reader(tmp_path: Path) -> None:
 
 
 def test_deploy_lock_busy_stale_and_resume(tmp_path: Path) -> None:
-    """REQ-OPS-CD-32: a live holder blocks; a dead one is taken over after 2 h,
-    or at once by the deployer that resumes that deploy."""
+    """REQ-OPS-CD-32: a live holder blocks. A dead one with a deploy still open
+    in the journal is taken over after 2 h, or at once by the deployer that
+    resumes that deploy."""
     probe = FakeProbe(alive={4242})
     lock = DeployLock(tmp_path, probe, timedelta(hours=2))
-    write_json(
-        tmp_path / "deploy.lock",
-        {"pid": 4242, "deploy_id": "d1", "started_at": T0.isoformat(), "step": "gate"},
-    )
+    held = {"pid": 4242, "deploy_id": "d1", "started_at": T0.isoformat(), "step": "gate"}
+    write_json(tmp_path / "deploy.lock", held)
+    Journal(tmp_path).write("d1", "gate", "start", T0)
     with pytest.raises(LockBusy):
         lock.acquire("d2", T0 + timedelta(hours=3))
     probe.alive.clear()
@@ -191,11 +192,43 @@ def test_deploy_lock_busy_stale_and_resume(tmp_path: Path) -> None:
     assert lock.holder() is None
     assert lock.acquire("d3", T0) is None
     lock.release()
-    write_json(
-        tmp_path / "deploy.lock", {"pid": 4242, "deploy_id": "d1", "started_at": T0.isoformat()}
-    )
+    write_json(tmp_path / "deploy.lock", held)
     note = lock.acquire("d4", T0 + timedelta(hours=2, seconds=1))
     assert note and "pid 4242 is gone" in note
+
+
+def test_a_dead_holder_with_nothing_open_is_taken_over_at_once(tmp_path: Path) -> None:
+    """REQ-OPS-CD-32: a retry of the previous release writes no journal, so
+    after a reboot nobody would resume it."""
+    probe = FakeProbe(alive={4242}, started={4242: 1000.0})
+    lock = DeployLock(tmp_path, probe, timedelta(hours=2))
+    held = {
+        "pid": 4242,
+        "pid_started": 1000.0,
+        "deploy_id": "d1-retry1",
+        "started_at": T0.isoformat(),
+    }
+    write_json(tmp_path / "deploy.lock", held)
+    soon = T0 + timedelta(minutes=1)
+    with pytest.raises(LockBusy):
+        lock.acquire("d2", soon)
+    probe.started[4242] = 2000.0  # another process has the pid now
+    note = lock.acquire("d2", soon)
+    assert note and "pid 4242 is gone" in note
+
+
+def test_a_dead_restore_keeps_the_lock_for_a_while(tmp_path: Path) -> None:
+    """A restore cut off half way may still be copying files: nothing is
+    deployed over it at once."""
+    here, later = FakeProbe(), FakeProbe()
+    lock = DeployLock(tmp_path, here, timedelta(hours=2))
+    lock.acquire("rst-1", T0, keep_if_dead=True)
+    data = json.loads((tmp_path / "deploy.lock").read_text(encoding="utf-8"))
+    write_json(tmp_path / "deploy.lock", {**data, "pid": 4242})
+    other = DeployLock(tmp_path, later, timedelta(hours=2))
+    with pytest.raises(LockBusy):
+        other.acquire("d2", T0 + timedelta(minutes=30))
+    assert other.acquire("d2", T0 + timedelta(hours=3))
 
 
 def test_instance_lock_one_deployer(tmp_path: Path) -> None:

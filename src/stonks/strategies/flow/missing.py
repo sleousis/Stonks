@@ -62,7 +62,7 @@ MISSING: tuple[Missing, ...] = (
         "short",
         Words(
             "Selling short, outside the Pairs block",
-            "Οι ανοιχτές πωλήσεις, εκτός από το μπλοκ Ζεύγη",
+            "Οι ανοιχτές πωλήσεις, εκτός από το μπλοκ Ζευγάρια",
         ),
         r"\b(?:short[- ]sell\w*|sell(?:ing)? short|go(?:es|ing)? short|shorts?"
         r" (?:the|a|any|every|stocks|names|it|them|those)|short (?:positions?|side|legs?))\b"
@@ -135,8 +135,12 @@ _FOUND = {m.id: re.compile(m.pattern) for m in MISSING}
 #: A word up to three words before that turns a request around.
 _NOT = re.compile(
     r"\b(?:without|not|no|never|don't|do not|ignore|ignoring|skip|forget|leave out|instead of"
-    r"|drop|except|χωρις|οχι|μην|μη|δεν|αγνοησε|αντι για|εκτος απο)\s+(?:\S+\s+){0,2}$"
+    r"|except|χωρις|οχι|μην|μη|δεν|αγνοησε|αντι για|εκτος απο)\s+(?:\S+\s+){0,2}$"
+    # "drop the news", but not "when prices drop on news"
+    r"|\bdrop\s+(?:(?:the|any|all)\s+)?$"
 )
+#: The Pairs block sells one of its two names short.
+_PAIR = re.compile(r"\bpairs?\b|\bζευγ\w*")
 
 
 def _plain(text: str) -> str:
@@ -150,6 +154,8 @@ def asked_for(text: str) -> list[Missing]:
     plain = _plain(text)
     out: list[Missing] = []
     for item in MISSING:
+        if item.id == "short" and _PAIR.search(plain):
+            continue
         for found in _FOUND[item.id].finditer(plain):
             if _NOT.search(plain[: found.start()]) is None:
                 out.append(item)

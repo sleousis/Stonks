@@ -144,6 +144,7 @@ from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK, today
 from stonks.logging import get_logger
+from stonks.production.live.stamp import book_stamp
 from stonks.production.order_drafts import withdraw_for_conversation
 from stonks.quotas.service import quotas_for
 
@@ -1119,8 +1120,8 @@ class AssistantChatService(
         if conv is None or not conv.portfolio_id:
             return "interactive"
         with self._ctx.state() as state:
-            rows = state.sql("SELECT live_stage FROM portfolios WHERE id = ?", [conv.portfolio_id])
-        if not rows or suggested.stamp(rows[0]["live_stage"]) != "LIVE":
+            live = book_stamp(state, self._ctx.settings, conv.portfolio_id).live
+        if not live:
             return "interactive"
         submit = self._ctx.settings.production.live.submit
         rush = in_pre_open_rush(
@@ -1178,6 +1179,7 @@ class AssistantChatService(
             card = suggested.card(
                 state,
                 new_id,
+                settings=self._ctx.settings,
                 tool_call_id=tool_call_id,
                 max_order_notional=env.max_order_notional,
                 max_day_notional=env.max_day_notional,
@@ -2053,6 +2055,7 @@ class AssistantChatService(
                 return suggested.card(
                     state,
                     draft_id,
+                    settings=self._ctx.settings,
                     tool_call_id=tool_call_id,
                     max_order_notional=env.max_order_notional,
                     max_day_notional=env.max_day_notional,

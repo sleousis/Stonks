@@ -99,10 +99,10 @@ class DecidePairs(Block):
             unit="share",
         ),
         "also_short": Setting(
-            Words("Sell the dearer one short", "Ανοικτή πώληση του ακριβότερου"),
+            Words("Sell the dearer one short", "Ανοιχτή πώληση του ακριβότερου"),
             Words(
                 "Only in a portfolio that allows shorts. Elsewhere the bought half trades alone.",
-                "Μόνο σε χαρτοφυλάκιο που επιτρέπει ανοικτές πωλήσεις. Αλλού το μισό της αγοράς "
+                "Μόνο σε χαρτοφυλάκιο που επιτρέπει ανοιχτές πωλήσεις. Αλλού το μισό της αγοράς "
                 "γίνεται μόνο του.",
             ),
         ),

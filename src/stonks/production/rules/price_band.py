@@ -35,6 +35,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.core.types import Order
+from stonks.production.asked_price import with_asked
 from stonks.production.live.quotes import Reference, reference_price
 from stonks.production.rules import RiskAdjustment, RiskContext, RiskRule, register_rule
 from stonks.production.rules._common import adjustment, is_opening_order, settings_of
@@ -175,7 +176,8 @@ def _gap(order: Order, ref: Reference) -> float | None:
 
 def _banded(order: Order, limit: float) -> Order:
     if order.order_type == "market":
-        return replace(order, order_type="limit", limit_price=limit)
+        # the ledger names what was decided, so no page shows a limit nobody set
+        return replace(with_asked(order), order_type="limit", limit_price=limit)
     current = order.limit_price
     if current is None:
         return replace(order, limit_price=limit)

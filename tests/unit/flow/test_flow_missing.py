@@ -25,6 +25,8 @@ def _ids(text: str) -> list[str]:
         ("At most 2 stocks per sector", ["sectors"]),
         ("Αγόρασε μετοχές με υψηλό μέρισμα", ["dividends"]),
         ("Sell half when it is up 20%", ["in_parts"]),
+        ("Buy when prices drop on bad news", ["news"]),
+        ("Buy the stocks that drop after earnings", ["earnings_day"]),
     ],
 )
 def test_a_request_no_block_can_express_is_found(text, ids):
@@ -37,6 +39,9 @@ def test_a_request_no_block_can_express_is_found(text, ids):
         "Leave it as it is, without news",
         "OK, do not use news then",
         "Χωρίς ειδήσεις λοιπόν",
+        "Drop the news part",
+        "Trade KO and PEP as a pair and short the dearer one",
+        "Ζευγάρι KO και PEP, σόρταρε τον ακριβότερο",
         "A short average price of 10 days over a long one",
         "Hold at most 5 stocks for a short-term trend",
         "Sell when the price falls under its 50 day average",

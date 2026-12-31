@@ -287,8 +287,8 @@ def list_orders(
             o.side,
             f"{o.quantity:g}",
             o.ticker,
-            o.order_type,
-            "-" if o.limit_price is None else f"{o.limit_price:g}",
+            o.asked_order_type,
+            "-" if o.asked_limit_price is None else f"{o.asked_limit_price:g}",
             o.status,
             o.manual_reason or o.status_reason or "",
         )

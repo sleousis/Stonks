@@ -5,6 +5,7 @@ portfolios the admin totals add up."""
 from __future__ import annotations
 
 import json
+import threading
 
 import pytest
 
@@ -81,12 +82,13 @@ def _admin() -> Principal:
 def test_the_totals_open_the_lake_once_for_every_portfolio(settings, services, monkeypatch):
     """More portfolios add no opened lake and no opened state."""
     opened = {"lake": 0, "state": 0}
+    reader = threading.get_ident()  # the started app opens the state in its own threads
     context = type(services.context)
     for name in opened:
         real = getattr(context, name)
 
         def counted(self, *args, _name=name, _real=real, **kwargs):
-            opened[_name] += 1
+            opened[_name] += threading.get_ident() == reader
             return _real(self, *args, **kwargs)
 
         monkeypatch.setattr(context, name, counted)

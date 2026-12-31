@@ -17,6 +17,7 @@ words are read for such things too, in case the model did not say so.
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from collections.abc import Sequence
 from datetime import datetime
@@ -163,8 +164,6 @@ class StudioProposals:
         require(principal, Permission.LAB_RUN)
         if body.missing and body.edits:
             raise SaidError(_BOTH.en, _BOTH.el)
-        if not body.missing:
-            self._refuse_simpler(body.asked)
         with self._ctx.state() as state, state.transaction():
             before, name = self._base(state, body, principal)
             applied = apply_to(before, body.edits) if body.edits else None
@@ -172,9 +171,12 @@ class StudioProposals:
                 same = applied.state.document == before.document
                 if same and applied.state.view == before.view:
                     applied = None
+            after = before if applied is None else applied.state
+            if not body.missing:
+                named = "" if body.draft_id is None else name
+                self._refuse_simpler(body.asked, named, after.document)
             if applied is None and not body.missing:
                 raise SaidError(_NOTHING.en, _NOTHING.el)
-            after = before if applied is None else applied.state
             known = {b.id for b in after.document.blocks}
             proposal_id = f"prop_{uuid.uuid4().hex[:12]}"
             if body.draft_id is not None:  # the newest suggestion is the one to answer
@@ -209,8 +211,14 @@ class StudioProposals:
             row = self._row(state, proposal_id, principal)
             return self._view(state, row)
 
-    def _refuse_simpler(self, asked: str) -> None:
-        found = asked_for(asked)
+    def _refuse_simpler(self, asked: str, name: str, after: FlowDocument) -> None:
+        """``name`` of the draft is no request: "Dividend growth" asks for
+        no dividends. A Pairs block that sells short does what "short" asks."""
+        if name.strip():
+            whole = rf"(?<!\w){re.escape(name.strip())}(?!\w)"
+            asked = re.sub(whole, " ", asked, flags=re.IGNORECASE)
+        shorts = any(b.kind == "decide.pairs" and b.set.get("also_short") for b in after.blocks)
+        found = [m for m in asked_for(asked) if not (shorts and m.id == "short")]
         if found:
             what = Words(", ".join(m.name.en for m in found), ", ".join(m.name.el for m in found))
             said = _NO_BLOCK.fill(what=what)
