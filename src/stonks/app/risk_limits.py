@@ -30,7 +30,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 from pydantic import ValidationError as PydanticValidationError
 
-from stonks.accounts.book import partial_risk_policy, tighter_of
+from stonks.accounts.book import book_risk, partial_risk_policy, tighter_of
 from stonks.accounts.models import AccountsError, NotFound
 from stonks.accounts.portfolios import PortfolioRepository
 from stonks.accounts.users import UserRepository
@@ -165,7 +165,7 @@ class RiskLimitsService:
         system = self._ctx.settings.production.risk.model_copy(deep=True)
         mine = {k: v for k, v in stored.items() if k != _SCOPE_KEY}
         before = tighter_of(system, owner)
-        effective = tighter_of(before, stored)
+        effective = book_risk(system, owner, stored)
         ignored = sorted(
             k
             for k, v in mine.items()

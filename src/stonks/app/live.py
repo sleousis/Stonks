@@ -39,7 +39,6 @@ writes an ``audit_log`` row.
 from __future__ import annotations
 
 import contextlib
-import json
 from collections.abc import Callable, Iterator
 from dataclasses import replace
 from datetime import UTC, date, datetime
@@ -47,7 +46,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from stonks.accounts import NotFound, owned_portfolio, tighter_of
+from stonks.accounts import NotFound, effective_risk, owned_portfolio
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID, Portfolio
 from stonks.accounts.rules import AccountProfile, registered_account_rules
 from stonks.accounts.rules.day_trading import DayTradingRule, day_trading_rule, rule_confirmed
@@ -799,11 +798,7 @@ class LiveService:
     def _policy(self, state: SqliteState, portfolio: Portfolio) -> Any:
         """The policy the portfolio's book follows: the system's, tightened
         by the owner's limits and the portfolio's own."""
-        owner = state.sql("SELECT risk_policy_json FROM users WHERE id = ?", [portfolio.owner_id])
-        owner_risk = json.loads(owner[0]["risk_policy_json"] or "{}") if owner else {}
-        return tighter_of(
-            self._ctx.settings.production.risk, owner_risk or None, portfolio.risk_policy
-        )
+        return effective_risk(state, portfolio.id, self._ctx.settings.production.risk)
 
     def _read_account(self, portfolio: Portfolio) -> tuple[LiveAccountState | None, str | None]:
         """The broker's account now, or ``(None, why)``. The broker is
@@ -1098,7 +1093,9 @@ class LiveService:
 
     def _stops_required(self, state: SqliteState, portfolio: Portfolio) -> bool:
         """The system or the owner's own limits turn stops on everywhere."""
-        policy = self._policy(state, replace(portfolio, risk_policy={}))
+        policy = effective_risk(
+            state, portfolio.id, self._ctx.settings.production.risk, own_limits=False
+        )
         return bool(policy.rules.protective_stops.enabled)
 
     def choose_stops(
