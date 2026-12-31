@@ -17,21 +17,51 @@ export function isGoLiveRefusal(err: unknown): err is ApiError {
   return err instanceof ApiError && err.status === 409;
 }
 
-/** True when orders reach a real-money account: brass and LIVE only then. */
+/**
+ * True when the system broker's own account is a real-money one. Whether real
+ * money moves at all is `tradesRealMoney`: a portfolio can trade it through a
+ * broker of its own.
+ */
 export function isRealMoneyBroker(broker: BrokerInfo): boolean {
   return broker.kind !== 'simulated' && !broker.paper;
 }
 
-/** Followers at a real-money stage, from the go-live report (0 when unread). */
-function realBooks(report: GoLiveReport | null): number {
-  return report?.real_money_books ?? 0;
+/**
+ * True when a trading run would send real-money orders: brass and LIVE only
+ * then. The server answers (`trades_real_money`): its broker is live, or a
+ * portfolio trades real money through its own. An answer it could not give
+ * counts as real money.
+ */
+export function tradesRealMoney(broker: BrokerInfo): boolean {
+  return broker.trades_real_money !== false || isRealMoneyBroker(broker);
+}
+
+/** The system broker's company name. The simulated broker has none. */
+const BROKER_KINDS: Readonly<Record<Exclude<BrokerInfo['kind'], 'simulated'>, string>> = {
+  alpaca: 'Alpaca',
+  ibkr: 'Interactive Brokers',
+};
+
+/** "Simulated", "Alpaca" or "Interactive Brokers". */
+export function brokerKindName(kind: BrokerInfo['kind']): string {
+  return kind === 'simulated' ? t('Simulated') : BROKER_KINDS[kind];
 }
 
 /** The broker as a trader reads it on a ticket. */
 export function brokerName(broker: BrokerInfo): string {
   if (broker.kind === 'simulated') return t('Simulated, paper money');
-  const name = broker.kind.charAt(0).toUpperCase() + broker.kind.slice(1);
+  const name = brokerKindName(broker.kind);
   return broker.paper ? t('{name} paper account', { name }) : t('{name} live account', { name });
+}
+
+/**
+ * How many followers trade real money: the go-live report counts them. When
+ * the report could not be read this is 0 only if the server says nothing
+ * trades real money, else null: not known.
+ */
+function realBooks(report: GoLiveReport | null, broker: BrokerInfo | null): number | null {
+  if (report) return report.real_money_books ?? 0;
+  return broker && !tradesRealMoney(broker) ? 0 : null;
 }
 
 /** A follow as the subscriptions list returns it: only what the ticket reads. */
@@ -140,19 +170,25 @@ export function otherBooks(report: GoLiveReport | null): TicketBook[] {
  * empty list means only the default portfolio follows it once live. Each
  * of your portfolios is listed with its own stamp and follow mode
  * (STRAT-GATE-12), and `others` adds the counted lines of everyone else's.
+ * `realMoneyBooks` null means the followers could not be counted, which
+ * reads as real money.
  */
 export function goLiveTicket(
   name: string,
   portfolios: readonly TicketBook[] | null,
   broker: BrokerInfo | null,
-  realMoneyBooks = 0,
+  realMoneyBooks: number | null = 0,
   others: readonly TicketBook[] = [],
 ): StatusChangeTicket {
   return {
     kind: t('Approval ticket'),
     // A follower at a real-money stage trades real money through its own
     // broker, whatever the system broker is (the go-live report counts them).
-    live: realMoneyBooks > 0 ? true : broker ? isRealMoneyBroker(broker) : null,
+    live: realMoneyBooks
+      ? true
+      : broker
+        ? realMoneyBooks === null || isRealMoneyBroker(broker)
+        : null,
     lines: [
       { label: t('Strategy'), value: name },
       ...(portfolios?.length
@@ -167,9 +203,14 @@ export function goLiveTicket(
       // Approval subscribes the default portfolio on paper (accounts/default_book.py):
       // the side effect is said before the person confirms (ux-ease flow 5).
       { label: t('After approval'), value: t('Default follows it, Paper') },
-      ...(realMoneyBooks > 0
-        ? [{ label: t('Real-money portfolios'), value: String(realMoneyBooks) }]
-        : []),
+      ...(realMoneyBooks === 0
+        ? []
+        : [
+            {
+              label: t('Real-money portfolios'),
+              value: realMoneyBooks === null ? t('Could not be read') : String(realMoneyBooks),
+            },
+          ]),
     ],
     books: [...(portfolios ?? []), ...others],
   };
@@ -179,8 +220,8 @@ export function goLiveTicket(
  * One sentence on where the money is, built from the same broker as the
  * ticket's stamp (B2): PAPER never says real orders, LIVE always does.
  */
-export function moneyLine(broker: BrokerInfo | null, realMoneyBooks = 0): string {
-  if (realMoneyBooks > 0) {
+export function moneyLine(broker: BrokerInfo | null, realMoneyBooks: number | null = 0): string {
+  if (realMoneyBooks) {
     return realMoneyBooks === 1
       ? t(
           'Real money: 1 portfolio that follows it is at a real-money stage and sends real orders to its broker from the next trading run.',
@@ -192,13 +233,21 @@ export function moneyLine(broker: BrokerInfo | null, realMoneyBooks = 0): string
   }
   if (!broker)
     return t('The broker could not be read. Check it on the Strategy review page first.');
-  return isRealMoneyBroker(broker)
-    ? t(
-        'Real money: portfolios that follow it send real orders to your broker from the next trading run.',
-      )
-    : t(
-        'Portfolios that follow it place paper orders from the next trading run. No real money moves.',
-      );
+  if (isRealMoneyBroker(broker))
+    return t(
+      'Real money: portfolios that follow it send real orders to your broker from the next trading run.',
+    );
+  if (realMoneyBooks === null) return approvalUnreadLine();
+  return t(
+    'Portfolios that follow it place paper orders from the next trading run. No real money moves.',
+  );
+}
+
+/** What an approval says when nobody can tell whether real money moves. */
+export function approvalUnreadLine(): string {
+  return t(
+    'Could not read whether a portfolio trades real money. Reload the page to check again, or treat this approval as real money.',
+  );
 }
 
 /**
@@ -292,15 +341,16 @@ export async function promoteThroughGate<T>(steps: PromotionSteps<T>): Promise<T
         name,
         steps.followers ? followers : [],
         broker,
-        realBooks(report),
+        realBooks(report, broker),
         otherBooks(report),
       );
     }
   } finally {
     steps.busy?.(false);
   }
-  const realMoney = ticket?.live === true;
-  const money = moneyLine(broker, realBooks(report));
+  // An answer nobody could read (live: null) asks for the typed name too.
+  const realMoney = ticket !== null && ticket.live !== false;
+  const money = moneyLine(broker, realBooks(report, broker));
   const halted = haltLine(report);
   const message = [steps.message, ticket ? money : '', halted].filter(Boolean).join(' ');
 

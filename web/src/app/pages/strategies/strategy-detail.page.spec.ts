@@ -795,6 +795,21 @@ describe('StrategyDetailPage', () => {
     expect(el.querySelector('app-page-header app-mode-stamp')).toBeNull();
   });
 
+  it('never stamps PAPER on a guess: no stamp when nothing could be counted or read', async () => {
+    await load({ ...DETAIL, status: 'active' }, HISTORY, {
+      golive: null,
+      broker: { ...SIMULATED, real_money_books: 1, trades_real_money: true },
+    });
+    const fail = { status: 503, statusText: 'Unavailable' };
+    (await nextRequest(controller, '/api/subscriptions')).flush({}, fail);
+    (await nextRequest(controller, '/api/portfolios')).flush({}, fail);
+    await settle();
+    const meta = el.querySelector('app-page-header .title-meta')!;
+    expect(meta.querySelector('.stamp')).toBeNull();
+    expect(meta.textContent).toContain('Could not read whether its followers trade real money.');
+    expect(meta.textContent).not.toContain('Tested on its own paper book.');
+  });
+
   it('draws the record of each of your real-money portfolios that trade it (REQ-LEAD-GAP-2)', async () => {
     const golive = { ...goLiveReport(DETAIL.id, true), real_money_books: 2 };
     await load({ ...DETAIL, status: 'active' }, HISTORY, { golive });

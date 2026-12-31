@@ -107,6 +107,8 @@ def server(tmp_path):
         return session
 
     store = SftpObjectStore(connect, "/home/backup/stonks-backups", where="sftp test@nas:22")
+    store.setup()
+    log.clear()
     return store, disk, log, sessions
 
 

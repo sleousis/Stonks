@@ -210,11 +210,13 @@ def push_offsite(
     status.last_attempt_at = at.isoformat()
     try:
         result = _push(settings, backup_id, environ, target, at)
-    except (OffsiteError, BackupError, OSError) as exc:
-        status.last_error = str(exc)
+    except Exception as exc:  # whatever it was, the status file says so
+        known = isinstance(exc, (OffsiteError, BackupError, OSError))
+        problem = str(exc) if known else f"{type(exc).__name__}: {exc}"
+        status.last_error = problem
         _write_status(settings, status)
-        _log.error("offsite.push_failed", error=str(exc))
-        raise OffsiteError(str(exc)) from exc
+        _log.error("offsite.push_failed", error=problem)
+        raise OffsiteError(problem) from exc
     remote, push = result
     status.last_error = None
     status.last_push_at = at.isoformat()

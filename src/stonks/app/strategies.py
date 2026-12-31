@@ -745,8 +745,10 @@ class StrategyService:
             limit_source=limit[1] if limit else None,
             quit_multiple=settings.quit_multiple,
             auto_demote_setting=setting,
-            followed_with_real_money=followed_with_real_money(state, strategy_id),
-            auto_demote=auto_demotes(state, strategy_id, settings),
+            followed_with_real_money=followed_with_real_money(
+                state, strategy_id, self._ctx.settings
+            ),
+            auto_demote=auto_demotes(state, strategy_id, settings, self._ctx.settings),
         )
 
     def _summary(

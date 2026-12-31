@@ -19,6 +19,7 @@ from typing import Any, NamedTuple, cast, get_args
 
 import typer
 from rich.table import Table
+from rich.text import Text
 
 from stonks import cli_app_writes as app_writes
 from stonks import cli_common, cli_progress
@@ -304,21 +305,29 @@ def metadata_tickers(
 # ---- db ---------------------------------------------------------------------
 
 
-def _refuse_retired(settings: Settings) -> None:
-    """Stop on a data folder that moved to Docker Compose (REQ-OPS-DEP-28)."""
+def _refuse_unusable_data(settings: Settings) -> None:
+    """Stop on a data folder that moved to Docker Compose (REQ-OPS-DEP-28)
+    or that a restore left half done (REQ-OPS-BAK-7)."""
+    from stonks.ops.restore_marker import unfinished_restore
     from stonks.ops.retired import refusal, retired_marker
 
     marker = retired_marker(settings.state.path)
     if marker is not None:
-        err_console.print(f"[red]refusing:[/red] {refusal(marker)}")
-        raise typer.Exit(code=2)
+        reason = refusal(marker)
+    else:
+        unfinished = unfinished_restore(settings.state.path)
+        if unfinished is None:
+            return
+        reason = unfinished.sentence()
+    err_console.print("[red]refusing:[/red]", Text(reason))
+    raise typer.Exit(code=2)
 
 
 @db_app.command("init")
 def db_init() -> None:
     """Create the lake + state files and apply pending migrations to each."""
     settings = _settings()
-    _refuse_retired(settings)
+    _refuse_unusable_data(settings)
     with _open_lake(settings.lake.path) as lake:
         lake.migrate()
         lake_versions = lake.applied_migrations()
@@ -1686,7 +1695,7 @@ def serve(
 
     _require_config()
     settings = _settings()
-    _refuse_retired(settings)
+    _refuse_unusable_data(settings)
     bind_host = host or settings.api.host
     bind_port = port or settings.api.port
     loopback = _is_loopback_bind(bind_host)

@@ -48,6 +48,7 @@ import {
   isRealMoneyBroker,
   promoteThroughGate,
   recordBooks,
+  tradesRealMoney,
   tradesYourRealMoney,
 } from '../../shared/governance';
 import {
@@ -525,14 +526,22 @@ export class StrategyDetailPage {
     loader: () => this.systemApi.broker(),
   });
   /**
-   * Somebody uses it with real money: a follower portfolio at a real-money
-   * stage (the approval check counts them), or a real-money system broker.
-   * It is said in words. The stamp is about the reader (U-03).
+   * Whether somebody uses it with real money: a follower portfolio at a
+   * real-money stage (the approval check counts them), or a real-money system
+   * broker. `null` when that could not be read and some portfolio may trade
+   * real money. It is said in words. The stamp is about the reader (U-03).
    */
+  protected readonly followersRealMoney = computed<boolean | null>(() => {
+    const report = this.goliveReport();
+    if ((report?.real_money_books ?? 0) > 0) return true;
+    if (!this.broker.hasValue()) return report || !this.broker.error() ? false : null;
+    const broker = this.broker.value();
+    if (isRealMoneyBroker(broker)) return true;
+    return report || this.sheet.isLoading() || !tradesRealMoney(broker) ? false : null;
+  });
+  /** Real money may move with it: the reader's own portfolios are worth reading. */
   private readonly realMoneyAround = computed(
-    () =>
-      (this.goliveReport()?.real_money_books ?? 0) > 0 ||
-      (this.broker.hasValue() && isRealMoneyBroker(this.broker.value())),
+    () => this.status() === 'active' && this.followersRealMoney() !== false,
   );
   /**
    * Your own follows and portfolios, read only while somebody trades it with
@@ -555,7 +564,7 @@ export class StrategyDetailPage {
    * otherwise, and nothing while that is not known.
    */
   protected readonly stamp = computed<'live' | 'paper' | null>(() => {
-    if (this.status() !== 'active' || !this.realMoneyAround()) return 'paper';
+    if (!this.realMoneyAround()) return 'paper';
     if (!this.own.hasValue()) return null;
     const { follows, books } = this.own.value();
     return tradesYourRealMoney(this.id(), follows, books) ? 'live' : 'paper';
@@ -563,10 +572,13 @@ export class StrategyDetailPage {
   /** One sentence next to the stamp: whose money, if any, moves with it. */
   protected readonly moneyLine = computed(() => {
     if (this.stamp() === 'live') return t('You follow it with real money.');
+    if (this.realMoneyAround() && this.followersRealMoney() === null) {
+      return t(
+        'Could not read whether its followers trade real money. Reload the page to check again.',
+      );
+    }
     const own = t('Tested on its own paper book.');
-    return this.status() === 'active' && this.realMoneyAround()
-      ? `${own} ${t('Some members use it with real money.')}`
-      : own;
+    return this.realMoneyAround() ? `${own} ${t('Some members use it with real money.')}` : own;
   });
 
   /** You followed it, or changed how: the stamp and the records read again. */
