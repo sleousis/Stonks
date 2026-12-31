@@ -53,6 +53,8 @@ from stonks.security import SecretBox
 _log = get_logger("stonks.calendar_push")
 
 CALENDAR_PUSH_JOB = "calendar_push"
+#: The job lane pushes run on, one at a time.
+CALENDAR_PUSH_LANE = "calendar_push"
 #: The path Google sends the browser back to, after the provider name.
 CALLBACK_PATH = "/api/calendars/push/{provider}/callback"
 #: Where the console shows the result of a consent.
@@ -136,8 +138,17 @@ class CalendarPushService:
         #: One provider, so one HTTP client, per name and settings.
         self._providers: dict[tuple[str, str], CalendarPushProvider] = {}
         if runner is not None:
-            # One person's push is short: a restart waits for it (P49).
-            runner.register(CALENDAR_PUSH_JOB, self._handle_push, restart="wait", cancellable=True)
+            # One person's push is short: a restart waits for it (P49). Pushes
+            # share one lane, so a slow Google never takes the workers that
+            # backtests and lab runs need. A person can cancel their own.
+            runner.register(
+                CALENDAR_PUSH_JOB,
+                self._handle_push,
+                lock=CALENDAR_PUSH_LANE,
+                operation=False,
+                restart="wait",
+                cancellable=True,
+            )
 
     # ---- helpers ------------------------------------------------------------
 

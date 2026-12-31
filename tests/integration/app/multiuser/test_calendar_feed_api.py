@@ -365,6 +365,25 @@ def test_a_slow_google_never_holds_up_the_lake(client, people, books, google):
     assert google.held["fam@x"]
 
 
+def test_slow_pushes_leave_the_workers_to_other_jobs(client, people, books, google):
+    """As many slow pushes as the app has workers never hold up a backtest."""
+    linked = [people[name] for name in ("ada", "alice", "bob")]
+    for person in linked:
+        _connect(client, person["headers"])
+        _pick(client, person["headers"], "fam@x")
+    google.hold = threading.Event()
+    runner = client.app.state.services.runner
+    assert client.app.state.services.context.settings.api.max_concurrent_jobs < len(linked)
+    runner.register("probe", lambda params, ctx: {}, restart="wait")
+    try:
+        assert len(client.app.state.services.calendar_push.submit_all()) == len(linked)
+        assert google.waiting.wait(timeout=30)
+        assert runner.wait(runner.submit("probe", {}).id, timeout=20).status == "succeeded"
+    finally:
+        google.hold.set()
+    assert {j.status for j in _pushes_done(client)} == {"succeeded"}
+
+
 def test_a_push_can_be_cancelled(client, people, books, google):
     alice = people["alice"]["headers"]
     _connect(client, alice)
