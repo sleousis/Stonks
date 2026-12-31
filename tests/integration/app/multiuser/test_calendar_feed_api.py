@@ -4,12 +4,16 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Sequence
 from datetime import date
 from typing import ClassVar
 
 import pytest
 
+from stonks.app.calendar_push import CALENDAR_PUSH_JOB
+from stonks.app.errors import ConflictError
+from stonks.app.universes import LAKE_WRITE_LANE
 from stonks.calendars.ical import CalendarItem
 from stonks.calendars.push.base import (
     CalendarGoneError,
@@ -18,6 +22,7 @@ from stonks.calendars.push.base import (
     PushError,
     PushEvent,
 )
+from stonks.core.cancel import checkpoint
 from stonks.security import KeyRing, SecretBox, generate_key
 from stonks.store.state import SqliteState
 from tests.integration.app.multiuser.test_calendars_api import (  # noqa: F401 - fixtures
@@ -91,6 +96,9 @@ class FakeGoogle(CalendarPushProvider):
         #: Stop after this many events, like an outage half way.
         self.fail_after: int | None = None
         self.gone: set[str] = set()
+        #: Set, a push waits for it: Google answers slowly.
+        self.hold: threading.Event | None = None
+        self.waiting = threading.Event()
         #: What each calendar holds at Google.
         self.held: dict[str, dict[str, PushEvent]] = {}
 
@@ -116,6 +124,10 @@ class FakeGoogle(CalendarPushProvider):
         remove: Sequence[str],
         on_done=lambda key: None,
     ) -> int:
+        if self.hold is not None:
+            self.waiting.set()
+            self.hold.wait(timeout=60)
+            checkpoint()
         if self.fail:
             raise PushError("Google Calendar refused a call (HTTP 500)")
         if calendar_id in self.gone:
@@ -196,11 +208,22 @@ def test_google_push_connects_picks_a_calendar_pushes_and_revokes(
 
     # the daily refresh pushes again for everyone linked
     _refresh(client, people["ada"]["headers"])
+    _pushes_done(client)
     assert len(google.pushed) == 2
 
     assert client.delete("/api/calendars/push", headers=alice).status_code == 204
     assert google.revoked == ["refresh-abc"]
     assert client.get("/api/calendars/push", headers=alice).json()[0]["connected"] is False
+
+
+def _push_jobs(client):
+    runner = client.app.state.services.runner
+    return runner.store.list(kind=CALENDAR_PUSH_JOB, limit=100).items
+
+
+def _pushes_done(client):
+    runner = client.app.state.services.runner
+    return [runner.wait(j.id, timeout=30) for j in _push_jobs(client)]
 
 
 def _pick(client, headers, calendar_id):
@@ -309,8 +332,84 @@ def test_a_failed_push_is_recorded_and_never_fails_the_refresh(client, people, b
     google.fail = True
     result = _refresh(client, people["ada"]["headers"])
     assert result["status"] == "ok"
+    _pushes_done(client)
     status = client.get("/api/calendars/push", headers=alice).json()[0]
     assert "HTTP 500" in status["last_error"]
+
+
+def test_a_slow_google_never_holds_up_the_lake(client, people, books, google):
+    """The refresh hands each linked person's push to a job of its own, so
+    the lake can be written while Google takes its time."""
+    alice, bob = people["alice"], people["bob"]
+    for person in (alice, bob):
+        _connect(client, person["headers"])
+        _pick(client, person["headers"], "fam@x")
+    google.hold = threading.Event()
+    runner = client.app.state.services.runner
+    try:
+        # a day later nobody pressed anything: the refresh alone starts them
+        assert _refresh(client, people["ada"]["headers"])["status"] == "ok"
+        assert runner.run_in_lane(LAKE_WRITE_LANE, lambda: "free", timeout=10) == "free"
+        jobs = _push_jobs(client)
+        assert {j.owner_id for j in jobs} == {alice["id"], bob["id"]}
+        assert {j.status for j in jobs} <= {"queued", "running"}
+        assert google.pushed == []
+        # a refresh meanwhile never queues a second push behind a waiting one
+        _refresh(client, people["ada"]["headers"])
+        _refresh(client, people["ada"]["headers"])
+        waiting = [j.owner_id for j in _push_jobs(client) if j.status == "queued"]
+        assert len(waiting) == len(set(waiting))
+    finally:
+        google.hold.set()
+    assert {j.status for j in _pushes_done(client)} == {"succeeded"}
+    assert google.held["fam@x"]
+
+
+def test_slow_pushes_leave_the_workers_to_other_jobs(client, people, books, google):
+    """As many slow pushes as the app has workers never hold up a backtest."""
+    linked = [people[name] for name in ("ada", "alice", "bob")]
+    for person in linked:
+        _connect(client, person["headers"])
+        _pick(client, person["headers"], "fam@x")
+    google.hold = threading.Event()
+    runner = client.app.state.services.runner
+    assert client.app.state.services.context.settings.api.max_concurrent_jobs < len(linked)
+    runner.register("probe", lambda params, ctx: {}, restart="wait")
+    try:
+        assert len(client.app.state.services.calendar_push.submit_all()) == len(linked)
+        assert google.waiting.wait(timeout=30)
+        assert runner.wait(runner.submit("probe", {}).id, timeout=20).status == "succeeded"
+    finally:
+        google.hold.set()
+    assert {j.status for j in _pushes_done(client)} == {"succeeded"}
+
+
+def test_a_push_can_be_cancelled(client, people, books, google):
+    alice = people["alice"]["headers"]
+    _connect(client, alice)
+    _pick(client, alice, "fam@x")
+    google.hold = threading.Event()
+    job = client.post("/api/calendars/push/run", headers=alice).json()
+    assert google.waiting.wait(timeout=30)
+    assert client.post(f"/api/jobs/{job['id']}/cancel", headers=alice).status_code < 300
+    google.hold.set()
+    final = client.app.state.services.runner.wait(job["id"], timeout=30)
+    assert final.status == "cancelled"
+
+
+def test_a_push_that_cannot_start_is_noted_on_the_link(client, people, books, google, monkeypatch):
+    alice = people["alice"]["headers"]
+    _connect(client, alice)
+    _pick(client, alice, "fam@x")
+    push = client.app.state.services.calendar_push
+
+    def refuse(*args, **kwargs):
+        raise ConflictError("the job runner is shutting down")
+
+    monkeypatch.setattr(push._runner, "submit", refuse)
+    push.submit_all()
+    status = client.get("/api/calendars/push", headers=alice).json()[0]
+    assert "could not start" in status["last_error"]
 
 
 def test_consent_state_is_one_time_and_bound_to_the_person(client, people, google):

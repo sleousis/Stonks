@@ -20,7 +20,7 @@ machine: ``ci-linux`` for the GitHub runner, ``local-<system>`` for a PC.
   ``tools/screener_bench.py``) fails it past 1.5 times its baseline and
   warns past 2 seconds (REQ-UNIV-SCR-12). Its CI baseline (about 36 s)
   is from before the ``setup_*`` metrics shared one read, which took a home
-  PC from 27 s to 4 s: take the next CI figure as the new baseline.
+  PC from 27 s to 4.6 s: take the next CI figure as the new baseline.
 - ``risk``, ``tickets``, ``registry`` and the two ``preview`` cases only
   warn, past 1.5 times or past their own budget (REQ-PORT-RULE-23,
   REQ-EXEC-TKT-17, REQ-STRAT-LIM-10, REQ-EXEC-MAN-19, owner decision

@@ -17,6 +17,7 @@ from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, ClassVar, Literal
 
 if TYPE_CHECKING:  # pragma: no cover
+    from stonks.factors.base import Factor
     from stonks.screener.data import ScreenData
 
 MetricGroup = Literal["price", "fundamental", "calendar"]
@@ -39,6 +40,11 @@ class ScreenMetric(ABC):
     #: Why it should rank returns and when it fails (P1). A metric that says
     #: so is also a factor (:mod:`stonks.factors.library.screen`).
     hypothesis: ClassVar[str] = ""
+
+    @property
+    def factor(self) -> Factor | None:
+        """The library factor the metric reads, when it is one."""
+        return None
 
     @abstractmethod
     def compute(self, data: ScreenData) -> dict[str, float]:

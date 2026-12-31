@@ -185,7 +185,7 @@ def metrics_seconds(n: int = 5000, days: int = 300, *, repeat: int = 3) -> float
             times = []
             for _ in range(repeat):
                 start = time.perf_counter()
-                data = ScreenData(lake, names, AS_OF)
+                data = ScreenData(lake, names, AS_OF, metrics=metric_ids())
                 for m in metric_ids():
                     data.metric(m)
                 times.append(time.perf_counter() - start)

@@ -34,7 +34,7 @@ How a panel is built:
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, cast
@@ -47,7 +47,7 @@ from stonks.core.timeutil import day_end, day_start
 from stonks.factors.expression import SIZE_WINDOW, Node, groups_of, lookback
 from stonks.factors.groups import sector_labels
 from stonks.factors.sql import MIN_GROUP_NAMES, SIZE_GROUPS, compile_sql
-from stonks.features.price_adjustment import SeriesAdjustment
+from stonks.features.price_adjustment import many_series_factors
 from stonks.logging import get_logger
 from stonks.store.bars import bars_relation
 from stonks.store.corporate_actions import LakeCorporateActions
@@ -61,15 +61,18 @@ __all__ = [
     "SIZE_WINDOW",
     "PanelRequest",
     "evaluate",
+    "evaluate_each",
     "evaluate_long",
     "group_fallbacks",
     "latest_values",
+    "latest_values_each",
     "member_grid",
     "members_on",
     "membership_frame",
     "membership_spans",
     "panel_from_lake",
     "prepare_bars",
+    "prepared_from_lake",
     "read_bars",
     "warmup_days",
 ]
@@ -213,24 +216,25 @@ def prepare_bars(
         out["member"] = pd.Series(dtype=bool)
         out["grp_sector"] = pd.Series(dtype=object)
         return out
-    frames = []
-    for ticker, rows in bars.groupby("ticker", sort=False):
-        rows = rows.sort_values("timestamp").reset_index(drop=True)
-        events = actions.for_ticker(str(ticker)) if actions is not None else []
-        adj = SeriesAdjustment.build(rows, events)
-        n = len(rows)
-        pf = adj.price if adj.price is not None else np.ones(n)
-        vf = adj.volume if adj.volume is not None else np.ones(n)
-        frame = pd.DataFrame(
-            {"ticker": str(ticker), "timestamp": pd.to_datetime(rows["timestamp"])}
-        )
-        for col in _FIELDS:
-            frame[col] = rows[col].to_numpy(dtype=float) * pf
-        frame["volume"] = rows["volume"].to_numpy(dtype=float) * vf
-        frame["pf"] = np.asarray(pf, dtype=float)
-        frame["vf"] = np.asarray(vf, dtype=float)
-        frames.append(frame)
-    out = pd.concat(frames, ignore_index=True)
+    codes, names = pd.factorize(bars["ticker"].astype(str))
+    stamps = pd.to_datetime(bars["timestamp"])
+    order = np.lexsort((stamps.to_numpy(dtype="datetime64[us]"), codes))
+    rows, codes = bars.iloc[order], codes[order]
+    stamps = stamps.iloc[order].reset_index(drop=True)
+    closes = rows["close"].to_numpy(dtype=float)
+    adjusted = "adj_close" in rows.columns
+    pf, vf = many_series_factors(
+        codes,
+        stamps.to_numpy(dtype="datetime64[us]"),
+        closes,
+        rows["adj_close"].to_numpy(dtype=float) if adjusted else np.full(len(rows), np.nan),
+        lambda code: actions.for_ticker(str(names[code])) if actions is not None else [],
+    )
+    out = pd.DataFrame({"ticker": names.take(codes), "timestamp": stamps})
+    for col in _FIELDS:
+        out[col] = rows[col].to_numpy(dtype=float) * pf
+    out["volume"] = rows["volume"].to_numpy(dtype=float) * vf
+    out["pf"], out["vf"] = pf, vf
     out["member"] = members_on(membership, out["ticker"], out["timestamp"])
     out["grp_sector"] = _sector_column(out, sectors)
     return out
@@ -258,31 +262,72 @@ def _sector_column(rows: pd.DataFrame, sectors: pd.DataFrame | None) -> pd.Serie
     return pd.Series(out, index=rows.index, dtype=object)
 
 
-def _sectors_for(
-    node: Node, lake: Any, tickers: Sequence[str], raw: pd.DataFrame, interval: Interval
-) -> Any:
-    """The sector labels a formula needs, at each bar of ``raw``: the label
-    known at that bar's close (``interval`` long, P12)."""
-    if "sector" not in groups_of(node) or raw.empty:
-        return None
-    stamps = pd.DatetimeIndex(sorted(pd.to_datetime(raw["timestamp"]).unique()))
-    return sector_labels(lake, tickers, stamps, decision_interval=interval)
+def prepared_from_lake(
+    nodes: Sequence[Node],
+    lake: Any,
+    tickers: Sequence[str],
+    interval: Interval,
+    start: datetime,
+    end: datetime,
+    membership: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """The :func:`prepare_bars` frame that ``nodes`` need, read from
+    ``lake``. Every panel, dataset and point-in-time value starts here, so a
+    formula has the same corporate actions and sectors in each of them. The
+    sector of a bar is the one known at its close (P12)."""
+    raw = read_bars(lake, tickers, interval, start, end)
+    if raw.empty:
+        return prepare_bars(raw)
+    actions = LakeCorporateActions(lake).load(list(tickers))
+    sectors = None
+    if any("sector" in groups_of(node) for node in nodes):
+        stamps = pd.DatetimeIndex(sorted(pd.to_datetime(raw["timestamp"]).unique()))
+        sectors = sector_labels(lake, tickers, stamps, decision_interval=interval)
+    return prepare_bars(raw, actions, membership, sectors)
 
 
 # ---- evaluating -----------------------------------------------------------------------
 
 
-def evaluate_long(node: Node, prepared: pd.DataFrame) -> pd.DataFrame:
-    """``ticker, timestamp, value, group_fallback`` of ``node`` for every
-    member row of a :func:`prepare_bars` frame."""
+def evaluate_each(
+    nodes: Sequence[Node],
+    prepared: pd.DataFrame,
+    *,
+    starts: Sequence[datetime] | None = None,
+    wanted: pd.DatetimeIndex | None = None,
+) -> Iterator[pd.DataFrame]:
+    """``ticker, timestamp, value, group_fallback`` of each of ``nodes`` in
+    turn, for every member row of one :func:`prepare_bars` frame. With
+    ``starts`` a formula sees the bars from its own start on, and only the
+    rows at ``wanted`` come back when it is given."""
+    pick = "" if wanted is None else " SEMI JOIN wanted w ON v.timestamp = w.at"
+    stamps = pd.DataFrame({"at": wanted if wanted is not None else pd.DatetimeIndex([])})
     con = connect_memory()
     try:
-        with registered(con, "factor_bars", prepared):
-            long = con.execute(compile_sql(node, "factor_bars")).fetchdf()
+        with registered(con, "all_bars", prepared), registered(con, "wanted", stamps):
+            for i, node in enumerate(nodes):
+                source = "all_bars"
+                if starts is not None:
+                    source = "factor_bars"
+                    con.execute(
+                        "CREATE OR REPLACE TEMP VIEW factor_bars AS SELECT * FROM all_bars"
+                        f" WHERE timestamp >= TIMESTAMP '{starts[i]:%Y-%m-%d %H:%M:%S}'"
+                    )
+                long = con.execute(
+                    f"SELECT v.* FROM ({compile_sql(node, source)}) v{pick}"
+                ).fetchdf()
+                long["timestamp"] = pd.to_datetime(long["timestamp"])
+                if groups_of(node):
+                    _say_fallbacks(node, long)
+                yield long
+            con.execute("DROP VIEW IF EXISTS factor_bars")
     finally:
         con.close()
-    long["timestamp"] = pd.to_datetime(long["timestamp"])
-    return long
+
+
+def evaluate_long(node: Node, prepared: pd.DataFrame) -> pd.DataFrame:
+    """:func:`evaluate_each` of one ``node``."""
+    return next(evaluate_each([node], prepared))
 
 
 def evaluate(
@@ -353,22 +398,17 @@ def panel_from_lake(node: Node, lake: Any, request: PanelRequest) -> pd.DataFram
     warm = warmup_days(lookback(node), request.interval)
     lo = day_start(request.start - timedelta(days=warm))
     hi = day_end(request.end)
-    raw = read_bars(lake, request.universe, request.interval, lo, hi)
-    actions = LakeCorporateActions(lake).load(list(request.universe))
-    sectors = _sectors_for(node, lake, request.universe, raw, request.interval)
-    prepared = prepare_bars(raw, actions, request.membership, sectors)
+    prepared = prepared_from_lake(
+        [node], lake, request.universe, request.interval, lo, hi, request.membership
+    )
     _log.debug(
         "factor.panel", expression=str(node), tickers=len(request.universe), rows=len(prepared)
     )
-    start = day_start(request.start)
-    if prepared.empty or not groups_of(node):
-        return evaluate(node, prepared, request.universe, start=start)
-    long = evaluate_long(node, prepared)
-    _say_fallbacks(node, long)
-    return _wide(long, prepared, request.universe, start=start)
+    return evaluate(node, prepared, request.universe, start=day_start(request.start))
 
 
 def _say_fallbacks(node: Node, long: pd.DataFrame) -> None:
+    """Log the rows where a group was too small."""
     flagged = long["group_fallback"].fillna(False).to_numpy(dtype=bool)
     if flagged.any():
         _log.info(
@@ -395,21 +435,41 @@ def latest_values(
     the days before (RS-03, :func:`~stonks.strategies._common.visible_cutoff`).
     A ticker whose last bar is older than ``max_age_days`` (delisted,
     halted) or whose value is empty is left out."""
-    if not tickers:
-        return {}
+    return latest_values_each(
+        [node], lake, tickers, as_of, interval=interval, max_age_days=max_age_days
+    )[0]
+
+
+def latest_values_each(
+    nodes: Sequence[Node],
+    lake: Any,
+    tickers: Sequence[str],
+    as_of: Any,
+    *,
+    interval: Interval = Interval.DAY_1,
+    max_age_days: int = 10,
+) -> list[dict[str, float]]:
+    """:func:`latest_values` of each of ``nodes``, with one read of the bars
+    for all of them."""
+    if not tickers or not nodes:
+        return [{} for _ in nodes]
     at = as_datetime(as_of)
-    warm = warmup_days(lookback(node), interval) + max_age_days
-    hi = visible_cutoff(at, interval)
-    raw = read_bars(lake, tickers, interval, day_start(at.date() - timedelta(days=warm)), hi)
-    if raw.empty:
-        return {}
-    actions = LakeCorporateActions(lake).load(list(tickers))
-    sectors = _sectors_for(node, lake, tickers, raw, interval)
-    long = evaluate_long(node, prepare_bars(raw, actions, sectors=sectors))
-    if long.empty:
-        return {}
+    starts = [
+        day_start(at.date() - timedelta(days=warmup_days(lookback(n), interval) + max_age_days))
+        for n in nodes
+    ]
+    prepared = prepared_from_lake(
+        nodes, lake, tickers, interval, min(starts), visible_cutoff(at, interval)
+    )
+    if prepared.empty:
+        return [{} for _ in nodes]
+    oldest = at - timedelta(days=max_age_days + 1)
+    return [_newest(long, oldest) for long in evaluate_each(nodes, prepared, starts=starts)]
+
+
+def _newest(long: pd.DataFrame, oldest: datetime) -> dict[str, float]:
+    """Each ticker's value on its last row, when that is not before ``oldest``."""
     last = long.sort_values("timestamp").groupby("ticker", sort=False).tail(1)
-    oldest = pd.Timestamp(at) - pd.Timedelta(days=max_age_days + 1)
     out: dict[str, float] = {}
     for ticker, stamp, value in zip(last["ticker"], last["timestamp"], last["value"], strict=True):
         if stamp >= oldest and value is not None and math.isfinite(value):
