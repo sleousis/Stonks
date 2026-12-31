@@ -16,7 +16,7 @@ import asyncio
 import json
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterator, Sequence
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager, contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -137,7 +137,7 @@ from stonks.assistant.ready_notice import ReadyNotices
 from stonks.assistant.runtime.eventlog import EventLog
 from stonks.assistant.runtime.recovery import close_turn
 from stonks.assistant.runtime.runner import AssistantRuntime, TurnPlan
-from stonks.assistant.runtime.scheduler import Priority
+from stonks.assistant.runtime.scheduler import Priority, place_from_outside
 from stonks.assistant.settings import AssistantConfig, loaded_placement, slow_mode
 from stonks.assistant.tools import ToolBridge, ToolOutcome
 from stonks.auth.policy import Permission, require
@@ -2367,6 +2367,10 @@ class AssistantChatService(
             return
         self.store.set_queue_state(item.id, "done")
         self.runtime.emit_queue(conv.id)
+
+    def research_place(self, limit: float) -> AbstractAsyncContextManager[None]:
+        """A place behind people for one model call of the research loop."""
+        return place_from_outside(self.runtime.scheduler, self._loop, "research", limit=limit)
 
     def _on_sweep(self) -> None:
         """With every sweep of the runtime: erase idle temporary chats
