@@ -75,3 +75,28 @@ def test_rank_gap_shows_both_ways_and_counts_them(runner, workdir):  # noqa: F81
     # the sell rank must be lower than the buy rank
     same = runner.invoke(app, [*args, "--top-pct", "0.3", "--sell-pct", "0.3"])
     assert same.exit_code == 2
+
+
+def test_a_ranking_system_goes_where_a_factor_goes(runner, workdir, tmp_path):  # noqa: F811
+    """REQ-LEAD-RANK-2, -6: values, a dataset, a lab run and its version."""
+    saved = runner.invoke(app, ["factors", "ranking", "save", "Trend", "--spec", json.dumps(TREE)])
+    rid = saved.output.split()[1]
+    names = ["--tickers", "AAA.US,BBB.US,CCC.US"]
+    values = runner.invoke(app, ["factors", "values", rid, "--as-of", AS_OF, *names, "--json"])
+    assert values.exit_code == 0, values.output
+    got = json.loads(values.output)
+    assert got["factor_id"] == f"{rid}@1" and got["values"][0]["ticker"] == "AAA.US"
+
+    out = tmp_path / "d.csv"
+    window = ["--start", "2024-06-03", "--end", AS_OF]
+    made = runner.invoke(
+        app, ["factors", "dataset", f"$close,{rid}@1", *window, *names, "--out", str(out)]
+    )
+    assert made.exit_code == 0, made.output
+    assert f"{rid}@1" in out.read_text(encoding="utf-8").splitlines()[0]
+
+    listed = runner.invoke(app, ["factors", "ranking", "versions", rid])
+    assert listed.exit_code == 0 and "1 (current)" in listed.output
+    params = json.dumps({"factor": f"{rid}@7"})
+    refused = runner.invoke(app, ["lab", "run", "factor", *window, *names, "--params", params])
+    assert refused.exit_code == 2 and "no version 7" in " ".join(refused.output.split())

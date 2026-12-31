@@ -16,7 +16,7 @@ load only when such a metric asks.
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime, time, timedelta
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, cast
@@ -31,10 +31,13 @@ from stonks.store.bars import bars_relation
 from stonks.store.duck import registered
 
 if TYPE_CHECKING:  # pragma: no cover
+    from stonks.factors.base import Factor
     from stonks.store.lake import DuckDBLake
 
 #: Calendar days of bars loaded before the date (a year of sessions plus room).
 BAR_LOOKBACK_DAYS = 400
+#: What ``beta`` measures against unless a screen names another.
+BETA_BENCHMARK = "SPY.US"
 #: A last bar older than this many days means no price on the date.
 STALE_DAYS = 10
 #: Days after the period end a statement counts as known when the vendor
@@ -109,6 +112,14 @@ def _nan_null(col: str) -> str:
     return f"CASE WHEN isnan({col}) THEN NULL ELSE {col} END"
 
 
+def reads_statements(factor: Factor) -> bool:
+    """``factor`` reads a company's statements, itself or through one of
+    the factors of a ranking system."""
+    from stonks.factors.sources import statement_tables
+
+    return bool(statement_tables(factor))
+
+
 class ScreenData:
     """Lazy, cached inputs of one screen on one date."""
 
@@ -119,9 +130,12 @@ class ScreenData:
         as_of: date,
         *,
         base_currency: str | None = None,
-        beta_benchmark: str = "SPY.US",
+        beta_benchmark: str = BETA_BENCHMARK,
+        rankings: Mapping[str, str] | None = None,
     ) -> None:
         self.lake = lake
+        #: The ranking systems the screen names, written out whole.
+        self.rankings = dict(rankings or {})
         self.tickers = list(dict.fromkeys(tickers))
         self.as_of = as_of
         #: Money metrics are converted to this currency (REQ-UNIV-SCR-9);
@@ -140,9 +154,10 @@ class ScreenData:
         """The values of one registered metric (cached), money metrics in
         :attr:`base_currency` when one is set."""
         if metric_id not in self._values:
+            from stonks.screener.factor_metric import ranking_metric
             from stonks.screener.registry import metric_for
 
-            metric = metric_for(metric_id)
+            metric = ranking_metric(metric_id, self.rankings) or metric_for(metric_id)
             values = finite(metric.compute(self))
             if self.base_currency is not None and metric.unit == "money":
                 values = self.to_base(values)
@@ -468,11 +483,17 @@ class ScreenData:
         (REQ-UNIV-SCR-14)."""
         from stonks.factors.registry import get_factor
 
+        return self.values_of(get_factor(factor_id))
+
+    def values_of(self, factor: Factor) -> dict[str, float]:
+        """:meth:`factor_values` of a factor at hand."""
         if not self.tickers:
             return {}
-        factor = get_factor(factor_id)
         values = factor.values_at(self.lake, self.tickers, datetime.combine(self.as_of, time()))
-        _ = self.income if factor.kind == "fundamental" else self.price_stats
+        if factor.kind == "fundamental" or reads_statements(factor):
+            _ = self.income
+        if factor.kind != "fundamental":
+            _ = self.price_stats
         return values
 
     @property

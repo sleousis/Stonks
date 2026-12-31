@@ -273,7 +273,7 @@ Funds and ETFs are equities, because the asset classes are a closed set (`equity
 
 `traded_value_median_20d` is the median day of close times volume over the last 20 sessions, so one block trade cannot make a thin name look liquid. With `base_currency` set, every money metric compares in that currency at the rate known on the date. A rule universe with `"base_currency": "EUR"` and filters on `price`, `market_cap` and `traded_value_median_20d` keeps only the names above those floors in euro on each rebalance date, before any ranking reads it.
 
-`GET /api/screener/metrics` lists them with units. A new metric is one `ScreenMetric` class in `screener/metrics/`. Any factor of the factor library is a metric too, as `factor:<id>` (`factor:ROC20`), valued as the factor is at the close of the screen date.
+`GET /api/screener/metrics` lists them with units. A new metric is one `ScreenMetric` class in `screener/metrics/`. Any factor of the factor library is a metric too, as `factor:<id>` (`factor:ROC20`), valued as the factor is at the close of the screen date. So is a ranking of yours, as `factor:rks_1a2b3c`: the saved screen keeps the version it was saved with ([factors](factors.md#use-a-ranking-by-its-id)).
 
 The sector filter uses the sector Stonks knew on the screen date (`instrument_sector_versions`), not today's label. With a base currency, `min_price` and `min_adv` compare in it too, at the FX rate known on the date.
 

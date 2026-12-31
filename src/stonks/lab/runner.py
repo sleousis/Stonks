@@ -59,6 +59,7 @@ from stonks.core.protocols import (
 from stonks.ingest.redact import format_exception
 from stonks.lab.dataset import LabDataset
 from stonks.lab.ensure_shortfall import EnsureShortfall
+from stonks.lab.governance import ranks_universe
 from stonks.lab.heatmap import HeatmapOptions, ParameterHeatmap, pick_axes, plateau_overlay
 from stonks.lab.manifest import build_manifest, build_recipe, collect_seeds
 from stonks.lab.offload.settings import LabOffloadSettings
@@ -73,12 +74,14 @@ from stonks.lab.preflight import (
 )
 from stonks.lab.run_heartbeat import keep_alive
 from stonks.lab.survival.base import SurvivalSuite, TuningSetup
+from stonks.lab.survival.capacity import CapacityTest
 from stonks.lab.survival.forecast_skill import ForecastSkillTest
 from stonks.lab.survival.model_vs_equal_weight import (
     ModelVsEqualWeightTest,
     has_equal_weight_baseline,
 )
 from stonks.lab.survival.plateau import PlateauOptions
+from stonks.lab.survival.rank_gap import RankGapTest, gap_twin
 from stonks.lab.trial_memory import RunParking, TrialMemory, same_search
 from stonks.lab.trials import (
     LAB_RUN_STOPPED_MESSAGE,
@@ -93,6 +96,7 @@ from stonks.lab.trials import (
 )
 from stonks.lab.tuning.base import (
     TuningFailed,
+    evaluate_candidates,
     fix_params,
     trial_memory,
     trial_sink,
@@ -660,6 +664,8 @@ class LabRunner:
         except TuningFailed as exc:
             sink.store(*sink.records(exc.tuned))
             raise
+        with whole_trials(), trial_sink(sink), trial_memory(memory):
+            tuned = self._try_without_gap(strategy, dataset, tuned)
         trials, matrix = sink.records(tuned)
         sink.store(trials, matrix)
         best_index = _winner_index(trials, tuned.best_params, tuned.best_score)
@@ -760,6 +766,30 @@ class LabRunner:
             search_note=search_note,
         )
 
+    def _try_without_gap(self, strategy: Strategy, dataset: LabDataset, tuned: Any) -> Any:
+        """``tuned`` with one more trial when the winner has a separate sell
+        rank: the same settings without it. Its result shows both, so both
+        count (P2, REQ-LEAD-RANK-12). The winner is unchanged."""
+        twin = gap_twin(strategy)
+        if twin is None:
+            return tuned
+        params = dict(twin.params)
+        if any(all(params.get(k) == v for k, v in p.items()) for p, _ in tuned.history):
+            return tuned  # the search tried it already
+        seed = collect_seeds(self._tuner, []).get("tuner")
+        found = evaluate_candidates(
+            type(twin),
+            [params],
+            self._objective,
+            dataset,
+            parallel=self._parallel or ParallelSettings(),
+            root_seed=seed if isinstance(seed, int) else 0,
+            log_prefix="rank_gap",
+        )
+        history = [*tuned.history, *((dict(t.params), t.score) for t in found)]
+        trials = None if tuned.trials is None else [*tuned.trials, *found]
+        return dataclasses.replace(tuned, history=history, trials=trials)
+
     def _sweep(
         self,
         strategy_cls: type[Strategy],
@@ -821,13 +851,19 @@ class LabRunner:
         forecasts through the forecaster seam (roadmap 23.11) and
         ``model_vs_equal_weight`` for a trained ranking model
         (REQ-LEAD-RANK-19): each model must beat its baselines whatever
-        preset was asked for."""
+        preset was asked for. A strategy with a separate sell rank also gets
+        ``rank_gap`` (REQ-LEAD-RANK-12) and one that ranks its whole universe
+        ``capacity`` (REQ-LEAD-RANK-15), both for information."""
         ids = {getattr(t, "id", None) for t in self._suite.tests}
         extra: list[Any] = []
         if ForecastSkillTest.id not in ids and callable(getattr(strategy, "forecaster", None)):
             extra.append(ForecastSkillTest())
         if ModelVsEqualWeightTest.id not in ids and has_equal_weight_baseline(strategy):
             extra.append(ModelVsEqualWeightTest())
+        if RankGapTest.id not in ids and gap_twin(strategy) is not None:
+            extra.append(RankGapTest())
+        if CapacityTest.id not in ids and ranks_universe(strategy):
+            extra.append(CapacityTest())
         if not extra:
             return self._suite
         return SurvivalSuite([*self._suite.tests, *extra])

@@ -6109,6 +6109,27 @@
         "title": "BtwView",
         "type": "object"
       },
+      "BucketView": {
+        "properties": {
+          "bucket": {
+            "title": "Bucket",
+            "type": "integer"
+          },
+          "periods": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodStatsView"
+            },
+            "title": "Periods",
+            "type": "array"
+          }
+        },
+        "required": [
+          "bucket",
+          "periods"
+        ],
+        "title": "BucketView",
+        "type": "object"
+      },
       "BulkFailure": {
         "description": "One item a bulk route could not act on.",
         "properties": {
@@ -6730,6 +6751,58 @@
           }
         },
         "title": "CapabilitiesView",
+        "type": "object"
+      },
+      "CapacityView": {
+        "description": "The money at which the top bucket's yearly costs double.",
+        "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "doubling_cash": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doubling Cash"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "tested_cash": {
+            "title": "Tested Cash",
+            "type": "number"
+          },
+          "tested_cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tested Cost"
+          }
+        },
+        "required": [
+          "tested_cash"
+        ],
+        "title": "CapacityView",
         "type": "object"
       },
       "CapitalRampSettings": {
@@ -14733,6 +14806,7 @@
                 "items": {
                   "enum": [
                     "benchmark_relative",
+                    "capacity",
                     "cost_stress",
                     "cpcv",
                     "crisis",
@@ -14753,6 +14827,7 @@
                     "perturbation",
                     "plateau",
                     "pool_correlation",
+                    "rank_gap",
                     "runs_test",
                     "signal_ic",
                     "stress",
@@ -14781,6 +14856,7 @@
                 "propertyNames": {
                   "enum": [
                     "benchmark_relative",
+                    "capacity",
                     "cost_stress",
                     "cpcv",
                     "crisis",
@@ -14801,6 +14877,7 @@
                     "perturbation",
                     "plateau",
                     "pool_correlation",
+                    "rank_gap",
                     "runs_test",
                     "signal_ic",
                     "stress",
@@ -18041,7 +18118,7 @@
             "type": "string"
           },
           "factor": {
-            "maxLength": 2000,
+            "maxLength": 130000,
             "minLength": 1,
             "title": "Factor",
             "type": "string"
@@ -18123,7 +18200,7 @@
             "type": "integer"
           },
           "factor": {
-            "maxLength": 2000,
+            "maxLength": 130000,
             "minLength": 1,
             "title": "Factor",
             "type": "string"
@@ -18444,7 +18521,7 @@
             "type": "string"
           },
           "factor": {
-            "maxLength": 2000,
+            "maxLength": 130000,
             "minLength": 1,
             "title": "Factor",
             "type": "string"
@@ -18955,6 +19032,20 @@
         "title": "FetchNamesRequest",
         "type": "object"
       },
+      "FigureReading": {
+        "additionalProperties": false,
+        "properties": {
+          "reading": {
+            "title": "Reading",
+            "type": "number"
+          }
+        },
+        "required": [
+          "reading"
+        ],
+        "title": "FigureReading",
+        "type": "object"
+      },
       "FiledFigure": {
         "properties": {
           "currency": {
@@ -19106,6 +19197,89 @@
           "link"
         ],
         "title": "FilingPassage",
+        "type": "object"
+      },
+      "FilingReviewDraw": {
+        "additionalProperties": false,
+        "properties": {
+          "replace": {
+            "default": false,
+            "title": "Replace",
+            "type": "boolean"
+          }
+        },
+        "title": "FilingReviewDraw",
+        "type": "object"
+      },
+      "FilingReviewView": {
+        "properties": {
+          "allowed_misses": {
+            "title": "Allowed Misses",
+            "type": "integer"
+          },
+          "checked": {
+            "title": "Checked",
+            "type": "integer"
+          },
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "figures": {
+            "title": "Figures",
+            "type": "integer"
+          },
+          "filings": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewFiling"
+            },
+            "title": "Filings",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "matched": {
+            "title": "Matched",
+            "type": "integer"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "read_again": {
+            "title": "Read Again",
+            "type": "integer"
+          },
+          "required": {
+            "title": "Required",
+            "type": "integer"
+          },
+          "vendor": {
+            "$ref": "#/components/schemas/VendorShare"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "required",
+          "allowed_misses",
+          "figures",
+          "checked",
+          "matched",
+          "read_again",
+          "complete",
+          "passed",
+          "vendor",
+          "filings"
+        ],
+        "title": "FilingReviewView",
         "type": "object"
       },
       "FilingSection": {
@@ -24865,6 +25039,7 @@
               "facts",
               "aggregate",
               "all_intervals",
+              "europe",
               "statement_audit",
               "estimates"
             ],
@@ -28498,6 +28673,7 @@
                 "items": {
                   "enum": [
                     "benchmark_relative",
+                    "capacity",
                     "cost_stress",
                     "cpcv",
                     "crisis",
@@ -28518,6 +28694,7 @@
                     "perturbation",
                     "plateau",
                     "pool_correlation",
+                    "rank_gap",
                     "runs_test",
                     "signal_ic",
                     "stress",
@@ -28546,6 +28723,7 @@
                 "propertyNames": {
                   "enum": [
                     "benchmark_relative",
+                    "capacity",
                     "cost_stress",
                     "cpcv",
                     "crisis",
@@ -28566,6 +28744,7 @@
                     "perturbation",
                     "plateau",
                     "pool_correlation",
+                    "rank_gap",
                     "runs_test",
                     "signal_ic",
                     "stress",
@@ -40769,6 +40948,37 @@
         "title": "Page[QuarantinedBarView]",
         "type": "object"
       },
+      "Page_RankingModelView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RankingModelView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[RankingModelView]",
+        "type": "object"
+      },
       "Page_RankingSystemView_": {
         "properties": {
           "items": {
@@ -43390,6 +43600,100 @@
           "fx_last_day"
         ],
         "title": "PeriodReportView",
+        "type": "object"
+      },
+      "PeriodStatsView": {
+        "properties": {
+          "costs": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costs"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "excess_benchmark": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excess Benchmark"
+          },
+          "excess_universe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excess Universe"
+          },
+          "names": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Names"
+          },
+          "period": {
+            "enum": [
+              "whole",
+              "first_half",
+              "second_half"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "turnover": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turnover"
+          },
+          "yearly_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yearly Return"
+          }
+        },
+        "required": [
+          "period",
+          "start",
+          "end"
+        ],
+        "title": "PeriodStatsView",
         "type": "object"
       },
       "PersonProblemView": {
@@ -51670,6 +51974,400 @@
         "title": "RankLeaf",
         "type": "object"
       },
+      "RankPartView": {
+        "description": "One factor's part of a name's score.",
+        "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "direction": {
+            "title": "Direction",
+            "type": "string"
+          },
+          "factor": {
+            "title": "Factor",
+            "type": "string"
+          },
+          "filing_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filing Date"
+          },
+          "grade": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grade"
+          },
+          "groups": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          },
+          "points": {
+            "title": "Points",
+            "type": "number"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "number"
+          },
+          "ranked": {
+            "title": "Ranked",
+            "type": "integer"
+          },
+          "score_part": {
+            "title": "Score Part",
+            "type": "number"
+          },
+          "share": {
+            "title": "Share",
+            "type": "number"
+          },
+          "statements": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Statements",
+            "type": "array"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "number"
+          },
+          "whole_universe": {
+            "default": false,
+            "title": "Whole Universe",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "factor",
+          "groups",
+          "direction",
+          "weight",
+          "share",
+          "ranked",
+          "rank",
+          "points",
+          "score_part"
+        ],
+        "title": "RankPartView",
+        "type": "object"
+      },
+      "RankTestRequest": {
+        "description": "A rank test (REQ-LEAD-RANK-7): the factor's names in buckets on each\ndecision bar, each bucket a book with the backtest's costs.",
+        "properties": {
+          "benchmark": {
+            "default": "auto",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Benchmark",
+            "type": "string"
+          },
+          "cash": {
+            "default": 1000000.0,
+            "maximum": 10000000000.0,
+            "minimum": 1000.0,
+            "title": "Cash",
+            "type": "number"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "every_bars": {
+            "default": 21,
+            "maximum": 504.0,
+            "minimum": 1.0,
+            "title": "Every Bars",
+            "type": "integer"
+          },
+          "factor": {
+            "maxLength": 130000,
+            "minLength": 1,
+            "title": "Factor",
+            "type": "string"
+          },
+          "interval": {
+            "default": "1d",
+            "title": "Interval",
+            "type": "string"
+          },
+          "min_names": {
+            "default": 5,
+            "maximum": 1000.0,
+            "minimum": 2.0,
+            "title": "Min Names",
+            "type": "integer"
+          },
+          "n_buckets": {
+            "default": 10,
+            "enum": [
+              5,
+              10,
+              20
+            ],
+            "title": "N Buckets",
+            "type": "integer"
+          },
+          "record": {
+            "default": true,
+            "title": "Record",
+            "type": "boolean"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "universe": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 5000,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe"
+          },
+          "universe_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe Id"
+          }
+        },
+        "required": [
+          "factor",
+          "start",
+          "end"
+        ],
+        "title": "RankTestRequest",
+        "type": "object"
+      },
+      "RankTestView": {
+        "description": ":class:`stonks.lab.rank_test.RankTestResult`; NaN is null.",
+        "properties": {
+          "benchmark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark"
+          },
+          "benchmark_return": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Benchmark Return",
+            "type": "object"
+          },
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/BucketView"
+            },
+            "title": "Buckets",
+            "type": "array"
+          },
+          "capacity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CapacityView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lockbox_start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lockbox Start"
+          },
+          "n_buckets": {
+            "title": "N Buckets",
+            "type": "integer"
+          },
+          "n_decisions": {
+            "title": "N Decisions",
+            "type": "integer"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "spread": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Spread",
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "n/a"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "top_bucket": {
+            "default": 0,
+            "title": "Top Bucket",
+            "type": "integer"
+          },
+          "trials": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trials"
+          },
+          "universe": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodStatsView"
+            },
+            "title": "Universe",
+            "type": "array"
+          },
+          "universe_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe Id"
+          },
+          "window": {
+            "default": [
+              "",
+              ""
+            ],
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Window",
+            "type": "array"
+          }
+        },
+        "required": [
+          "status",
+          "n_buckets",
+          "n_decisions"
+        ],
+        "title": "RankTestView",
+        "type": "object"
+      },
       "RankedName": {
         "properties": {
           "missing_factors": {
@@ -51696,6 +52394,437 @@
           "missing_factors"
         ],
         "title": "RankedName",
+        "type": "object"
+      },
+      "RankingExplainRequest": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "ticker": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Ticker",
+            "type": "string"
+          },
+          "universe": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 5000,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe"
+          },
+          "universe_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe Id"
+          }
+        },
+        "required": [
+          "as_of",
+          "ticker"
+        ],
+        "title": "RankingExplainRequest",
+        "type": "object"
+      },
+      "RankingExplainView": {
+        "properties": {
+          "as_of": {
+            "title": "As Of",
+            "type": "string"
+          },
+          "average": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average"
+          },
+          "missing_factors": {
+            "title": "Missing Factors",
+            "type": "integer"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/RankPartView"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rank"
+          },
+          "ranked": {
+            "title": "Ranked",
+            "type": "integer"
+          },
+          "ranking_id": {
+            "title": "Ranking Id",
+            "type": "string"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ranking_id",
+          "as_of",
+          "ticker",
+          "ranked",
+          "missing_factors",
+          "parts"
+        ],
+        "title": "RankingExplainView",
+        "type": "object"
+      },
+      "RankingHistoryView": {
+        "properties": {
+          "current": {
+            "title": "Current",
+            "type": "integer"
+          },
+          "ranking_id": {
+            "title": "Ranking Id",
+            "type": "string"
+          },
+          "used_by": {
+            "items": {
+              "$ref": "#/components/schemas/RankingUseView"
+            },
+            "title": "Used By",
+            "type": "array"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/RankingVersionView"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ranking_id",
+          "current",
+          "versions",
+          "used_by"
+        ],
+        "title": "RankingHistoryView",
+        "type": "object"
+      },
+      "RankingModelCreate": {
+        "properties": {
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "recipe": {
+            "$ref": "#/components/schemas/RankingModelRecipe"
+          }
+        },
+        "required": [
+          "name",
+          "recipe"
+        ],
+        "title": "RankingModelCreate",
+        "type": "object"
+      },
+      "RankingModelRecipe": {
+        "additionalProperties": false,
+        "description": "What a ranking model learns from, and when it is trained.",
+        "properties": {
+          "every_months": {
+            "default": 12,
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Every Months",
+            "type": "integer"
+          },
+          "factors": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Factors",
+            "type": "string"
+          },
+          "first_cutoff": {
+            "format": "date",
+            "title": "First Cutoff",
+            "type": "string"
+          },
+          "horizon_bars": {
+            "default": 21,
+            "maximum": 126.0,
+            "minimum": 1.0,
+            "title": "Horizon Bars",
+            "type": "integer"
+          },
+          "last_cutoff": {
+            "format": "date",
+            "title": "Last Cutoff",
+            "type": "string"
+          },
+          "learning_rate": {
+            "default": 0.05,
+            "maximum": 0.3,
+            "minimum": 0.01,
+            "title": "Learning Rate",
+            "type": "number"
+          },
+          "max_iter": {
+            "default": 200,
+            "maximum": 2000.0,
+            "minimum": 10.0,
+            "title": "Max Iter",
+            "type": "integer"
+          },
+          "max_leaf_nodes": {
+            "default": 15,
+            "maximum": 63.0,
+            "minimum": 4.0,
+            "title": "Max Leaf Nodes",
+            "type": "integer"
+          },
+          "min_samples_leaf": {
+            "default": 50,
+            "maximum": 1000.0,
+            "minimum": 5.0,
+            "title": "Min Samples Leaf",
+            "type": "integer"
+          },
+          "sample_step": {
+            "default": 5,
+            "maximum": 63.0,
+            "minimum": 1.0,
+            "title": "Sample Step",
+            "type": "integer"
+          },
+          "seed": {
+            "default": 0,
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "train_years": {
+            "default": 5.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 30.0,
+            "title": "Train Years",
+            "type": "number"
+          },
+          "universe": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 5000,
+                "minItems": 2,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe"
+          },
+          "universe_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe Id"
+          }
+        },
+        "required": [
+          "factors",
+          "first_cutoff",
+          "last_cutoff"
+        ],
+        "title": "RankingModelRecipe",
+        "type": "object"
+      },
+      "RankingModelTrain": {
+        "properties": {
+          "through": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Through"
+          }
+        },
+        "title": "RankingModelTrain",
+        "type": "object"
+      },
+      "RankingModelVersionView": {
+        "properties": {
+          "data_end": {
+            "format": "date",
+            "title": "Data End",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "names": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Names"
+          },
+          "rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rows"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "train_start": {
+            "format": "date",
+            "title": "Train Start",
+            "type": "string"
+          },
+          "usable_from": {
+            "format": "date",
+            "title": "Usable From",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data_end",
+          "train_start",
+          "usable_from",
+          "status"
+        ],
+        "title": "RankingModelVersionView",
+        "type": "object"
+      },
+      "RankingModelView": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "recipe": {
+            "$ref": "#/components/schemas/RankingModelRecipe"
+          },
+          "untrained": {
+            "title": "Untrained",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/RankingModelVersionView"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "recipe",
+          "versions",
+          "untrained",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "RankingModelView",
         "type": "object"
       },
       "RankingScoresRequest": {
@@ -51768,6 +52897,11 @@
             },
             "title": "Unscored",
             "type": "array"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
@@ -51828,6 +52962,19 @@
       },
       "RankingSystemCreate": {
         "properties": {
+          "copy_of": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Copy Of"
+          },
           "name": {
             "maxLength": 80,
             "minLength": 1,
@@ -51835,12 +52982,18 @@
             "type": "string"
           },
           "spec": {
-            "$ref": "#/components/schemas/RankingSpec-Input"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RankingSpec-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
-          "name",
-          "spec"
+          "name"
         ],
         "title": "RankingSystemCreate",
         "type": "object"
@@ -51893,6 +53046,10 @@
             "title": "Name",
             "type": "string"
           },
+          "origin_id": {
+            "title": "Origin Id",
+            "type": "string"
+          },
           "spec": {
             "$ref": "#/components/schemas/RankingSpec-Output"
           },
@@ -51900,17 +53057,80 @@
             "format": "date-time",
             "title": "Updated At",
             "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
           "id",
           "name",
           "spec",
+          "version",
           "factor_count",
+          "origin_id",
           "created_at",
           "updated_at"
         ],
         "title": "RankingSystemView",
+        "type": "object"
+      },
+      "RankingUseView": {
+        "description": "A strategy that holds one version of a ranking system.",
+        "properties": {
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "strategy_id": {
+            "title": "Strategy Id",
+            "type": "string"
+          },
+          "strategy_name": {
+            "title": "Strategy Name",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "strategy_id",
+          "strategy_name",
+          "status",
+          "version"
+        ],
+        "title": "RankingUseView",
+        "type": "object"
+      },
+      "RankingVersionView": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "factor_count": {
+            "title": "Factor Count",
+            "type": "integer"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/RankingSpec-Output"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "spec",
+          "factor_count",
+          "created_at"
+        ],
+        "title": "RankingVersionView",
         "type": "object"
       },
       "Readiness": {
@@ -54484,6 +55704,161 @@
           "label"
         ],
         "title": "ReturnFigure",
+        "type": "object"
+      },
+      "ReviewFigure": {
+        "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "document_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Value"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "later_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Later Value"
+          },
+          "line_item": {
+            "title": "Line Item",
+            "type": "string"
+          },
+          "matches": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matches"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "readings": {
+            "default": 0,
+            "title": "Readings",
+            "type": "integer"
+          },
+          "stored_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stored Value"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "line_item",
+          "unit",
+          "period_end"
+        ],
+        "title": "ReviewFigure",
+        "type": "object"
+      },
+      "ReviewFiling": {
+        "properties": {
+          "accession_number": {
+            "title": "Accession Number",
+            "type": "string"
+          },
+          "document_url": {
+            "title": "Document Url",
+            "type": "string"
+          },
+          "figures": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewFigure"
+            },
+            "title": "Figures",
+            "type": "array"
+          },
+          "filing_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filing Date"
+          },
+          "form": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "accession_number",
+          "document_url",
+          "figures"
+        ],
+        "title": "ReviewFiling",
         "type": "object"
       },
       "ReviewImageView": {
@@ -57520,6 +58895,14 @@
               }
             ],
             "title": "Min Price"
+          },
+          "rankings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "maxProperties": 20,
+            "title": "Rankings",
+            "type": "object"
           },
           "sectors": {
             "anyOf": [
@@ -64671,6 +66054,7 @@
                 "items": {
                   "enum": [
                     "benchmark_relative",
+                    "capacity",
                     "cost_stress",
                     "cpcv",
                     "crisis",
@@ -64691,6 +66075,7 @@
                     "perturbation",
                     "plateau",
                     "pool_correlation",
+                    "rank_gap",
                     "runs_test",
                     "signal_ic",
                     "stress",
@@ -64719,6 +66104,7 @@
                 "propertyNames": {
                   "enum": [
                     "benchmark_relative",
+                    "capacity",
                     "cost_stress",
                     "cpcv",
                     "crisis",
@@ -64739,6 +66125,7 @@
                     "perturbation",
                     "plateau",
                     "pool_correlation",
+                    "rank_gap",
                     "runs_test",
                     "signal_ic",
                     "stress",
@@ -73567,6 +74954,45 @@
           "public_key"
         ],
         "title": "VapidKeyView",
+        "type": "object"
+      },
+      "VendorShare": {
+        "properties": {
+          "companies": {
+            "title": "Companies",
+            "type": "integer"
+          },
+          "compared": {
+            "title": "Compared",
+            "type": "integer"
+          },
+          "differ": {
+            "title": "Differ",
+            "type": "integer"
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share"
+          },
+          "small": {
+            "default": false,
+            "title": "Small",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "compared",
+          "differ",
+          "companies"
+        ],
+        "title": "VendorShare",
         "type": "object"
       },
       "VerifyCheckView": {
@@ -102172,7 +103598,8 @@
                 {
                   "enum": [
                     "expression",
-                    "fundamental"
+                    "fundamental",
+                    "screen"
                   ],
                   "type": "string"
                 },
@@ -102345,6 +103772,646 @@
         "x-permission": "data.read"
       }
     },
+    "/api/factors/rank-tests": {
+      "post": {
+        "description": "Queue a rank test. Up to 5,000 names on daily bars, 1,000 on any\nother interval. It waits while the PC is short of memory. The window\nends the day before the lab's lockbox, and the test counts as a trial of\nthe factor, or of the ranking system and its copies.",
+        "operationId": "startRankTest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RankTestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Rank Test",
+        "tags": [
+          "factors"
+        ],
+        "x-permission": "lab.run"
+      }
+    },
+    "/api/factors/rank-tests/{job_id}/result": {
+      "get": {
+        "description": "Each bucket's yearly return after costs, its excess, names and\nturnover for the whole window and each half, with the trial count.",
+        "operationId": "getRankTestResult",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RankTestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Rank Test Result",
+        "tags": [
+          "factors"
+        ]
+      }
+    },
+    "/api/factors/ranking-models": {
+      "get": {
+        "description": "Your ranking models with their dated versions, oldest first.",
+        "operationId": "listRankingModels",
+        "parameters": [
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "page size",
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_RankingModelView_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Ranking Models",
+        "tags": [
+          "factors"
+        ]
+      },
+      "post": {
+        "description": "Save what a ranking model learns from and its cutoff days. Train it\nnext. Names are unique per person (409).",
+        "operationId": "createRankingModel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RankingModelCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RankingModelView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Ranking Model",
+        "tags": [
+          "factors"
+        ],
+        "x-permission": "lab.run"
+      }
+    },
+    "/api/factors/ranking-models/{model_id}": {
+      "delete": {
+        "description": "Delete a model and its files. A 409 while a ranking system uses it.",
+        "operationId": "deleteRankingModel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Ranking Model",
+        "tags": [
+          "factors"
+        ],
+        "x-permission": "lab.run"
+      },
+      "get": {
+        "operationId": "getRankingModel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RankingModelView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Ranking Model",
+        "tags": [
+          "factors"
+        ]
+      }
+    },
+    "/api/factors/ranking-models/{model_id}/train": {
+      "post": {
+        "description": "Queue the training of the versions the model still misses, one per\ncutoff. ``through`` moves the last cutoff first.",
+        "operationId": "trainRankingModel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RankingModelTrain"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Train Ranking Model",
+        "tags": [
+          "factors"
+        ],
+        "x-permission": "lab.run"
+      }
+    },
     "/api/factors/rankings": {
       "get": {
         "description": "Your ranking systems, oldest first.",
@@ -102454,7 +104521,7 @@
         ]
       },
       "post": {
-        "description": "Save a ranking system: up to 50 factors or formulas in weighted\ngroups. Names are unique per person (409). A factor that is neither a\nlibrary id nor a valid formula is a 422.",
+        "description": "Save a ranking system: up to 50 factors or formulas in weighted\ngroups. Names are unique per person (409). A factor that is neither a\nlibrary id, a valid formula nor one of your ranking models is a 422.\n``copy_of`` makes a copy of one of your systems, and rank tests of both\ncount together.",
         "operationId": "createRankingSystem",
         "requestBody": {
           "content": {
@@ -102708,7 +104775,7 @@
         ]
       },
       "patch": {
-        "description": "Rename a ranking system, replace its tree, or both.",
+        "description": "Rename a ranking system, replace its tree, or both. A changed tree\nbecomes the next numbered version. Strategies keep the version they were\ntested with.",
         "operationId": "updateRankingSystem",
         "parameters": [
           {
@@ -102806,6 +104873,106 @@
         "x-permission": "lab.run"
       }
     },
+    "/api/factors/rankings/{ranking_id}/explain": {
+      "post": {
+        "description": "Why one name has its score: each factor's value, rank, weight,\nevidence grade and filing date, and the part of the score it adds. The\nparts add up to the score.",
+        "operationId": "explainRankingScore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ranking_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Ranking Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RankingExplainRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RankingExplainView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Explain Ranking Score",
+        "tags": [
+          "factors"
+        ],
+        "x-permission": "data.read"
+      }
+    },
     "/api/factors/rankings/{ranking_id}/scores": {
       "post": {
         "description": "Each universe name's score from 0 (worst) to 100 (best) known at the\nclose of ``as_of``, best first, with how many of the system's factors\neach name lacked. Once it takes longer than a request may, a 409\n``needs_job``.",
@@ -102900,6 +105067,295 @@
           }
         ],
         "summary": "Ranking Scores",
+        "tags": [
+          "factors"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/factors/rankings/{ranking_id}/scores/jobs": {
+      "post": {
+        "description": "The same scores as a background job you can follow and cancel, for a\nbig universe or slow factors (at most 5,000 names).",
+        "operationId": "startRankingScores",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ranking_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Ranking Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RankingScoresRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Ranking Scores",
+        "tags": [
+          "factors"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/factors/rankings/{ranking_id}/scores/jobs/{job_id}/result": {
+      "get": {
+        "description": "The scores of a succeeded job (409 until it has succeeded).",
+        "operationId": "getRankingScoresResult",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ranking_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Ranking Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RankingScoresView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Ranking Scores Result",
+        "tags": [
+          "factors"
+        ],
+        "x-permission": "data.read"
+      }
+    },
+    "/api/factors/rankings/{ranking_id}/versions": {
+      "get": {
+        "description": "Every version of a ranking system, newest first, and the strategies\nthat hold one. ``rks_...@3`` names the third wherever a factor id goes.",
+        "operationId": "getRankingVersions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ranking_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Ranking Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RankingHistoryView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ranking Versions",
         "tags": [
           "factors"
         ],
@@ -103521,6 +105977,277 @@
         "tags": [
           "factors"
         ]
+      }
+    },
+    "/api/filing-review": {
+      "get": {
+        "description": "The newest draw of filings to check by hand, what was read so far,\nthe score against 148 of 150, and the share of values as first filed\nthat the data vendor now reports otherwise. A stored value is null until\na person has read the figure. Null before the first draw.",
+        "operationId": "getFilingReview",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/FilingReviewView"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Getfilingreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Filing Review",
+        "tags": [
+          "ingest"
+        ],
+        "x-permission": "operations.run"
+      },
+      "post": {
+        "description": "Draw 30 filings at random among the fixed 200 companies, 10 of them\nlater corrected, with five figures each. Refused (409) while the newest\ndraw has readings, unless ``replace`` is true.",
+        "operationId": "drawFilingReview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilingReviewDraw"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilingReviewView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Draw Filing Review",
+        "tags": [
+          "ingest"
+        ],
+        "x-permission": "operations.run"
+      }
+    },
+    "/api/filing-review/figures/{figure_id}": {
+      "put": {
+        "description": "Keep the amount a person read in the filing. Every reading is kept\nand the newest one counts.",
+        "operationId": "readFilingFigure",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "figure_id",
+            "required": true,
+            "schema": {
+              "title": "Figure Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FigureReading"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilingReviewView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Filing Figure",
+        "tags": [
+          "ingest"
+        ],
+        "x-permission": "operations.run"
       }
     },
     "/api/fx/rate": {

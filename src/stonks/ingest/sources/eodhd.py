@@ -2066,6 +2066,7 @@ _METADATA_ENDPOINTS: dict[str, CompanyPart] = {
 
 class EodhdDataSource(DataSource):
     source_id = "eodhd"
+    statement_terms = "owner_plan"
 
     def __init__(
         self,

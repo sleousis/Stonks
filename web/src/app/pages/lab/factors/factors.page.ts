@@ -32,11 +32,19 @@ import {
   matchesQuery,
 } from './factor-requests';
 
-type Kind = 'expression' | 'fundamental';
+const KINDS = ['expression', 'fundamental', 'screen'] as const;
 
 const COLUMNS: readonly TableColumn<FactorView>[] = [
   // The human name leads; the id waits in the row detail (F59).
-  { key: 'id', label: msg('Factor'), mobile: 'title', value: (f) => factorName(f), help: false },
+  // Some names are whole sentences, so the cell may wrap and never pushes Details off.
+  {
+    key: 'id',
+    label: msg('Factor'),
+    mobile: 'title',
+    wrap: true,
+    value: (f) => factorName(f),
+    help: false,
+  },
   {
     key: 'family',
     label: msg('Family'),
@@ -214,6 +222,9 @@ function mediaSignal(query: string): Signal<boolean> {
               <option value="fundamental" [selected]="kind() === 'fundamental'">
                 {{ 'Fundamentals score' | t }}
               </option>
+              <option value="screen" [selected]="kind() === 'screen'">
+                {{ 'Screener figure' | t }}
+              </option>
             </select>
           </div>
           <label class="check research">
@@ -306,6 +317,12 @@ function mediaSignal(query: string): Signal<boolean> {
       display: grid;
       gap: 2px;
       min-width: 0;
+      /* "P/E" and "Beta" are short words: still a whole finger wide. */
+      @include bp.phone {
+        .cell-link {
+          min-width: var(--touch-min);
+        }
+      }
     }
     .factor-id {
       color: var(--muted);
@@ -339,9 +356,7 @@ export class FactorsPage {
     params: () => ({
       set: this.set() || null,
       family: this.family() || null,
-      kind: (this.kind() === 'expression' || this.kind() === 'fundamental'
-        ? this.kind()
-        : null) as Kind | null,
+      kind: KINDS.find((k) => k === this.kind()) ?? null,
     }),
     loader: ({ params }) => this.factors.list(params),
   });

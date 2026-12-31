@@ -7,15 +7,18 @@ import type {
 import { formatInstantUtc, formatMoney } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { STATUS_WORDS } from '../../shared/governance-labels';
+import { rankingParam } from '../../shared/ranking-param';
 import { periodWords } from '../../shared/strategy-figures';
 import type { VerdictLevel } from '../../shared/strategy-verdict';
 import { assetClassWords } from '../lab/lab-requests';
 
 export { shortClassName, strategyDisplayName, strategyKindName } from '../../shared/strategy-names';
 
-/** Parameter values as compact text: numbers and strings as-is, the rest as JSON. */
+/** Parameter values as compact text: a held ranking by its name, numbers and strings as-is, the rest as JSON. */
 export function formatParam(value: unknown): string {
   if (value === null || value === undefined) return '–';
+  const ranking = rankingParam(value);
+  if (ranking) return ranking;
   if (typeof value === 'string') return value;
   if (typeof value === 'number' || typeof value === 'boolean') return String(value);
   return JSON.stringify(value);

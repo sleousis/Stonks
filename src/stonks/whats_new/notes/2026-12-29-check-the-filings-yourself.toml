@@ -1,0 +1,11 @@
+kind = "new"
+link = "/data"
+audience = "admins"
+
+[title]
+en = "Check company figures against the real reports"
+el = "Συγκρίνετε τα μεγέθη εταιρειών με τις πραγματικές εκθέσεις"
+
+[body]
+en = "Under Data, the new Filing review picks 30 company reports at random. You open each one, type five figures you read in it, and Stonks tells you if its own figures match. You can stop and come back at any time."
+el = "Στα Δεδομένα, ο νέος Έλεγχος καταθέσεων διαλέγει τυχαία 30 εκθέσεις εταιρειών. Ανοίγετε καθεμία, πληκτρολογείτε πέντε μεγέθη που διαβάσατε, και το Stonks σας λέει αν τα δικά του συμφωνούν. Μπορείτε να σταματήσετε και να συνεχίσετε όποτε θέλετε."
