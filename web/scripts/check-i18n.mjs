@@ -298,8 +298,7 @@ function codeOnly(source) {
   );
 }
 
-const ANY_LITERAL =
-  /`((?:\\.|\$\{[^{}`]*\}|[^`\\])*)`|(?<![\w.$])'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"/g;
+const ANY_LITERAL = /`((?:\\.|[^`\\])*)`|(?<![\w.$])'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"/g;
 
 /**
  * English in code that no page can show in Greek: sentences in .ts literals
