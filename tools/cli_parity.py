@@ -99,6 +99,7 @@ ROUTES: dict[str, tuple[str, ...]] = {
     "halts resume": ("POST /api/halts/{halt_id}/resume",),
     "halts clear": ("POST /api/halts/{halt_id}/clear",),
     "reconcile run": (_SCHEDULE,),
+    "reconcile not-mine": ("POST /api/records/{record_id}/broker-months/not-mine",),
     "tca note": ("POST /api/tca/orders/{client_id}/notes",),
     "tca edit-note": ("PUT /api/tca/notes/{note_id}",),
     "tca refresh": ("POST /api/ticks",),

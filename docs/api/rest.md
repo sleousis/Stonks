@@ -6133,7 +6133,7 @@ A held fund that was split into what it holds.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `cash` | number | yes | Paper money. |
+| `cash` | number | yes | Paper money, in the portfolio's base currency. |
 
 ### FuturesBookView
 
@@ -6198,7 +6198,7 @@ One dated contract. What is left out stays as stored, and a contract with a miss
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `cost` | number | yes |  |
+| `cost` | number | yes | In the book's currency. |
 | `day` | date | yes |  |
 | `kind` | "trade" \| "roll" | yes |  |
 | `price` | number | yes |  |

@@ -12826,7 +12826,7 @@ export type FuturesBookOpen = {
     /**
      * Cash
      *
-     * Paper money.
+     * Paper money, in the portfolio's base currency.
      */
     cash: number;
 };
@@ -13026,6 +13026,8 @@ export type FuturesContractsImport = {
 export type FuturesFillView = {
     /**
      * Cost
+     *
+     * In the book's currency.
      */
     cost: number;
     /**

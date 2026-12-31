@@ -100,7 +100,12 @@ class FuturesContractView(FuturesContractBody):
 class FuturesBookOpen(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    cash: float = Field(gt=0, le=1e12, allow_inf_nan=False, description="Paper money.")
+    cash: float = Field(
+        gt=0,
+        le=1e12,
+        allow_inf_nan=False,
+        description="Paper money, in the portfolio's base currency.",
+    )
 
 
 class FuturesHold(BaseModel):
@@ -126,7 +131,7 @@ class FuturesFillView(BaseModel):
     symbol: str
     quantity: int
     price: float
-    cost: float
+    cost: float = Field(description="In the book's currency.")
     kind: Literal["trade", "roll"]
 
 

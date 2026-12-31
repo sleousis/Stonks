@@ -23106,7 +23106,7 @@
         "additionalProperties": false,
         "properties": {
           "cash": {
-            "description": "Paper money.",
+            "description": "Paper money, in the portfolio's base currency.",
             "exclusiveMinimum": 0.0,
             "maximum": 1000000000000.0,
             "title": "Cash",
@@ -23533,6 +23533,7 @@
       "FuturesFillView": {
         "properties": {
           "cost": {
+            "description": "In the book's currency.",
             "title": "Cost",
             "type": "number"
           },
