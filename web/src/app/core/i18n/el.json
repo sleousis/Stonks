@@ -13494,5 +13494,16 @@
   "the broker does not report its account": "ο χρηματιστής δεν δίνει στοιχεία για τον λογαριασμό",
   "the broker did not answer": "ο χρηματιστής δεν απάντησε",
   "{stage}. No allocation set.": "{stage}. Δεν έχει οριστεί κατανομή.",
-  "{stage}. Allocation {amount}.": "{stage}. Κατανομή {amount}."
+  "{stage}. Allocation {amount}.": "{stage}. Κατανομή {amount}.",
+  "No option order opens. Closes still go out.": "Καμία εντολή δικαιωμάτων προαίρεσης δεν ανοίγει. Τα κλεισίματα στέλνονται κανονικά.",
+  "Covered calls, cash-secured puts, long calls and puts, protective puts.": "Καλυμμένα δικαιώματα αγοράς, δικαιώματα πώλησης με δεσμευμένα μετρητά, αγορά δικαιωμάτων αγοράς και πώλησης, προστατευτικά δικαιώματα πώλησης.",
+  "Everything in covered, plus verticals and iron condors.": "Ό,τι και στα Καλυμμένα, και επιπλέον κάθετα spreads και iron condors.",
+  "Everything in spreads, plus uncovered short puts. Naked calls stay refused.": "Ό,τι και στα Spreads, και επιπλέον ακάλυπτες πωλήσεις δικαιωμάτων πώλησης. Τα ακάλυπτα δικαιώματα αγοράς απορρίπτονται πάντα.",
+  "Live options trade US listed options only, whatever the account's region.": "Οι συναλλαγές με πραγματικά χρήματα γίνονται μόνο σε δικαιώματα προαίρεσης εισηγμένα στις ΗΠΑ, όπου κι αν τηρείται ο λογαριασμός.",
+  "the options approval level is none": "το επίπεδο έγκρισης για δικαιώματα προαίρεσης είναι Κανένα",
+  "no option quotes: the broker sent none, so its options market data (the IBKR options data add-on) may be missing": "δεν υπάρχουν τιμές δικαιωμάτων προαίρεσης: ο χρηματιστής δεν έστειλε καμία, οπότε ίσως λείπει το πακέτο δεδομένων τους (το πρόσθετο της IBKR)",
+  "real-money options are turned off for the whole install by an admin (System settings)": "ένας διαχειριστής έχει απενεργοποιήσει τα δικαιώματα προαίρεσης με πραγματικά χρήματα σε όλη την εγκατάσταση (Ρυθμίσεις συστήματος)",
+  "the portfolio is at {stage}, below Real money, small": "το χαρτοφυλάκιο είναι στο στάδιο {stage}, πριν από το Πραγματικά χρήματα, μικρά ποσά",
+  "This account is held in the EU (EU). Live options here still trade US listed options only: options listed on European exchanges, such as Eurex, are not supported.": "Αυτός ο λογαριασμός τηρείται στην ΕΕ. Και εδώ οι συναλλαγές με πραγματικά χρήματα γίνονται μόνο σε δικαιώματα εισηγμένα στις ΗΠΑ: όσα είναι εισηγμένα σε ευρωπαϊκά χρηματιστήρια, όπως το Eurex, δεν υποστηρίζονται.",
+  "This account is held in the UK (UK). Live options here still trade US listed options only: options listed on European exchanges, such as Eurex, are not supported.": "Αυτός ο λογαριασμός τηρείται στο Ηνωμένο Βασίλειο. Και εδώ οι συναλλαγές με πραγματικά χρήματα γίνονται μόνο σε δικαιώματα εισηγμένα στις ΗΠΑ: όσα είναι εισηγμένα σε ευρωπαϊκά χρηματιστήρια, όπως το Eurex, δεν υποστηρίζονται."
 }
