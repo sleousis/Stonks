@@ -61,6 +61,7 @@ from stonks.execution.brokers.etoro.broker import EtoroBroker
 from stonks.execution.brokers.etoro.client import EtoroClient
 from stonks.execution.brokers.etoro.instruments import EtoroInstrument, catalog_for
 from stonks.execution.brokers.etoro.prices import quote_of, usd_rates
+from stonks.execution.brokers.etoro.rules import rules_for
 
 #: Every eToro connection together, and one connection (reads). The
 #: per-connection figure follows ``[connections.etoro].reads_per_minute``.
@@ -248,6 +249,7 @@ class EtoroConnection(BrokerConnection):
             self._catalog,
             account_id=account_id,
             state=self._context.extra.get("state"),
+            rules=rules_for(self._config.base_url, account_id),
         )
         if self.env == "real" and not self._config.allow_real_money:
             broker.refuse_opens(

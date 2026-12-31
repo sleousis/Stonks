@@ -45,7 +45,7 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal, cast
+from typing import Any, Literal
 
 from stonks.connections.base import (
     ProviderAuthError,
@@ -71,6 +71,7 @@ from stonks.execution.brokers.etoro.account import Env, EtoroAccount, EtoroPosit
 from stonks.execution.brokers.etoro.client import OutcomeUnknown
 from stonks.execution.brokers.etoro.instruments import EtoroInstrument, InstrumentCatalog
 from stonks.execution.brokers.etoro.prices import quote_of, usd_rates
+from stonks.execution.brokers.etoro.rules import RuleBook, TradingRules
 from stonks.logging import get_logger
 from stonks.portfolio.lots import InstrumentLot
 
@@ -169,18 +170,6 @@ class _Sent:
 
 
 @dataclass(frozen=True)
-class _Eligibility:
-    instrument_id: int
-    allow_open: bool
-    allow_partial_close: bool
-    real_long: bool
-    whole_units: bool
-    amount_only: bool
-    min_exposure: float | None
-    max_units: float | None
-
-
-@dataclass(frozen=True)
 class PlanInstrument:
     """What a plan may do with one eToro instrument (REQ-LEAD-BUY-8)."""
 
@@ -213,16 +202,17 @@ class EtoroBroker:
         account_id: str,
         state: Any = None,
         clock: Any = None,
+        rules: RuleBook | None = None,
     ) -> None:
         self._account = account
         self._client = account.client
         self._paths = account.paths
         self._catalog = catalog
+        self._rulebook = rules if rules is not None else RuleBook()
         self.account_id = account_id
         self._state = state
         self._clock = clock or (lambda: datetime.now(UTC))
         self._sent: dict[str, _Sent] = {}
-        self._eligibility: dict[int, _Eligibility] = {}
         self._lock = threading.Lock()
         self._opens_refused: str | None = None
 
@@ -391,19 +381,14 @@ class EtoroBroker:
         rules: fractions or whole units, and the minimum position as the
         smallest order (USD). A ticker eToro does not list, or whose rules
         cannot be read now, is left out, so sizing uses whole shares."""
-        out: dict[str, InstrumentLot] = {}
-        for ticker in tickers:
-            try:
-                rules = self._rules(self._resolve(ticker))
-            except Exception as exc:  # one instrument never stops the others
-                _log.info("etoro.lot_spec_unknown", ticker=ticker, error=type(exc).__name__)
-                continue
-            out[ticker] = InstrumentLot(
+        return {
+            ticker: InstrumentLot(
                 fractional=not rules.whole_units,
                 step=1.0 if rules.whole_units else None,
                 min_notional=rules.min_exposure if rules.min_exposure else None,
             )
-        return out
+            for ticker, rules in self._rules_of(tickers).items()
+        }
 
     def plan_instruments(self, tickers: Sequence[str]) -> dict[str, PlanInstrument]:
         """Whether a plan may hold each of ``tickers`` here (REQ-LEAD-BUY-8).
@@ -412,12 +397,10 @@ class EtoroBroker:
         not list or whose rules cannot be read now. ``fractional_share`` is
         true only where the client owns part of the real share."""
         out: dict[str, PlanInstrument] = {}
+        known = self._rules_of(tickers)
         for ticker in tickers:
-            try:
-                rules = self._rules(self._resolve(ticker))
-            except Exception as exc:  # one instrument never stops the others
-                _log.info("etoro.plan_instrument_unknown", ticker=ticker,
-                          error=type(exc).__name__)  # fmt: skip
+            rules = known.get(ticker)
+            if rules is None:
                 out[ticker] = PlanInstrument(
                     False, False, "eToro's rules for it cannot be read now, try again later"
                 )
@@ -439,7 +422,7 @@ class EtoroBroker:
             raise OrderRejectedError(
                 "eToro shorts are CFDs, which Stonks does not open: there is no short to cover"
             )
-        rules = self._rules(inst)
+        rules = self._rules(inst, to_open=True)
         if not rules.allow_open:
             raise OrderRejectedError(f"eToro does not allow opening {order.ticker} now")
         if not rules.real_long:
@@ -484,7 +467,7 @@ class EtoroBroker:
         _log.info("etoro.order.open", client_id=order.client_id, env=self.env,
                   instrument_id=inst.id, order_id=order_id)  # fmt: skip
 
-    def _amount_for(self, order: Order, inst: EtoroInstrument, rules: _Eligibility) -> float:
+    def _amount_for(self, order: Order, inst: EtoroInstrument, rules: TradingRules) -> float:
         """Units to USD for an instrument eToro sizes by amount only, at
         eToro's ask. Only USD instruments: eToro takes amounts in USD."""
         if not (order.ticker.endswith(".US") or order.ticker.endswith("-USD.CC")):
@@ -770,41 +753,27 @@ class EtoroBroker:
         inst = self._instruments([iid]).get(iid)
         return (inst.ticker if inst else None) or f"etoro:{iid}"
 
-    def _rules(self, inst: EtoroInstrument) -> _Eligibility:
-        with self._lock:
-            known = self._eligibility.get(inst.id)
-        if known is not None:
-            return known
-        data = self._read(
+    def _rules(self, inst: EtoroInstrument, *, to_open: bool = False) -> TradingRules:
+        path = self._paths.eligibility
+        rules = self._read(
             "eligibility",
-            lambda: self._client.post_read(
-                "eligibility", self._paths.eligibility,
-                {"instrumentIds": [inst.id], "currency": "USD"},
-            ),
-        )  # fmt: skip
-        found = rows(obj(data).get("eligibilities"))
-        row = next((r for r in found if integer(r.get("instrumentId")) == inst.id), None)
-        if row is None:
-            raise OrderRejectedError(f"eToro sent no trading rules for {inst.symbol}")
-        configs = rows(row.get("leverageConfigs"))
-        rules = _Eligibility(
-            instrument_id=inst.id,
-            allow_open=bool(row.get("allowOpenPosition", False)),
-            allow_partial_close=bool(row.get("allowPartialClosePosition", True)),
-            real_long=any(
-                c.get("settlementType") == "real"
-                and c.get("direction") == "long"
-                and 1 in _leverages(c.get("leverageValues"))
-                for c in configs
-            ),
-            whole_units=row.get("unitsQuantityType") == "whole",
-            amount_only=row.get("allowedOrderQuantityType") == "amountOnly",
-            min_exposure=num(row.get("minPositionExposure")),
-            max_units=num(row.get("maxUnitsPerOrder")),
+            lambda: self._rulebook.one(self._client, path, inst.id, to_open=to_open),
         )
-        with self._lock:
-            self._eligibility[inst.id] = rules
+        if rules is None:
+            raise OrderRejectedError(f"eToro sent no trading rules for {inst.symbol}")
         return rules
+
+    def _rules_of(self, tickers: Sequence[str]) -> dict[str, TradingRules]:
+        """The rules of each of ``tickers``, asked for in batches. One eToro
+        does not list, or whose rules cannot be read now, is left out."""
+        found = self._catalog.resolve_many(self._client, tickers)
+        rules = self._rulebook.many(
+            self._client, self._paths.eligibility, [inst.id for inst in found.values()]
+        )
+        out = {t: rules[inst.id] for t, inst in found.items() if inst.id in rules}
+        if missing := [t for t in tickers if t not in out]:
+            _log.info("etoro.rules_unknown", tickers=missing)
+        return out
 
     def _remember(self, order: Order, kind: Literal["open", "close"], ids: list[int]) -> _Sent:
         sent = _Sent(kind, order.ticker, order.side, order.quantity, list(ids))
@@ -975,12 +944,6 @@ def _order_error(op: str, exc: ProviderError) -> BrokerError:
 
 def _whole(units: float) -> bool:
     return abs(units - round(units)) <= QTY_EPSILON
-
-
-def _leverages(value: object) -> list[int]:
-    if not isinstance(value, list):
-        return []
-    return [integer(v) for v in cast(list[object], value)]
 
 
 def _time(value: Any) -> datetime | None:

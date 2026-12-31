@@ -22,6 +22,7 @@ from stonks.execution.brokers.etoro.account import EtoroAccount
 from stonks.execution.brokers.etoro.broker import EtoroBroker, request_id
 from stonks.execution.brokers.etoro.client import EtoroClient
 from stonks.execution.brokers.etoro.instruments import InstrumentCatalog
+from stonks.execution.brokers.etoro.rules import MAX_AGE_SECONDS, RuleBook
 from stonks.execution.brokers.etoro.settings import EtoroConfig
 from tests.fakes.etoro_server import API_KEY, USER_KEY, FakeEtoro, FakeInstrument
 
@@ -288,6 +289,72 @@ def test_lot_specs_follow_etoros_trading_rules():
     assert "ZZZZ.US" not in specs
 
 
+def _many(fake: FakeEtoro, count: int) -> list[str]:
+    for i in range(count):
+        fake.instruments[2000 + i] = FakeInstrument(2000 + i, f"T{i}")
+    return [f"T{i}.US" for i in range(count)]
+
+
+ELIGIBILITY = "/api/v2/trading/info/demo/eligibility"
+
+
+def test_a_book_of_thirty_names_is_sized_in_a_few_calls():
+    fake = FakeEtoro()
+    tickers = _many(fake, 30)
+    b = broker(fake)
+    specs = b.lot_specs(tickers)
+    assert len(specs) == 30 and all(s.fractional for s in specs.values())
+    assert fake.calls.count(("POST", ELIGIBILITY)) == 1
+    assert len(fake.calls) <= 4
+    before = len(fake.calls)
+    assert all(p.allowed for p in b.plan_instruments(tickers).values())
+    assert len(fake.calls) == before
+
+
+@pytest.mark.parametrize("path", [ELIGIBILITY, "/api/v2/market-data/instruments"])
+def test_a_refused_batch_is_asked_one_by_one(path):
+    fake = FakeEtoro()
+    tickers = _many(fake, 3)
+    fake.queue(path, 400)
+    assert set(broker(fake).lot_specs(tickers)) == set(tickers)
+
+
+def test_rules_that_cannot_be_read_leave_the_ticker_out():
+    fake = FakeEtoro()
+    tickers = _many(fake, 3)
+    fake.queue(ELIGIBILITY, 403)
+    assert broker(fake).lot_specs(tickers) == {}
+    assert fake.calls.count(("POST", ELIGIBILITY)) == 1  # the same key, the same answer
+
+
+def test_the_rules_are_shared_until_they_are_a_day_old():
+    fake = FakeEtoro()
+    now = [0.0]
+    book = RuleBook(monotonic=lambda: now[0])
+
+    def fresh() -> EtoroBroker:
+        b = broker(fake)
+        b._rulebook = book
+        return b
+
+    fresh().lot_specs(["AAPL.US"])
+    fake.instruments[1001].units_type = "whole"
+    assert fresh().lot_specs(["AAPL.US"])["AAPL.US"].fractional is True
+    now[0] = MAX_AGE_SECONDS + 1
+    assert fresh().lot_specs(["AAPL.US"])["AAPL.US"].fractional is False
+
+
+def test_a_closed_opening_is_asked_again_at_the_next_buy():
+    fake = FakeEtoro()
+    fake.instruments[1001].allow_open = False
+    b = broker(fake)
+    with pytest.raises(OrderRejectedError, match="does not allow opening"):
+        b.place_order(buy(cid="c-1"))
+    fake.instruments[1001].allow_open = True
+    b.place_order(buy(cid="c-2"))
+    assert len(fake.orders) == 1
+
+
 # ---- a close whose answer never came (platform review 173) ------------------------------
 
 
@@ -424,9 +491,9 @@ def test_an_open_etoro_took_with_an_unreadable_answer_is_found_again():
 
 def test_a_cancel_with_an_unreadable_answer_is_no_success():
     fake = FakeEtoro(fill_mode="wait")
+    garbled(fake, "DELETE")
     b = broker(fake)
     b.place_order(buy())
-    garbled(fake, "DELETE")
     with pytest.raises(BrokerUnavailableError):
         b.cancel_order("c-buy")
 
