@@ -27,14 +27,8 @@ from typing import Literal
 from stonks.core.clock import Clock
 from stonks.core.options import is_option_id, parse_contract_id
 from stonks.core.protocols import Broker
-from stonks.execution.brokers.base import OrderRejectedError, OrderStateSource
-from stonks.execution.order_state import (
-    current_state,
-    mark_unknown,
-    unknown_orders,
-    write_state,
-)
-from stonks.execution.reconcile import reconcile_order
+from stonks.execution.order_state import current_state, unknown_orders
+from stonks.execution.send import SendResult, send_one
 from stonks.logging import get_logger
 from stonks.options.live.orders import combo_from_legs, combo_size
 from stonks.production.tickets import Ticket, set_ticket_status
@@ -112,9 +106,8 @@ def held_by_unknown(state: SqliteState, portfolio_id: str, tickets: Sequence[Tic
 def send_combo(
     state: SqliteState, broker: Broker, legs: Sequence[Ticket], clock: Clock
 ) -> Literal["sent", "failed", "known"]:
-    from stonks.execution.reconcile import revive_never_arrived
     from stonks.options.live.broker import OptionBroker
-    from stonks.production.submit import ENDED, _never_arrived, claim_orders
+    from stonks.production.submit import ENDED, _never_arrived
 
     now = clock.now
     ids = [t.client_id for t in legs]
@@ -144,38 +137,33 @@ def send_combo(
                 state, t.id, "failed", now=now(), reason="the broker cannot trade options"
             )
         return "failed"
-    if not claim_orders(state, [t.order for t in legs], legs[0].portfolio_id):
+    result = send_one(
+        state,
+        broker,
+        [t.order for t in legs],
+        portfolio_id=legs[0].portfolio_id,
+        clock=clock,
+        deliver=lambda: broker.place_combo(combo),
+        resend="never_arrived",
+        on_outcome=lambda r: settle_tickets(state, legs, r, clock),
+        unknown_words=lambda _: no_answer_reason(legs),
+    )
+    if result.outcome == "known":
         for t in legs:
             set_ticket_status(state, t.id, "submitted", now=now())
         return "known"
-    try:
-        broker.place_combo(combo)
-    except OrderRejectedError as exc:
-        _log.warning("submit.combo_rejected", combo_id=combo.client_id, error=str(exc))
-        with state.transaction():
-            for t in legs:
-                revive_never_arrived(state, t.client_id, now())
-                write_state(state, t.client_id, "rejected", reason=str(exc)[:500], clock=clock)
-                set_ticket_status(state, t.id, "failed", now=now(), reason=str(exc))
-        return "failed"
-    except Exception as exc:
-        _log.warning("submit.combo_no_answer", combo_id=combo.client_id, error=str(exc))
-        reason = no_answer_reason(legs)
-        with state.transaction():
-            for t in legs:
-                revive_never_arrived(state, t.client_id, now())
-                mark_unknown(state, t.client_id, reason, clock=clock)
-                set_ticket_status(state, t.id, "submitted", now=now(), reason="outcome unknown")
-        return "failed"
-    with state.transaction():
-        for t in legs:
-            revive_never_arrived(state, t.client_id, now())
-            write_state(state, t.client_id, "submitted", clock=clock)
-            set_ticket_status(state, t.id, "submitted", now=now())
-    if isinstance(broker, OrderStateSource):
-        for cid in ids:
-            try:
-                reconcile_order(broker, state, cid, reject_unknown=False)
-            except Exception as exc:
-                _log.warning("submit.sync_failed", client_id=cid, error=str(exc))
-    return "sent"
+    return "sent" if result.outcome == "sent" else "failed"
+
+
+def settle_tickets(
+    state: SqliteState, tickets: Sequence[Ticket], result: SendResult, clock: Clock
+) -> None:
+    """Move the tickets of one sent order with it, in its transaction."""
+    now = clock.now()
+    for t in tickets:
+        if result.outcome == "rejected":
+            set_ticket_status(state, t.id, "failed", now=now, reason=result.reason)
+        elif result.outcome == "unknown":
+            set_ticket_status(state, t.id, "submitted", now=now, reason="outcome unknown")
+        else:
+            set_ticket_status(state, t.id, "submitted", now=now)
