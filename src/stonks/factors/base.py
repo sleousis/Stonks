@@ -38,7 +38,12 @@ import numpy as np
 import pandas as pd
 
 from stonks.core.interval import Interval
-from stonks.factors.engine import PanelRequest, latest_values, panel_from_lake
+from stonks.factors.engine import (
+    PanelRequest,
+    latest_values,
+    latest_values_each,
+    panel_from_lake,
+)
 from stonks.factors.expression import Node, groups_of, lookback, parse_factor
 
 __all__ = [
@@ -49,6 +54,8 @@ __all__ = [
     "Provenance",
     "ScorecardFactor",
     "ScorecardTable",
+    "factor_values",
+    "shared_formula",
 ]
 
 FactorKind = Literal["expression", "fundamental", "screen", "ranking", "model"]
@@ -280,3 +287,32 @@ class ExpressionFactor(Factor):
 
     def __repr__(self) -> str:
         return f"ExpressionFactor({self.id!r}, {self.expression!r})"
+
+
+def shared_formula(factor: Factor) -> Node | None:
+    """The formula that is all of ``factor``, so it can share a read of the
+    bars with others. ``None`` for a factor with code of its own."""
+    own = type(factor)
+    if isinstance(factor, ExpressionFactor) and (
+        own.panel is ExpressionFactor.panel and own.values_at is ExpressionFactor.values_at
+    ):
+        return factor.node
+    return None
+
+
+def factor_values(
+    factors: Sequence[Factor],
+    lake: Any,
+    tickers: Sequence[str],
+    as_of: datetime,
+    interval: Interval = Interval.DAY_1,
+) -> list[dict[str, float]]:
+    """:meth:`Factor.values_at` of each of ``factors``, in their order.
+    Formulas share one read of the bars."""
+    formulas = {i: node for i, f in enumerate(factors) if (node := shared_formula(f)) is not None}
+    shared = latest_values_each(list(formulas.values()), lake, tickers, as_of, interval=interval)
+    found = dict(zip(formulas, shared, strict=True))
+    return [
+        found[i] if i in found else f.values_at(lake, tickers, as_of, interval)
+        for i, f in enumerate(factors)
+    ]

@@ -142,9 +142,11 @@ A tear sheet shows, for any factor:
 | Turnover | How fast the ranking and the top bucket change. |
 | After costs | The book that buys the best bucket and sells the worst, held `every_bars` bars at a time, before and after the cost of its turnover. |
 
-Returns start at the next open and never read past the window end. Universes under 10 tickers come back `n/a`. Values are raw: a `-1` factor that works shows a negative IC. The sector of each name is the one known on each date, read from `instrument_sector_versions` (P12). Asset class is today's label: it has no history.
+Returns start at the next open and never read past the window end. The whole universe shares one clock: a date is sampled every `every_bars` steps, and a horizon counts the same steps, so the periods follow each other and never overlap. In a universe that mixes stocks and crypto the clock ticks when the stocks trade, and each name earns what it did between its own next opens after two ticks. A crypto name then earns seven days in five steps. Intraday bars of the two that never start at the same time cannot be ranked together, and the sheet says so. The factor bench and `stonks lab ic` use the same rule. Universes under 10 tickers come back `n/a`. Values are raw: a `-1` factor that works shows a negative IC. The sector of each name is the one known on each date, read from `instrument_sector_versions` (P12). Asset class is today's label: it has no history.
 
 **Names with the same value.** A setup is -1, 0 or 1 and an F-score is 0 to 9, so many names tie. Each tied name gets the same share of every bucket its ranks cover (`stats/buckets.py`), so the order of the tickers never changes a result. The IC by size cannot split a name, so names of the same size go to one group together. When a bucket holds nothing but shared names, the sheet counts the date (`tied_dates`) and says so. Signal checks and rank tests use the same rule.
+
+**One read.** The formulas of a bench, a dataset, a ranking system or a screen share one read of the bars, and each one still gets the values it has alone.
 
 **Statement factors.** The factors that read one strategy's scorecard (ten of the eleven in `fundamentals`) share one pass over the names and dates in a bench, a dataset or a ranking system. A tear sheet job can be stopped while it works, also in the middle of a query.
 
@@ -388,7 +390,7 @@ uv run stonks factors dataset alpha158 --universe-id sp500 \
   --start 2020-01-01 --end 2025-01-01 --out alpha158.parquet
 ```
 
-One row per date and ticker, one column per factor, and a `label` column: the return from the next open over `--label-horizon` bars (`O[t+1+h] / O[t+1] - 1`), the way the backtest fills.
+One row per date and ticker, one column per factor, and a `label` column: the return from the next open over `--label-horizon` bars (`O[t+1+h] / O[t+1] - 1`), the way the backtest fills. The values are the ones a tear sheet of the same factor reads, also for a formula that ranks within a sector or a size group.
 
 `--normalize rank` or `--normalize zscore` rescales each factor across the names of each date. `rank` is the percentile rank, from just above 0 to 1. `zscore` is `(x - mean) / std` of that date, and 0 on a date where every name has the same value. Each date uses only its own values, so nothing from a later date leaks in. The label is never rescaled.
 
