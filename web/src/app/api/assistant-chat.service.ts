@@ -62,11 +62,23 @@ export class AssistantChatService {
     return unwrap(createAssistantConversation({ body }));
   }
 
+  /**
+   * A page of a chat. `fresh`: as the server has it now or a failure, never the
+   * copy the service worker keeps for reading offline. For every read that
+   * corrects what is on screen.
+   */
   detail(
     conversationId: string,
     query: { before_id?: number; limit?: number; focus_message_id?: number } = {},
+    { fresh = false } = {},
   ): Promise<ConversationDetailView> {
-    return unwrap(getAssistantConversation({ path: { conversation_id: conversationId }, query }));
+    return unwrap(
+      getAssistantConversation({
+        path: { conversation_id: conversationId },
+        query,
+        ...(fresh ? { headers: { 'ngsw-bypass': 'true' } } : {}),
+      }),
+    );
   }
 
   /** Each suggested order's card status now, read while the chat is open (CHAT-GENUI-19). */

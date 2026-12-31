@@ -1140,4 +1140,11 @@ describe('ChatSession', () => {
     await session.setThinking(false);
     expect(session.state().conversation.thinking).toBe(true);
   });
+
+  it('reads the server, not a kept copy, whenever it corrects the open chat', async () => {
+    await session.open('cnv_1', 'cnv_1');
+    expect(api['detail'].mock.lastCall?.[2]).toBeUndefined();
+    await session.refetch();
+    expect(api['detail'].mock.lastCall?.[2]).toEqual({ fresh: true });
+  });
 });

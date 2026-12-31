@@ -54,7 +54,7 @@ export class ServerClockService {
 
 /**
  * Answers the service worker may give back from its cache when the network
- * is slow (`dataGroups` in ngsw-config.json): their `Date` is old.
+ * is down (`dataGroups` in ngsw-config.json): their `Date` is old.
  */
 const CACHED_PATHS = /^\/api\/assistant\/conversations(\/|$)/;
 

@@ -94,6 +94,10 @@ export const FRESH_DELTA_MS = 2000;
 export const SEEN_DEBOUNCE_MS = 1000;
 /** A clean server close reconnects after this long, with no "Reconnecting" said. */
 export const CLOSED_RETRY_MS = 500;
+/** For reads that correct the open chat: never a copy kept for reading offline. */
+const FRESH = { fresh: true };
+/** A hidden tab with nothing running or waiting lets its stream go after this long. */
+export const HIDDEN_REST_MS = 10_000;
 
 export function withTimeout<T>(p: Promise<T>, ms = CALL_TIMEOUT_MS): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -764,7 +768,10 @@ export class ChatSession {
     if (!id || !runId) return Promise.resolve();
     this.quietCheck = (async () => {
       try {
-        const detail = await withTimeout(this.api.detail(id, { limit: PAGE_SIZE }), QUIET_CHECK_MS);
+        const detail = await withTimeout(
+          this.api.detail(id, { limit: PAGE_SIZE }, FRESH),
+          QUIET_CHECK_MS,
+        );
         if (this.conversationId !== id || this._state().run?.runId !== runId) return;
         const turn = (detail as unknown as DetailLike).runningTurn ?? null;
         if (!turn || turn.id !== runId) {
@@ -957,7 +964,7 @@ export class ChatSession {
     if (!id) return;
     this._state.update((s) => ({ ...s, reset: null, needsRefetch: false }));
     try {
-      const detail = await withTimeout(this.api.detail(id, { limit: PAGE_SIZE }));
+      const detail = await withTimeout(this.api.detail(id, { limit: PAGE_SIZE }, FRESH));
       if (this.conversationId === id) this.applyDetail(detail);
     } catch {
       // The live state stays; the next event or reconnect tries again.
@@ -974,7 +981,7 @@ export class ChatSession {
     const runId = this._state().run?.runId;
     if (!id || !runId) return;
     try {
-      const detail = await withTimeout(this.api.detail(id, { limit: PAGE_SIZE }));
+      const detail = await withTimeout(this.api.detail(id, { limit: PAGE_SIZE }, FRESH));
       if (this.conversationId !== id || this._state().run?.runId !== runId) return;
       if (detail.runningTurn?.id === runId) return;
       this.applyDetail(detail);
