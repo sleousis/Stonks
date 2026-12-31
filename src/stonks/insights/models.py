@@ -66,6 +66,12 @@ class PeriodPnl(BaseModel):
     end_value: float
     change: float | None = Field(description="Value change, deposits and withdrawals included.")
     change_pct: float | None = Field(description="change / start_value (0.05 = +5%).")
+    gain: float | None = Field(
+        default=None,
+        description="What the portfolio made: change less net_flows, so a deposit is never a "
+        "gain. The figure to show first. Null without a start value, or when a deposit or "
+        "withdrawal has no exchange rate.",
+    )
     net_flows: float = Field(
         default=0.0, description="Deposits less withdrawals inside the period (roadmap 20.5)."
     )

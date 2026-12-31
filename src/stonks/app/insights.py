@@ -446,17 +446,17 @@ class InsightsService:
                 "deposit or withdrawal is loaded."
             )
         pnl_rows = period_pnl(points, flows, max_gap_days=DEFAULT_MAX_GAP_DAYS)
-        headline = DayChangeView.of(daily, old_prices=old_prices)
+        headline = DayChangeView.of(
+            daily, None if flow_missing else all_flows, old_prices=old_prices
+        )
         if headline is not None:
             # the 1d row is the headline, to the last digit
+            pnl_rows = [_as_headline(r, headline) if r.period == "1d" else r for r in pnl_rows]
+        if flow_missing:
             pnl_rows = [
-                r.model_copy(update={"change": headline.change, "change_pct": headline.change_pct})
-                if r.period == "1d"
-                else r
+                r.model_copy(update={"gain": None, "twr": None, "twr_label": None})
                 for r in pnl_rows
             ]
-        if flow_missing:
-            pnl_rows = [r.model_copy(update={"twr": None, "twr_label": None}) for r in pnl_rows]
         bench_closes, bench_currency = self._benchmark(bench, points)
         pnl_rows = with_benchmark(pnl_rows, bench_closes)
         money_weighted = None if flow_missing else finite(mwr(points, flows))
@@ -1099,6 +1099,17 @@ def benchmark_closes(lake: Any, ticker: str, start: date, end: date) -> list[tup
         if day is not None:
             out.append((day, float(px)))
     return out
+
+
+def _as_headline(row: PeriodPnl, headline: DayChangeView) -> PeriodPnl:
+    made, moved = headline.change, headline.net_flows
+    return row.model_copy(
+        update={
+            "gain": made,
+            "change": row.change if made is None else made + moved,
+            "change_pct": row.change_pct if made is None or moved else headline.change_pct,
+        }
+    )
 
 
 def _flows_in(segment: Segment, flows: Sequence[Flow]) -> list[Flow]:

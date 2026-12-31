@@ -480,7 +480,9 @@ class OperationsService:
             missing = sorted({*missing, flow_missing})
         money_weighted = None if flow_missing else mwr(points, flows)
         today = datetime.now(UTC).date()
-        headline = DayChangeView.of(rows, today=today, old_prices=old_prices)
+        headline = DayChangeView.of(
+            rows, None if flow_missing else flows, today=today, old_prices=old_prices
+        )
         return PnlSeries(
             strategy_id=None,
             rows=[_pnl_view(r) for r in shown],

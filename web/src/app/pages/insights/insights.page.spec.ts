@@ -161,6 +161,11 @@ describe('InsightsPage', () => {
     await flushAll();
     const returns = el.querySelector('section[aria-labelledby="returns-title"]')!.textContent!;
     // One figure per period: the money change, the return small under it.
+    // What the portfolio made: 1,000 more value less the 580 paid in (U-04).
+    expect(returns).toContain('+$420.00');
+    expect(returns).not.toContain('+$1,000.00');
+    expect(returns).toContain('Net deposits +$580.00, left out');
+    expect(returns).toContain('No saved value to start from');
     expect(returns).toContain('+0.4%');
     expect(returns).not.toContain('Return +');
     expect(returns).not.toMatch(/\(\+[\d.]+%\)/);

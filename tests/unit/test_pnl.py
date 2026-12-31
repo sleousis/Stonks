@@ -189,3 +189,25 @@ def test_day_change_is_empty_across_a_gap_and_before_two_rows():
     assert one is not None and one.change is None and one.previous_day is None
     gap = day_change(daily_pnl([(date(2026, 9, 1), 100.0), (date(2026, 9, 24), 90.0)]))
     assert gap is not None and gap.change is None and gap.change_pct is None
+
+
+def test_a_deposit_is_not_the_days_gain():
+    """By hand: 10,000 plus a 500 deposit is 10,500 to work with, and the day
+    ends at 10,605: 105 made, 1%. Without the deposit taken out the page said
+    +605 (+6.05%)."""
+    from stonks.insights.returns import Flow
+    from stonks.production.pnl import day_change
+
+    rows = daily_pnl([(date(2026, 12, 29), 10_000.0), (date(2026, 12, 30), 10_605.0)])
+    before = Flow(date(2026, 12, 29), 10_000.0)  # in the value of the day before already
+    found = day_change(rows, [before, Flow(date(2026, 12, 30), 500.0)])
+    assert found is not None
+    assert found.change == pytest.approx(105.0)
+    assert found.change_pct == pytest.approx(0.01)
+    assert found.net_flows == pytest.approx(500.0)
+    out = day_change(rows, [Flow(date(2026, 12, 30), -200.0)])
+    assert out is not None and out.change == pytest.approx(805.0)
+    # one with no exchange rate: unknown, never a guess
+    unknown = day_change(rows, None)
+    assert unknown is not None and unknown.change is None and unknown.change_pct is None
+    assert unknown.value == pytest.approx(10_605.0)

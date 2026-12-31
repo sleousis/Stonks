@@ -44,11 +44,12 @@ from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, allowed
 from stonks.auth.principal import ROLE_SCOPES, Principal
 from stonks.core.zones import day_bounds, in_zone, moment_text
+from stonks.insights.flows import flows_or_missing, lake_fx_loader
 from stonks.logging import get_logger
 from stonks.notify.amounts import hide_amounts
 from stonks.notify.prefs import PreferenceStore
 from stonks.production.ledger import ledger_filter
-from stonks.production.pnl import load_pnl
+from stonks.production.pnl import day_change, load_pnl
 from stonks.store.state import SqliteState
 from stonks.telegram.api import TelegramUpdate
 from stonks.telegram.links import LinkError, LinkStore, WrongCode
@@ -270,17 +271,19 @@ class CommandHandler:
                 f" AND {_second('filled_at')} >= ? AND {_second('filled_at')} < ?",
                 [*fparams, *day],
             )[0]["n"]
-            pnl = load_pnl(state, portfolio_id=pid)
+            flows, missing = flows_or_missing(state, pid, fx_loader=lake_fx_loader(self._ctx.lake))
+            headline = day_change(
+                load_pnl(state, portfolio_id=pid), None if missing else flows or []
+            )
         lines = [f"Today ({today.isoformat()}), {self._label(pid)}:"]
         lines.append(f"Orders: {len(orders)}, fills: {fills}")
         lines += [
             f"- {r['side']} {r['quantity']:g} {r['ticker']} ({r['status']})"
             for r in orders[:MAX_ROWS]
         ]
-        last = pnl[-1] if pnl else None
-        if last is not None and last.day == today and last.daily_change is not None:
-            pct = f" ({last.daily_return:+.2%})" if last.daily_return is not None else ""
-            lines.append(f"P&L change: {last.daily_change:+,.2f}{pct}")
+        if headline is not None and headline.day == today and headline.change is not None:
+            pct = f" ({headline.change_pct:+.2%})" if headline.change_pct is not None else ""
+            lines.append(f"P&L change: {headline.change:+,.2f}{pct}")
         else:
             lines.append("No P&L for today yet.")
         return "\n".join(lines)

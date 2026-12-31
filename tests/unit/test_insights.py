@@ -297,3 +297,47 @@ def test_period_pnl_1d_matches_the_daily_pnl_gap_rule():
     points = [(date(2026, 9, 1), 100.0), (date(2026, 9, 24), 90.0)]
     rows = {r.period: r for r in period_pnl(points)}
     assert rows["1d"].change is None and rows["1d"].start_day is None
+
+
+# ---- REQ-BOOKS-PNL-4 and -17: a week is a week, and a deposit is no gain ---------
+
+
+def test_a_week_never_covers_twenty_six_days_and_a_deposit_is_never_a_gain():
+    """The book of the usability check (U-04): $10,000 on 4 December, no saved
+    value until $500 came in on the 30th. By hand: 10,500 - 10,000 - 500 = 0
+    made, and the last value before 23 December is 19 days older than it."""
+    points = [(date(2026, 12, 4), 10_000.0), (date(2026, 12, 30), 10_500.0)]
+    rows = {r.period: r for r in period_pnl(points, [Flow(date(2026, 12, 30), 500.0)])}
+    for period in ("1d", "1w", "1m", "3m", "ytd", "1y"):
+        assert rows[period].start_day is None, period
+        assert rows[period].gain is None and rows[period].change is None, period
+    since = rows["inception"]
+    assert (since.start_day, since.end_day) == (date(2026, 12, 4), date(2026, 12, 30))
+    assert since.change == pytest.approx(500.0) and since.net_flows == pytest.approx(500.0)
+    assert since.gain == pytest.approx(0.0) and since.twr == pytest.approx(0.0)
+
+
+def test_what_a_week_made_leaves_the_deposit_out():
+    """By hand: 1,000 grows 5% to 1,050. 500 comes in, 1,550 falls 2% to
+    1,519. Made: 50 - 31 = 19 = 1,519 - 1,000 - 500. Return: 1.05 x 0.98 - 1."""
+    points = [
+        (date(2026, 12, 23), 1_000.0),
+        (date(2026, 12, 29), 1_050.0),
+        (date(2026, 12, 30), 1_519.0),
+    ]
+    rows = {r.period: r for r in period_pnl(points, [Flow(date(2026, 12, 30), 500.0)])}
+    assert rows["1w"].start_day == date(2026, 12, 23)
+    assert rows["1w"].gain == pytest.approx(19.0)
+    assert rows["1w"].twr == pytest.approx(0.029)
+    assert rows["1d"].gain == pytest.approx(-31.0)
+
+
+@pytest.mark.parametrize(("days_before", "known"), [(0, True), (4, True), (5, False)])
+def test_every_period_start_is_at_most_a_long_weekend_old(days_before, known):
+    end = date(2027, 3, 1)
+    starts = {"1w": 7, "1m": 30, "3m": 91, "1y": 365, "ytd": (end - date(2026, 12, 31)).days}
+    for period, days in starts.items():
+        first = end - timedelta(days=days + days_before)
+        rows = {r.period: r for r in period_pnl([(first, 100.0), (end, 110.0)])}
+        assert (rows[period].gain is not None) is known, period
+        assert rows["inception"].gain == pytest.approx(10.0)
