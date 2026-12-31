@@ -599,6 +599,7 @@ class AssistantRuntime:
             steps=state.steps,
             metrics={
                 "ttft_ms": ttft_ms,
+                "first_answer_seconds": state.first_answer_seconds,
                 "load_ms": state.load_ms,
                 "prompt_tokens": state.prompt_tokens or None,
                 "completion_tokens": state.completion_tokens or None,

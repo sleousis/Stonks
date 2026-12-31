@@ -328,6 +328,7 @@ def _msg(r: Any) -> MessageRow:
 
 _TURN_COLUMNS = (
     "ttft_ms",
+    "first_answer_seconds",
     "load_ms",
     "prompt_tokens",
     "completion_tokens",
