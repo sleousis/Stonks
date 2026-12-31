@@ -76,6 +76,12 @@ describe('registerShellCommands', () => {
     expect(seq('g')?.path).toBe('/strategies?view=review');
   });
 
+  it('opens Price alerts, not Watchlists, for "price alert" (REQ-UX-NAV-14)', () => {
+    expect(best('price alert')).toBe('Price alerts');
+    expect(best('price alerts')).toBe('Price alerts');
+    expect(best('watchlist')).toBe('Watchlists');
+  });
+
   it('lists every page of the new structure, words without "Research" or "Insights"', () => {
     me.set(ADMIN);
     expect(labels()).toEqual(

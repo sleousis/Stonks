@@ -95,6 +95,11 @@ class PriceAlertView(BaseModel):
     expires_on: date | None = None
     #: The price and time the rule last checked, per ticker.
     last_seen: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    #: The last stored daily close of the rule's ticker and its day, so a new
+    #: rule shows where the price stands before its first check
+    #: (REQ-NOTIF-PRICE-17). Null for a watchlist and without a stored close.
+    last_close: float | None = None
+    last_close_on: date | None = None
     #: When the rule last fired (UTC), or None when it never has.
     last_fired_at: UtcDatetime | None = None
     #: How many times the rule has fired.
@@ -350,11 +355,37 @@ def _last_close(lake: Any, ticker: str) -> tuple[date, float] | None:
     return (day.date() if hasattr(day, "date") else day), float(row["close"])
 
 
+def _last_closes(context: AppContext, tickers: list[str]) -> dict[str, tuple[date, float]]:
+    """The last stored close of each ticker in one read. A lake that cannot
+    be read now leaves the alerts without it, never without the page."""
+    from stonks.store.bars import prices_relation
+
+    wanted = sorted(set(tickers))
+    if not wanted:
+        return {}
+    marks = ", ".join("?" for _ in wanted)
+    try:
+        with context.lake() as lake:
+            df = lake.sql(
+                f"SELECT ticker, max(date) AS day, arg_max(close, date) AS close"
+                f" FROM {prices_relation(lake, wanted)}"
+                f" WHERE ticker IN ({marks}) AND close IS NOT NULL GROUP BY ticker",
+                wanted,
+            )
+    except Exception as exc:
+        _log.warning("price_alerts.last_close_unavailable", error=type(exc).__name__)
+        return {}
+    return {
+        str(t): (d.date() if hasattr(d, "date") else d, float(c))
+        for t, d, c in zip(df["ticker"], df["day"], df["close"], strict=True)
+    }
+
+
 def _finish(
     context: AppContext, views: list[PriceAlertView], user_id: str, live_prices: str
 ) -> list[PriceAlertView]:
-    """Each alert on one ticker with the currency of its level, and every
-    alert with whether real-time prices check it too."""
+    """Each alert on one ticker with the currency of its level, and its
+    last close, and every alert with whether real-time prices check it too."""
     if live_prices in ("live", "no_symbols"):
         from stonks.streaming.access import may_use_live
 
@@ -362,9 +393,12 @@ def _finish(
             during_day = may_use_live(state, user_id, context.settings.streaming.source)
         for view in views:
             view.checked_during_day = during_day
+    closes = _last_closes(context, [v.ticker for v in views if v.ticker])
     units = quoted_currencies(context, [v.ticker for v in views if v.ticker])
     for view in views:
         view.currency = units.get(view.ticker) if view.ticker else None
+        if view.ticker and view.ticker in closes:
+            view.last_close_on, view.last_close = closes[view.ticker]
     return views
 
 

@@ -48,6 +48,7 @@ describe('nav items', () => {
     expect(tabs('Account')).toEqual([
       'Profile',
       'Notifications',
+      'Price alerts',
       "What's new",
       'Get set up',
       'Help',

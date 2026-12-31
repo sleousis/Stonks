@@ -31,6 +31,7 @@ import {
   isEventAlert,
   frequencyText,
   lastPrice,
+  lastPriceNote,
   levelText,
   targetText,
 } from './price-alert-text';
@@ -131,6 +132,22 @@ import { AssistantOrigin, assistantOrigins } from '../../shared/ui/assistant-ori
                 }
               </span>
             </ng-template>
+            <ng-template appCell="last_price" [appCellOf]="alerts.value()" let-a>
+              @if (price(a); as p) {
+                <span class="price-cell">
+                  {{ p }}
+                  @if (priceNote(a); as note) {
+                    <span class="rule words muted">{{ note }}</span>
+                  }
+                </span>
+              } @else {
+                <span class="muted words">{{
+                  a.target_kind === 'watchlist'
+                    ? ('One per ticker' | t)
+                    : ('No price stored yet' | t)
+                }}</span>
+              }
+            </ng-template>
             <ng-template appCell="last_fired" [appCellOf]="alerts.value()" let-a>
               @if (fired(a); as f) {
                 <time [attr.datetime]="f.datetime" [title]="f.full" aria-hidden="true">{{
@@ -206,7 +223,7 @@ import { AssistantOrigin, assistantOrigins } from '../../shared/ui/assistant-ori
       gap: var(--section-gap) var(--column-gap);
       min-width: 0;
       @include bp.from-desktop {
-        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+        grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
         align-items: start;
       }
     }
@@ -234,6 +251,17 @@ import { AssistantOrigin, assistantOrigins } from '../../shared/ui/assistant-ori
     /* Words in a figure column stay in the body face. */
     .words {
       font-family: var(--font-sans);
+    }
+    /* The price, with the day it is from under it. */
+    .price-cell {
+      display: inline-grid;
+      gap: 2px;
+      justify-items: end;
+    }
+    @include bp.phone {
+      .price-cell {
+        justify-items: start;
+      }
     }
     .switch {
       display: inline-flex;
@@ -312,7 +340,12 @@ export class PriceAlertsPage {
       currency: (a) => a.currency,
       mobile: 'figure',
       help: false,
-      missing: (a) => (isEventAlert(a) ? null : t('No price yet')),
+      missing: (a) =>
+        isEventAlert(a)
+          ? null
+          : a.target_kind === 'watchlist'
+            ? t('One per ticker')
+            : t('No price stored yet'),
     },
     {
       key: 'distance',
@@ -375,6 +408,12 @@ export class PriceAlertsPage {
       },
     ];
   }
+
+  protected price(a: PriceAlertView): string | null {
+    const price = lastPrice(a);
+    return price === null ? null : formatPrice(price, a.currency);
+  }
+  protected readonly priceNote = lastPriceNote;
 
   protected fired(a: PriceAlertView) {
     return a.last_fired_at ? formatAgoFull(a.last_fired_at) : null;

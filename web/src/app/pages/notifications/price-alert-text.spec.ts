@@ -4,6 +4,7 @@ import {
   conditionText,
   distanceToLevel,
   lastPrice,
+  lastPriceNote,
   levelText,
 } from './price-alert-text';
 
@@ -32,6 +33,15 @@ describe('price alert figures', () => {
   it('reads the last price a ticker alert saw', () => {
     expect(lastPrice(alert({ last_seen: SEEN }))).toBe(200);
     expect(lastPrice(alert())).toBeNull();
+  });
+
+  it('shows the last stored close, and says so, until the first check (REQ-NOTIF-PRICE-17)', () => {
+    const fresh = alert({ last_close: 200, last_close_on: '2026-04-01' });
+    expect(lastPrice(fresh)).toBe(200);
+    expect(distanceToLevel(fresh)).toBeCloseTo(0.25);
+    expect(lastPriceNote(fresh)).toBe('Close of 2026-04-01');
+    expect(lastPriceNote({ ...fresh, last_seen: SEEN })).toBeNull();
+    expect(lastPriceNote(alert())).toBeNull();
   });
 
   it('has no single last price for a watchlist alert', () => {

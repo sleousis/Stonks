@@ -33,6 +33,22 @@ def test_the_quote_shows_the_last_close_with_its_day(client, people):
     assert vic.status_code == 200
 
 
+def test_a_new_rule_shows_the_last_close_before_its_first_check(client, people):
+    """REQ-NOTIF-PRICE-17: never "No price yet" when a close is stored."""
+    alice = people["alice"]
+    body = {"condition": "crosses_above", "ticker": "UP.US", "level": 250}
+    made = client.post("/api/price-alerts", json=body, headers=alice["headers"])
+    assert made.status_code == 201, made.text
+    assert (made.json()["last_close"], made.json()["last_close_on"]) == (200.0, "2026-04-01")
+    none = {**body, "ticker": "NEW.US", "if_no_prices": "save"}
+    client.post("/api/price-alerts", json=none, headers=alice["headers"])
+    rows = client.get("/api/price-alerts", headers=alice["headers"]).json()["items"]
+    by_ticker = {r["ticker"]: r for r in rows}
+    assert by_ticker["UP.US"]["last_seen"] == {}
+    assert by_ticker["UP.US"]["last_close"] == 200.0
+    assert by_ticker["NEW.US"]["last_close"] is None
+
+
 def test_a_rule_on_a_ticker_without_closes_is_refused_by_default(client, people):
     alice = people["alice"]
     body = {"condition": "crosses_above", "ticker": "NEW.US", "level": 11}
