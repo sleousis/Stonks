@@ -15,6 +15,7 @@ NOT_A_VIEW = {
     "demo/demo.page.ts": "sample rows on the signed-out demo",
     "lab/factors/factor-sources.ts": "opens inside one row of another table",
     "lab/factors/tearsheet-result.ts": "a few fixed rows, repeated per group",
+    "lab/rankings/score-parts.ts": "opens inside one row of another table",
     "strategies/views/review-table.ts": "drawn several times on one page",
     "trades/execution-quality.ts": "drawn once per month",
     "going-live/live-preview-panel.html": "a preview made on request",
