@@ -3,18 +3,7 @@
 import type { RequestResult } from '../client';
 import { client } from '../client.gen';
 import type { Options } from '../sdk.gen';
-import type { CheckModelSwapData, CheckModelSwapErrors, CheckModelSwapResponses, GetModelCalibrationData, GetModelCalibrationErrors, GetModelCalibrationResponses, GetModelRetrainResultData, GetModelRetrainResultErrors, GetModelRetrainResultResponses, GetModelVersionHistoryData, GetModelVersionHistoryErrors, GetModelVersionHistoryResponses, ListModelCandidatesData, ListModelCandidatesErrors, ListModelCandidatesResponses, ListModelVersionsData, ListModelVersionsErrors, ListModelVersionsResponses, RejectModelVersionData, RejectModelVersionErrors, RejectModelVersionResponses, RollbackModelVersionData, RollbackModelVersionErrors, RollbackModelVersionResponses, StartModelRetrainData, StartModelRetrainErrors, StartModelRetrainResponses, SwapModelVersionData, SwapModelVersionErrors, SwapModelVersionResponses } from '../types.gen';
-
-/**
- * List Candidates
- *
- * Every candidate version running as a model book, across strategies.
- */
-export const listModelCandidates = <ThrowOnError extends boolean = false>(options?: Options<ListModelCandidatesData, ThrowOnError>): RequestResult<ListModelCandidatesResponses, ListModelCandidatesErrors, ThrowOnError> => (options?.client ?? client).get<ListModelCandidatesResponses, ListModelCandidatesErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/model-versions/candidates',
-    ...options
-});
+import type { CheckModelSwapData, CheckModelSwapErrors, CheckModelSwapResponses, GetModelCalibrationData, GetModelCalibrationErrors, GetModelCalibrationResponses, GetModelRetrainResultData, GetModelRetrainResultErrors, GetModelRetrainResultResponses, GetModelVersionHistoryData, GetModelVersionHistoryErrors, GetModelVersionHistoryResponses, ListModelVersionsData, ListModelVersionsErrors, ListModelVersionsResponses, RejectModelVersionData, RejectModelVersionErrors, RejectModelVersionResponses, RollbackModelVersionData, RollbackModelVersionErrors, RollbackModelVersionResponses, StartModelRetrainData, StartModelRetrainErrors, StartModelRetrainResponses, SwapModelVersionData, SwapModelVersionErrors, SwapModelVersionResponses } from '../types.gen';
 
 /**
  * Get Retrain Result

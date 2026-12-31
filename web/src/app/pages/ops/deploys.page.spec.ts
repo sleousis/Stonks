@@ -16,8 +16,8 @@ import {
   resultTone,
   resultWords,
   secondsText,
-  versionText,
 } from './deploy-labels';
+import { versionText } from '../../shared/version-text';
 
 const NOW = '2026-12-06T10:00:00Z';
 

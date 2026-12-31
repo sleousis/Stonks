@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import { PortfolioContextService } from '../core/portfolio/portfolio-context.service';
 import { allItems, unwrap } from './api-call';
+import { listOptionUnderlyings } from './generated/sdk/features.gen';
 import {
   getCoveredCallYields,
   getOptionChain,
@@ -13,7 +14,6 @@ import {
   listOptionRuns,
   listOptionStrategies,
   listOptionStructures,
-  listOptionUnderlyings,
   startOptionPaperRun,
   startOptionsBacktest,
   stopOptionRun,

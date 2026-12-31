@@ -3,9 +3,9 @@ import { Injectable } from '@angular/core';
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
 import { listIntradaySnapshots } from './generated/sdk/risk.gen';
+import { getStreamStatus } from './generated/sdk/features.gen';
 import {
   getEngineControl,
-  getStreamStatus,
   listEngineBooks,
   listEngineHistory,
   startEngine,

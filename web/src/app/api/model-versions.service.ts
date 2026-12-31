@@ -1,12 +1,12 @@
 import { Injectable } from '@angular/core';
 
 import { allItems, unwrap } from './api-call';
+import { listModelCandidates } from './generated/sdk/features.gen';
 import {
   checkModelSwap,
   getModelCalibration,
   getModelRetrainResult,
   getModelVersionHistory,
-  listModelCandidates,
   listModelVersions,
   rejectModelVersion,
   rollbackModelVersion,

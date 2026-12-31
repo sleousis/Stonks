@@ -3,7 +3,7 @@
 import type { RequestResult } from '../client';
 import { client } from '../client.gen';
 import type { Options } from '../sdk.gen';
-import type { EvaluateOptionRunsData, EvaluateOptionRunsErrors, EvaluateOptionRunsResponses, GetCoveredCallYieldsData, GetCoveredCallYieldsErrors, GetCoveredCallYieldsResponses, GetOptionChainData, GetOptionChainErrors, GetOptionChainResponses, GetOptionPayoffData, GetOptionPayoffErrors, GetOptionPayoffResponses, GetOptionRunData, GetOptionRunErrors, GetOptionRunResponses, GetOptionsBacktestResultData, GetOptionsBacktestResultErrors, GetOptionsBacktestResultResponses, GetOptionVolatilityData, GetOptionVolatilityErrors, GetOptionVolatilityResponses, ListOptionRunsData, ListOptionRunsErrors, ListOptionRunsResponses, ListOptionStrategiesData, ListOptionStrategiesErrors, ListOptionStrategiesResponses, ListOptionStructuresData, ListOptionStructuresErrors, ListOptionStructuresResponses, ListOptionUnderlyingsData, ListOptionUnderlyingsErrors, ListOptionUnderlyingsResponses, StartOptionPaperRunData, StartOptionPaperRunErrors, StartOptionPaperRunResponses, StartOptionsBacktestData, StartOptionsBacktestErrors, StartOptionsBacktestResponses, StopOptionRunData, StopOptionRunErrors, StopOptionRunResponses } from '../types.gen';
+import type { EvaluateOptionRunsData, EvaluateOptionRunsErrors, EvaluateOptionRunsResponses, GetCoveredCallYieldsData, GetCoveredCallYieldsErrors, GetCoveredCallYieldsResponses, GetOptionChainData, GetOptionChainErrors, GetOptionChainResponses, GetOptionPayoffData, GetOptionPayoffErrors, GetOptionPayoffResponses, GetOptionRunData, GetOptionRunErrors, GetOptionRunResponses, GetOptionsBacktestResultData, GetOptionsBacktestResultErrors, GetOptionsBacktestResultResponses, GetOptionVolatilityData, GetOptionVolatilityErrors, GetOptionVolatilityResponses, ListOptionRunsData, ListOptionRunsErrors, ListOptionRunsResponses, ListOptionStrategiesData, ListOptionStrategiesErrors, ListOptionStrategiesResponses, ListOptionStructuresData, ListOptionStructuresErrors, ListOptionStructuresResponses, StartOptionPaperRunData, StartOptionPaperRunErrors, StartOptionPaperRunResponses, StartOptionsBacktestData, StartOptionsBacktestErrors, StartOptionsBacktestResponses, StopOptionRunData, StopOptionRunErrors, StopOptionRunResponses } from '../types.gen';
 
 /**
  * Start Backtest
@@ -171,17 +171,6 @@ export const listOptionStrategies = <ThrowOnError extends boolean = false>(optio
 export const listOptionStructures = <ThrowOnError extends boolean = false>(options?: Options<ListOptionStructuresData, ThrowOnError>): RequestResult<ListOptionStructuresResponses, ListOptionStructuresErrors, ThrowOnError> => (options?.client ?? client).get<ListOptionStructuresResponses, ListOptionStructuresErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/options/structures',
-    ...options
-});
-
-/**
- * List Underlyings
- *
- * Underlyings with stored option chains, and the days they cover.
- */
-export const listOptionUnderlyings = <ThrowOnError extends boolean = false>(options?: Options<ListOptionUnderlyingsData, ThrowOnError>): RequestResult<ListOptionUnderlyingsResponses, ListOptionUnderlyingsErrors, ThrowOnError> => (options?.client ?? client).get<ListOptionUnderlyingsResponses, ListOptionUnderlyingsErrors, ThrowOnError>({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/api/options/underlyings',
     ...options
 });
 

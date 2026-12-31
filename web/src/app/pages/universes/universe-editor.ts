@@ -19,7 +19,8 @@ import { ToastService } from '../../core/notify/toast.service';
 import { formatNumber } from '../../core/format/format';
 import { DataCoverageService } from '../../shared/ui/data-plan-note';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
-import { SOURCE_LABELS, exchangeLabel as exchangeName } from '../data/data-labels';
+import { SOURCE_LABELS } from '../../shared/source-label';
+import { exchangeLabel as exchangeName } from '../data/data-labels';
 import { ScreenFilters } from '../screener/screen-filters';
 import {
   ASSET_CLASSES,

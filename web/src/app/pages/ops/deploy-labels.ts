@@ -1,4 +1,4 @@
-import type { BrokerInfo, HistoryRecord, VersionView } from '../../api/models';
+import type { BrokerInfo, HistoryRecord } from '../../api/models';
 import type { ConfirmOptions } from '../../core/confirm/confirm.service';
 import { msg, t } from '../../core/i18n/translate';
 import type { PillTone } from '../../shared/ui/status-pill';
@@ -75,14 +75,6 @@ export function releaseText(
   const pr = ref.pr ? `#${ref.pr}` : '';
   const title = ref.title ? ` ${ref.title}` : '';
   return pr ? `${pr}${title} (${short})` : `${short}${title}`;
-}
-
-/** "Stonks 1.0.0 · abc1234 (#112)" for the footer and the Health page. */
-export function versionText(v: VersionView | null | undefined): string {
-  if (!v) return '';
-  const parts = [`Stonks ${v.version}`];
-  if (v.short_sha) parts.push(v.pr ? `${v.short_sha} (#${v.pr})` : v.short_sha);
-  return parts.join(' · ');
 }
 
 /** A duration in seconds as "45 s", "12 min", "3.5 h", or a dash. */

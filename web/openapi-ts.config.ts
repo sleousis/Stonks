@@ -3,6 +3,16 @@ import { defineConfig } from '@hey-api/openapi-ts';
 // Generates the typed REST client from the checked-in contract (openapi.json).
 // Regenerate with `npm run api:generate` after the backend refreshes the
 // contract (`uv run python -m stonks.api.openapi`). Never edit the output.
+
+/** Asked by the menu on every visit (api/features.service.ts): kept apart from
+ * their tags, whose other calls belong to one page. */
+const FEATURE_READS = new Set([
+  'getAssistantStatus',
+  'getStreamStatus',
+  'listModelCandidates',
+  'listOptionUnderlyings',
+]);
+
 export default defineConfig({
   input: './openapi.json',
   // Raw generator output, no formatter pass (prettier/eslint ignore this
@@ -21,6 +31,7 @@ export default defineConfig({
       '~hooks': {
         symbols: {
           getFilePath: (symbol) => {
+            if (FEATURE_READS.has(symbol.name)) return 'sdk/features';
             const tag = (symbol.meta?.['tags'] as string[] | undefined)?.[0];
             return tag ? `sdk/${tag.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}` : undefined;
           },
