@@ -577,6 +577,12 @@ Factors (`pages/lab/factors/`, `api/factors.service.ts`):
   box filters the loaded list on the page.
 - `/lab/factors/:id` shows one factor: what it measures, why it should
   work, direction, warm-up and its formula, with "Edit as a formula".
+- `/lab/factors/bench` compares many factors on the same names
+  (`bench/`). You pick sets of factors, formulas of your own, a universe
+  and a window that ends before the lockbox. The form says how many tries
+  it costs. The result is one table with three views (look-ahead, year by
+  year, after costs), pills that filter by what happened, and the factors
+  that make the same bet. `?job=` opens a comparison that ran before.
 - `/lab/factors/formula?expression=` is the formula workbench.
   `<app-formula-editor>` checks the formula with `POST /api/factors/check`
   as you type (a short pause first, at most two checks a second, and only

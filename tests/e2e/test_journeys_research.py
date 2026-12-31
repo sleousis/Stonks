@@ -2,6 +2,7 @@
 
 - a trader finds a factor in the library, reads it, ranks names by it on a
   date, and checks a formula of their own,
+- a trader compares many factors at once and can open the comparison again,
 - the research sessions page explains how sessions start when there are none.
 
 Each test runs on desktop and on a 375px phone (the ``viewport`` fixture).
@@ -91,3 +92,34 @@ def test_research_sessions_start_empty_with_a_start_form(browse, stack, viewport
     expect(page.get_by_text("No research sessions yet")).to_be_visible()
     v.check_page("research-sessions")
     v.guard.assert_clean()
+
+
+def test_a_trader_compares_many_factors(browse, stack, viewport):
+    """REQ-UNIV-FAC-21: the comparison is a job with its own link. Three
+    names are too few to judge a factor, and the page says so."""
+    v: Visit = browse(stack.trader)
+    universe = f"few_{viewport}"
+    body = {"id": universe, "kind": "list", "name": universe, "spec": {"tickers": list(EQUITIES)}}
+    made = v.api("POST", "/api/universes", data=body)
+    assert made.ok, made.text()
+    page = v.go("/lab/factors")
+    page.get_by_role("link", name="Compare factors").click()
+    expect(page.get_by_role("heading", level=1, name="Compare factors")).to_be_visible()
+    expect(page.get_by_label("Well-known signals")).to_be_checked()
+    v.check_page("factor-bench")
+    v.check_touch_targets("factor-bench")
+
+    page.get_by_role("button", name="Compare the factors").click()
+    expect(page.get_by_text("Pick a universe.")).to_be_visible()
+    page.locator("#fb-universe").select_option(universe)
+    page.locator("#fb-start").fill(
+        stack.market_end.replace(year=stack.market_end.year - 1).isoformat()
+    )
+    page.locator("#fb-end").fill(stack.market_end.isoformat())
+    page.get_by_role("button", name="Compare the factors").click()
+    expect(page).to_have_url(re.compile(r"\?job="))
+    result = page.locator("app-bench-result")
+    expect(result).to_contain_text("Not enough data to compare factors", timeout=60_000)
+
+    page.reload()
+    expect(result).to_contain_text("Not enough data to compare factors")

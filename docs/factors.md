@@ -211,7 +211,7 @@ On unchanged data and code it prints `same numbers`. When a vendor changed its d
 
 ## The factor bench
 
-The bench scores many factors at once on one universe and window, and says which still work.
+The bench scores many factors at once on one universe and window, and says which still work. In the console it is **Compare factors** (`/lab/factors/bench`), where it runs as a job with progress and Cancel.
 
 ```bash
 uv run stonks factors bench classic,published,setups --universe-id sp500 \
@@ -237,7 +237,18 @@ flowchart LR
 
 The default factors are `classic,fundamentals,published,setups`. `all` benches the whole library. For a factor with a source the bench also shows its IC after publication.
 
-Every factor benched is one trial in the trial ledger, in the research family `factor_bench` (P2). The count of factors ever looked at survives across runs, so a later test can deflate for it. `--no-record` skips the ledger for a dry look.
+The result also shows, for every factor:
+
+- **The score by horizon** (`--horizons`, default 1, 5, 21 and 63 bars). A score is the mean IC turned by the factor's direction, so above 0 it worked as it claims. Only the main horizon is tested and labelled. The others are there to read, not to pick from.
+- **The score by year**, at the main horizon.
+- **The yearly return before and after costs** of the best fifth of the names less the worst fifth, with the backtest's own spread and fees.
+- **The factors most like it.** Likeness is the mean correlation of two factors' ranks on up to 60 dates. Factors at 0.7 or more stand under the best of them, because they make the same bet.
+
+A factor that cannot be computed on these names gets `n/a` with a reason, and the rest still run. One bench takes at most 400 factors.
+
+**It stops at the lockbox.** The window is cut to end the day before the lab's lockbox, and the result says so. A window that starts inside it is refused. The command line keeps to the same rule.
+
+Every factor benched is one trial in the trial ledger, in the research family `factor_bench` (P2). The count of factors ever looked at survives across runs, so a later test can deflate for it. `--no-record` skips the ledger for a dry look. When the ledger cannot be written, the result still returns and says that its tries were not counted. A cancelled bench counts nothing.
 
 ## Values at a date
 
@@ -461,12 +472,13 @@ Two more rules keep it point in time (22.10):
 | `GET`, `POST /api/factors/rankings`, `GET`, `PATCH`, `DELETE /api/factors/rankings/{id}` | `list_ranking_systems`, `create_ranking_system`, `get_ranking_system`, `update_ranking_system`, `delete_ranking_system` |
 | `GET /api/factors/rankings/{id}/versions` | `list_ranking_versions` |
 | `POST /api/factors/rankings/{id}/scores` | `get_ranking_scores` |
-| `POST /api/factors/rankings/{id}/scores/jobs`, `GET /api/factors/rankings/{id}/scores/jobs/{job_id}/result` | none, for big universes |
-| `POST /api/factors/rankings/{id}/explain` | `explain_ranking_score` |
+| `POST /api/factors/rankings/{id}/scores/jobs`, `GET /api/factors/rankings/{id}/scores/jobs/{job_id}/result` | `get_ranking_scores` starts it when needed |
+| `POST /api/factors/rankings/{id}/explain`, and `.../explain/jobs` for a big universe | `explain_ranking_score` |
+| `POST /api/factors/bench`, `GET /api/factors/bench/{job_id}/result` | `run_factor_bench` |
 | `POST /api/factors/rank-tests`, `GET /api/factors/rank-tests/{job_id}/result` | `run_rank_test` |
 | `GET`, `POST /api/factors/ranking-models`, `GET`, `DELETE /api/factors/ranking-models/{id}`, `POST /api/factors/ranking-models/{id}/train` | `list_ranking_models`, `create_ranking_model`, `delete_ranking_model`, `train_ranking_model` |
 
-Reads need `data.read`. Tear sheets, rank tests and model training are jobs and need `lab.run`, and so does saving, changing or deleting a ranking system or a ranking model.
+Reads need `data.read`. Tear sheets, the bench, rank tests and model training are jobs and need `lab.run`, and so does saving, changing or deleting a ranking system or a ranking model.
 
 Values on a date cover at most 5,000 names. Above `[factors] values_job_tickers` (1,000) names, or after `request_seconds` (2), the request answers 409 `needs_job`. The same values then run as the `factor_values` job, which shows progress and can be cancelled. The console and the MCP tool do this by themselves.
 

@@ -118,6 +118,7 @@ function mediaSignal(query: string): Signal<boolean> {
         'Factors rank names by a number per day. Test one before any strategy trades it.' | t
       "
     >
+      <a actions class="btn" routerLink="/lab/factors/bench">{{ 'Compare factors' | t }}</a>
       <a actions class="btn" [routerLink]="['/lab/factors', formulaRoute]">{{
         'Write a formula' | t
       }}</a>

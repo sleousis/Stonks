@@ -63,6 +63,7 @@ RESULT_ROUTES: dict[str, str] = {
     "tick": "/api/ticks/jobs/{id}/result",
     "signal_ic": "/api/lab/signal-ic/{id}/result",
     "factor_tearsheet": "/api/factors/tearsheets/{id}/result",
+    "factor_bench": "/api/factors/bench/{id}/result",
     "factor_rank_test": "/api/factors/rank-tests/{id}/result",
     "factor_values": "/api/factors/values/jobs/{id}/result",
     "screen_run": "/api/screener/jobs/{id}/result",

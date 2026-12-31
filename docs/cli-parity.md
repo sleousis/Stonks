@@ -23,6 +23,7 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks cash-flows reverse` | `POST /api/portfolios/{portfolio_id}/cash-flows/{flow_id}/reverse` |
 | `stonks chat` | `POST /api/assistant/conversations`, `PATCH /api/assistant/conversations/{conversation_id}`, `DELETE /api/assistant/conversations/{conversation_id}`, `PUT /api/assistant/conversations/{conversation_id}/seen`, `POST /api/assistant/conversations/{conversation_id}/messages`, `POST /api/assistant/conversations/{conversation_id}/queue/return`, `POST /api/assistant/conversations/{conversation_id}/queue/release`, `POST /api/assistant/turns/{turn_id}/stop`, `POST /api/assistant/turns/{turn_id}/resume` |
 | `stonks data quarantine release` | `POST /api/data/quarantine/{bar_id}/release` |
+| `stonks factors bench` | `POST /api/factors/bench` |
 | `stonks factors ranking delete` | `DELETE /api/factors/rankings/{ranking_id}` |
 | `stonks factors ranking save` | `POST /api/factors/rankings` |
 | `stonks factors ranking-model delete` | `DELETE /api/factors/ranking-models/{model_id}` |
@@ -133,7 +134,6 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks backup offsite fetch` | It writes a backup to a folder on the server. |
 | `stonks backup restore-snapshot` | It fills a new data folder on the server before an app runs there. |
 | `stonks db init` | The app migrates both databases itself when it starts. |
-| `stonks factors bench` | It only counts its trials in the ledger. The app has no bench job yet. |
 | `stonks factors rank-gap` | It only counts its two runs in the ledger. The app has no job for it yet. |
 | `stonks halts drill` | It works on a scratch copy and a simulated broker, so nothing real stops. |
 | `stonks ideas run` | It tests the shipped ideas on a copy of the lake. The results are files of the source code. |
@@ -299,6 +299,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/deploy/notice` | - |
 | `POST /api/deploys/commands` | - |
 | `POST /api/deploys/rollback` | - |
+| `POST /api/factors/bench` | `stonks factors bench` |
 | `POST /api/factors/check` | - |
 | `POST /api/factors/rank-tests` | `stonks factors ranktest` |
 | `POST /api/factors/ranking-models` | `stonks factors ranking-model save` |
@@ -308,6 +309,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `DELETE /api/factors/rankings/{ranking_id}` | `stonks factors ranking delete` |
 | `PATCH /api/factors/rankings/{ranking_id}` | - |
 | `POST /api/factors/rankings/{ranking_id}/explain` | - |
+| `POST /api/factors/rankings/{ranking_id}/explain/jobs` | - |
 | `POST /api/factors/rankings/{ranking_id}/scores` | - |
 | `POST /api/factors/rankings/{ranking_id}/scores/jobs` | - |
 | `POST /api/factors/sources` | - |

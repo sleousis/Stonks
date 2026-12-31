@@ -180,6 +180,15 @@ describe('RankingPage', () => {
       case 'GET /api/factors/rankings/rks_1a@2/scores/jobs/rs-1/result':
         return req.flush(SCORES);
       case 'POST /api/factors/rankings/rks_1a@2/explain':
+        if (needsJob)
+          return req.flush(
+            { status: 409, code: 'needs_job', detail: 'Run it as a background job.' },
+            { status: 409, statusText: 'Conflict' },
+          );
+        return req.flush(EXPLAINED);
+      case 'POST /api/factors/rankings/rks_1a@2/explain/jobs':
+        return req.flush(job('ex-1', 'ranking_explain', { status: 'queued', progress: 0 }));
+      case 'GET /api/factors/rankings/rks_1a@2/explain/jobs/ex-1/result':
         return req.flush(EXPLAINED);
       case 'POST /api/factors/rank-tests':
         return req.flush(job('rt-1', 'factor_rank_test', { status: 'queued', progress: 0 }));
@@ -355,6 +364,17 @@ describe('RankingPage', () => {
     await press(panel('Who comes first'), 'Rank the names');
     expect(panel('Who comes first').textContent).toContain('2 names on');
     expect(sent['POST /api/factors/rankings/rks_1a@2/scores/jobs']).toBeDefined();
+
+    // the parts of one score in it need the background too
+    panel('Who comes first').querySelector<HTMLButtonElement>('button.row-toggle')!.click();
+    await settle();
+    expect(sent['POST /api/factors/rankings/rks_1a@2/explain/jobs']).toMatchObject({
+      ticker: 'AAA.US',
+      universe_id: 'sp40',
+    });
+    expect(panel('Who comes first').textContent).toContain(
+      'The points add up to the score of 100.',
+    );
   });
 
   it('tests the ranking by its version and reads both halves', async () => {

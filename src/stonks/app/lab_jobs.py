@@ -52,6 +52,7 @@ _log = get_logger("stonks.app.lab_jobs")
 #: retention rule (REQ-LAB-PERF-6).
 LAB_RESULT_KINDS: tuple[str, ...] = (
     "backtest",
+    "factor_bench",
     "lab_run",
     "lab_sweep",
     "lab_verify",
@@ -69,6 +70,7 @@ FINISH_NOTICE_KINDS: dict[str, str] = {
     "backtest": "backtest",
     "backup": "backup",
     "calendars_refresh": "calendar update",
+    "factor_bench": "factor bench",
     "factor_rank_test": "rank test",
     "factor_tearsheet": "factor report",
     "factor_values": "factor values",
@@ -81,6 +83,7 @@ FINISH_NOTICE_KINDS: dict[str, str] = {
     "model_retrain": "model retraining",
     "options_backtest": "options backtest",
     "ranking_model_train": "ranking model training",
+    "ranking_explain": "score breakdown",
     "ranking_scores": "ranked list",
     "screen_run": "screen",
     "signal_ic": "signal check",
@@ -239,7 +242,11 @@ def finish_event(job: Job, *, threshold_seconds: float) -> Event | None:
         audience=Audience.users(job.owner_id),
         dedupe_key=f"lab_finished:{job.id}",
         # Written out, so tests/unit/test_notify_deep_links.py reads both pages.
-        deep_link=f"/lab?job={ref}" if job.kind in _LAB_PAGE_KINDS else f"/ops/jobs?job={ref}",
+        deep_link=f"/lab?job={ref}"
+        if job.kind in _LAB_PAGE_KINDS
+        else f"/lab/factors/bench?job={ref}"
+        if job.kind == "factor_bench"
+        else f"/ops/jobs?job={ref}",
     )
 
 
