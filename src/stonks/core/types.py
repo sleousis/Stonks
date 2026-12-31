@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 
 from stonks.core.entries import PositionEntry
@@ -132,6 +132,10 @@ class Portfolio:
     #: for a stock stored in pence and a book in pounds, times any FX rate.
     #: Set with ``entries``. A ticker left out counts as 1 (:meth:`unit`).
     price_units: Mapping[str, float] | None = field(default=None, compare=False, repr=False)
+    #: The last day before today on which this book could decide, set by
+    #: whoever runs the book. A calendar rhythm makes up a period end no run
+    #: saw (``features.rhythm.is_due``). ``None``: the caller does not say.
+    last_decided: date | None = field(default=None, compare=False, repr=False)
 
     def unit(self, ticker: str) -> float:
         """What a price a strategy read from the lake (an ATR, a stop level)

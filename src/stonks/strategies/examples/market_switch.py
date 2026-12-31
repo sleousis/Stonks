@@ -232,7 +232,8 @@ class MarketSwitch(BaseStrategy):
     def param_metadata(self) -> dict[str, int]:
         p = self.params
         bars = max(
-            _question_bars(self._build_question()),
+            self._build_question().history_bars(),
+            1,
             int(p["strongest_days"]) if int(p["strongest"]) else 0,
             VOLATILITY_BARS if p["how_much"] == "calmer" else 0,
         )
@@ -404,13 +405,3 @@ def _one_currency(names: Sequence[str]) -> bool:
 
     units = {minimal_profile(t).currency for t in names}
     return len(units) == 1 and None not in units
-
-
-def _question_bars(question: RegimeCondition) -> int:
-    """Daily bars the question needs before it has an answer."""
-    fields = question.model_dump()
-    if "window" in fields:  # a year of volatilities to compare with
-        return 252 + int(fields["window"])
-    if "ema" in fields:
-        return 5 * int(fields["ema"])
-    return int(fields.get("sma") or fields.get("days") or 1)
