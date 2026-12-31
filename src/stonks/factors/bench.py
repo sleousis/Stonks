@@ -413,8 +413,9 @@ def _by_year(ic: pd.Series, turn: int) -> list[BenchYear]:
     known = ic.dropna()
     years = pd.DatetimeIndex(known.index).year
     return [
-        BenchYear(int(year), len(one), float(one.mean()) * turn)
-        for year, one in known.groupby(years)
+        BenchYear(year, len(one), float(one.mean()) * turn)
+        for year in sorted({int(y) for y in years})
+        if len(one := known[years == year])
     ]
 
 

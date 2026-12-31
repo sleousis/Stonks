@@ -12,7 +12,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { FactorsService } from '../../../../api/factors.service';
 import { JobsApiService } from '../../../../api/jobs-api.service';
@@ -59,6 +59,7 @@ const RECENT = 10;
     LabNav,
     LoadingState,
     PageHeader,
+    RouterLink,
     TableCell,
     TranslatePipe,
   ],
@@ -159,9 +160,9 @@ const RECENT = 10;
             density="compact"
           >
             <ng-template appCell="factors" [appCellOf]="earlier()" let-row>
-              <button type="button" class="btn-link open" (click)="show(row.id)">
-                {{ factorsOf(row) }}
-              </button>
+              <a class="table-link cell-link" [routerLink]="[]" [queryParams]="{ job: row.id }">{{
+                factorsOf(row)
+              }}</a>
             </ng-template>
           </app-data-table>
         </div>
@@ -170,17 +171,14 @@ const RECENT = 10;
   `,
   styleUrl: '../../ledger.page.scss',
   styles: `
-    @use 'breakpoints' as bp;
     .panel-body {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: var(--space-4);
     }
-    .open {
-      text-align: left;
-      overflow-wrap: anywhere;
-      @include bp.phone {
-        min-height: var(--touch-min);
-      }
+    :host > .panel + .panel,
+    :host > .panel + app-error-state {
+      margin-top: var(--section-gap);
     }
   `,
 })
@@ -227,9 +225,19 @@ export class FactorBenchPage {
   );
 
   constructor() {
+    let first = true;
     effect(() => {
       const id = this.job();
-      untracked(() => (id ? void this.follow(id) : this.run.clear()));
+      untracked(() => {
+        if (id) void this.follow(id);
+        else this.run.clear();
+        // A comparison picked on the page shows under the form: move there.
+        if (id && !first)
+          afterNextRender(() => document.getElementById('fb-result-title')?.focus(), {
+            injector: this.injector,
+          });
+        first = false;
+      });
     });
   }
 
@@ -242,20 +250,14 @@ export class FactorBenchPage {
   protected async start(body: FactorBenchRequest): Promise<void> {
     this.starting.set(true);
     try {
-      await this.show((await this.factors.startBench(body)).id);
+      const { id } = await this.factors.startBench(body);
+      // The link names the comparison, so a reload or a shared tab finds it again.
+      await this.router.navigate([], { relativeTo: this.route, queryParams: { job: id } });
     } catch {
       return; // toasted by the error interceptor
     } finally {
       this.starting.set(false);
     }
-  }
-
-  /** The link names the comparison, so a reload or a shared tab finds it again. */
-  protected async show(id: string): Promise<void> {
-    await this.router.navigate([], { relativeTo: this.route, queryParams: { job: id } });
-    afterNextRender(() => document.getElementById('fb-result-title')?.focus(), {
-      injector: this.injector,
-    });
   }
 
   protected async cancel(jobId: string): Promise<void> {

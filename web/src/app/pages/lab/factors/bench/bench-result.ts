@@ -214,6 +214,11 @@ interface LabelPill {
   `,
   styles: `
     @use 'breakpoints' as bp;
+    /* One track that can shrink: the pills scroll inside it on a phone. */
+    :host,
+    section {
+      grid-template-columns: minmax(0, 1fr);
+    }
     :host {
       display: grid;
       gap: var(--space-6);
@@ -256,6 +261,11 @@ interface LabelPill {
       align-items: center;
       justify-content: space-between;
       gap: var(--space-3) var(--space-5);
+      min-width: 0;
+      > * {
+        min-width: 0;
+        max-width: 100%;
+      }
     }
     .own {
       overflow-wrap: anywhere;
@@ -509,15 +519,13 @@ export class BenchResultView {
 
 const figure = (label: string, text: string): DetailItem => ({ label, text, figure: true });
 
-const signed = (v: number, digits: number) => `${v > 0 ? '+' : ''}${formatNumber(v, { digits })}`;
-
 function scoreText(v: number | null | undefined): string {
-  return v == null ? numOrNa(v) : signed(v, 3);
+  return v == null ? numOrNa(v) : formatNumber(v, { digits: 3, fixed: true, signed: true });
 }
 
 /** 1 is the same order, -1 the opposite one. */
 function likenessText(n: BenchNearView): string {
-  return formatNumber(n.likeness, { digits: 2 });
+  return formatNumber(n.likeness, { digits: 2, fixed: true });
 }
 
 /** The fields every score column shares. */

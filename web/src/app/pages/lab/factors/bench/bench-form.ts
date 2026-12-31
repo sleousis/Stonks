@@ -22,7 +22,7 @@ import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
 import { PermissionNote } from '../../../../shared/ui/permission-note';
 import { LabLockboxState } from '../../lockbox-state.service';
 import { BasketPicker } from '../basket-picker';
-import { defaultBasket, defaultFactorRunForm } from '../factor-requests';
+import { RESEARCH_SETS, defaultBasket, defaultFactorRunForm } from '../factor-requests';
 import {
   type BenchForm,
   DEFAULT_SETS,
@@ -49,7 +49,7 @@ import {
       >
         <legend>{{ 'Factors to compare' | t }}</legend>
         <div class="set-list">
-          @for (s of sets(); track s.name) {
+          @for (s of shownSets(); track s.name) {
             <label class="check set">
               <input
                 type="checkbox"
@@ -265,6 +265,12 @@ export class BenchFormView {
 
   /** The library's sets with how many factors each has. */
   readonly sets = input.required<readonly FactorSetView[]>();
+  /** The sets picked at the start come first, the big research set last. */
+  protected readonly shownSets = computed(() => {
+    const place = (s: FactorSetView) =>
+      DEFAULT_SETS.includes(s.name) ? 0 : RESEARCH_SETS.includes(s.name) ? 2 : 1;
+    return [...this.sets()].sort((a, b) => place(a) - place(b));
+  });
   readonly universes = input<readonly UniverseView[]>([]);
   readonly universesReady = input(false);
   readonly watchlists = input<readonly WatchlistView[]>([]);

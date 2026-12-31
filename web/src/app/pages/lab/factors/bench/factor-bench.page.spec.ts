@@ -195,7 +195,11 @@ describe('FactorBenchPage', () => {
     const params = { factors: 'classic, setups', universe_id: 'sp40', horizon: 5 };
     earlier = [job('fb-1', 'factor_bench', { params: { ...params } })];
     await open();
-    button('Well-known signals, Chart setups').click();
+    const link = [...el.querySelectorAll('a')].find((a) =>
+      a.textContent!.includes('Well-known signals, Chart setups'),
+    )!;
+    expect(link.getAttribute('href')).toContain('job=fb-1');
+    fixture.componentRef.setInput('job', 'fb-1');
     await settle();
     expect(el.textContent).toContain('1 of 5 factors worked');
     expect(el.textContent).not.toContain('Earlier comparisons');
