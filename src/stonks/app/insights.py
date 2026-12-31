@@ -37,6 +37,7 @@ from stonks.app.serialize import UtcDatetime, finite
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.core.clock import SYSTEM_CLOCK
+from stonks.core.interval import Interval
 from stonks.fx import FxRates, RatesUsed, load_fx_rates
 from stonks.fx.units import major_unit
 from stonks.fx.used import day_range
@@ -79,6 +80,8 @@ from stonks.production.pnl import (
 )
 from stonks.store.bars import prices_relation
 from stonks.store.fills import AS_TRADED
+from stonks.store.pit import WHOLE_LAKE, PitSession
+from stonks.strategies._common import decision_interval
 
 _log = get_logger("stonks.app.insights")
 
@@ -627,7 +630,15 @@ class InsightsService:
                     skipped.append(handle.id)
         with self._ctx.lake() as lake:
             as_of = self._last_price_day(lake, tickers)
-            rows = strategy_agreement(book, strategies, as_of, lake)
+            # one view for every strategy, so each series is read once and
+            # nothing after the day shown is seen. It lists every name, as a
+            # holding need not be in the daily run's universe.
+            view = lake
+            if as_of is not None:
+                session = PitSession(lake, listed=WHOLE_LAKE)
+                view = session.at(as_of, decision_interval=Interval.DAY_1)
+            with decision_interval(Interval.DAY_1):
+                rows = strategy_agreement(book, strategies, as_of, view)
         return AgreementView(
             portfolio_id=portfolio_id,
             as_of=as_of,
