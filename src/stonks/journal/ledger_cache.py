@@ -142,6 +142,9 @@ class TradeCache:
         built = build()
         with self._lock:
             self.builds += 1
+            # a big book's trades take tens of megabytes: none outlives its use
+            for old in [k for k, v in self._books.items() if now - v.built_at >= KEEP_TRADES]:
+                del self._books[old]
             self._books[key] = _Trades(ledger, basis, now, tuple(built))
             self._books.move_to_end(key)
             while len(self._books) > self._max:

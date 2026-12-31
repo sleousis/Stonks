@@ -1345,13 +1345,18 @@ class JournalService:
                 )
             ]
 
-        trades = TRADES.trades(
-            (str(self._context.settings.state.path), portfolio_id, bars_of),
-            kept,
-            (ledger.fills, _content_of(bars), foreign, marks),
-            now,
-            build,
-        )
+        if isinstance(bars_of, int):
+            # one trade's view: a copy of the whole book per trade opened
+            # would push the lists out and fill the memory
+            trades = build()
+        else:
+            trades = TRADES.trades(
+                (str(self._context.settings.state.path), portfolio_id, bars_of),
+                kept,
+                (ledger.fills, _content_of(bars), foreign, marks),
+                now,
+                build,
+            )
         series: dict[int, Literal["paper", "live"]] = {
             t.trade_id: series_of(segments, t.entry_at.date()).kind for t in trades
         }

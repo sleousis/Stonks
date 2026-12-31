@@ -128,3 +128,13 @@ def test_built_trades_are_kept_for_a_minute_and_the_same_inputs():
     assert builds(at=now + timedelta(seconds=101)) == 1  # over a minute later
     assert builds(basis=("new bars",), at=now + timedelta(seconds=102)) == 1
     assert builds(ledger=other, basis=("new bars",), at=now + timedelta(seconds=103)) == 1
+
+
+def test_trades_past_their_minute_leave_the_memory():
+    cache = TradeCache()
+    now = datetime(2026, 3, 2, 12, tzinfo=UTC)
+    ledger = Ledger(fills=())
+    cache.trades("old", ledger, (), now, list)
+    cache.trades("recent", ledger, (), now + timedelta(seconds=30), list)
+    cache.trades("new", ledger, (), now + timedelta(seconds=61), list)
+    assert set(cache._books) == {"recent", "new"}

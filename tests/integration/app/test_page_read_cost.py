@@ -273,6 +273,18 @@ def test_one_trade_reads_the_bars_of_its_own_name(services, book, priced):
     assert priced == [["FLAT.US"]]
 
 
+def test_opening_trades_one_by_one_keeps_no_copy_of_the_book_each(services, book):
+    from stonks.journal.ledger_cache import TRADES
+
+    TRADES.clear()
+    journal = JournalService(services.context, now=NOW)
+    ids = {v.trade_id for v in journal.trades(PF).items}
+    assert len(ids) > 1
+    for trade_id in ids:
+        journal.trade(PF, trade_id)
+    assert len(TRADES._books) == 1
+
+
 def test_a_corrected_bar_shows_in_the_next_read(services, settings, book):
     journal = JournalService(services.context, now=NOW)
 
