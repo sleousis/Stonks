@@ -205,7 +205,7 @@ class QuantMomentum(BaseStrategy):
     ) -> list[Order]:
         day, _ = session_cutoff(as_of)
         months = [int(m) for m in str(self.params["rebalance_months"]).split(",")]
-        if not is_quarter_rebalance_day(day, months):
+        if not is_quarter_rebalance_day(day, months, portfolio.last_decided):
             return []
         signals = {t: 1.0 for r, t in my_picks if r > 0}
         inp = ConstructionInput(
