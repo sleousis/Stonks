@@ -9,6 +9,7 @@ from itertools import pairwise
 from stonks.assistant.eval_gate import (
     RETIRED_CASES,
     baseline_allows,
+    eval_candidates,
     eval_status,
     latest,
     load_baseline,
@@ -163,3 +164,22 @@ def test_shared_answers_of_one_install_are_not_stored(tmp_path):
     entry = record_baseline(outcomes, model="m", source="live", path=tmp_path / "b.json")
     assert entry["case_names"] == ["a"] and entry["pass_rate"] == 1.0
     assert "private" not in json.dumps(entry)
+
+
+def test_a_first_result_counts_only_when_it_ran_the_whole_set():
+    """Without a result of the current model there is nothing to compare
+    with, so one easy case at 100% would have opened the gate."""
+    suite = tuple("abcd")
+    easy, whole, old = _entry("new", "a"), _entry("full", "abcd", "d"), _entry("old", "abcd")
+    del old["case_names"]
+    assert "b, c, d" in (baseline_allows([easy], "new", "current", suite) or "")
+    assert "does not name its cases" in (baseline_allows([old], "old", "current", suite) or "")
+    # an incomplete rival neither passes nor stands in the way
+    assert baseline_allows([easy, whole], "full", "current", suite) is None
+    found = {c["model"]: c["passes"] for c in eval_candidates([easy, whole], "current", suite)}
+    assert found == {"new": False, "full": True}
+
+
+def test_a_scripted_result_never_opens_the_gate():
+    scripted = {**_entry("m", "abcd"), "source": "fake"}
+    assert "No eval" in (baseline_allows([scripted], "m", "current") or "")

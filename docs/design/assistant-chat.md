@@ -520,8 +520,8 @@ writes memory. A chat can leave memory out (`memoryOff`).
 - Shared cases: a thumbs-down with "share for review" freezes the answer.
   Promote strips personal data and writes it to `evals_cases/`.
 - `POST /admin/default-model` changes the model only when
-  `assistant/eval_baseline.json` has an eval for it that is not worse than
-  the current one, and no other passing model has a higher pass rate.
+  `assistant/eval_baseline.json` has an eval for it that ran every case of
+  today's set and is not worse than the current one, and no other passing model has a higher pass rate.
   `stonks assistant eval --record` writes an entry, with the model's digest
   when the server is Ollama, the cases it ran and why the failed ones
   failed. The rules are in `assistant/eval_gate.py`: a run is worse when a
