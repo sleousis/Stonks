@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { TickerName } from '../../shared/ticker/ticker-name';
 import type { DividendEvent, EarningsEvent, EconomicEvent, FilingEvent } from '../../api/models';
 
 import { CalendarsService, type NewsQuery } from '../../api/calendars.service';
@@ -114,6 +115,7 @@ interface DayRange {
   selector: 'app-calendar-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TickerName,
     GuardedSection,
     TranslatePipe,
     RouterLink,
@@ -242,7 +244,7 @@ export class CalendarPage implements OnInit {
       { value: 'economic', label: `${t('Economic')}${count(v?.economic.length)}` },
       {
         value: 'filings',
-        label: `${t('Filings')}${count(this.filingsCalendar.value()?.filings?.length)}`,
+        label: `${t('Filings')}${count(this.filingsCalendar.hasValue() ? this.filingsCalendar.value().filings?.length : undefined)}`,
       },
       { value: 'news', label: t('News') },
     ];

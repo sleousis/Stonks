@@ -440,7 +440,9 @@ class RiskPolicy(BaseModel):
     # Fraction of portfolio value that must stay in cash after buys.
     cash_buffer_fraction: float = Field(default=0.0, ge=0.0, le=1.0)
     # Buys whose (possibly clipped) notional falls below this are dropped.
-    min_order_notional: float = Field(default=0.0, ge=0.0)
+    min_order_notional: float = Field(
+        default=0.0, ge=0.0, description="In the portfolio's base currency."
+    )
     # ``[production.risk.rules.<rule>]``: the W3.1 rules (max_holding,
     # drawdown_scaling, portfolio_vol, risk_per_position, sector_cap,
     # liquidity) and the W3.2 halts (circuit_breaker, operational_halt),
@@ -522,6 +524,9 @@ class HealthConfig(BaseModel):
     # REQ-OPS-ABS-1: while a portfolio trades real money, a deputy who has
     # not signed in for this many days is a warning, like having none.
     deputy_sign_in_days: int = Field(default=90, ge=1)
+    # REQ-OPS-ABS-6: while a portfolio trades real money, a warning when the
+    # deputy finished no practice stop for this many days.
+    deputy_practice_days: int = Field(default=365, ge=1)
     # REQ-OPS-ABS-4: the report asks again where the keys are kept when the
     # last confirmation is older than this. Always a warning.
     key_location_confirm_days: int = Field(default=365, ge=1)

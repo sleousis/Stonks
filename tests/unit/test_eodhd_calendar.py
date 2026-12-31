@@ -259,15 +259,34 @@ def test_fetch_dividend_calendar_pages_until_short_page():
     first = {"data": [{"date": "2025-11-10", "symbol": f"S{i}.US"} for i in range(1000)]}
     second = {"data": [{"date": "2025-11-11", "symbol": "LAST.US"}], "links": {"next": None}}
     session = _Session([first, second])
-    rows = list(_src(session).fetch_dividend_calendar(date(2025, 11, 1), date(2025, 11, 30)))
+    rows = list(_src(session).fetch_dividend_calendar(date(2025, 11, 10), date(2025, 11, 10)))
     assert len(rows) == 1001
     url, params = session.calls[0]
     assert url.endswith("/calendar/dividends")
-    assert params["filter[date_from]"] == "2025-11-01"
-    assert params["filter[date_to]"] == "2025-11-30"
+    assert params["filter[date_eq]"] == "2025-11-10"
     assert params["page[limit]"] == "1000"
     assert params["page[offset]"] == "0"
     assert session.calls[1][1]["page[offset]"] == "1000"
+
+
+def test_the_whole_dividend_market_is_asked_one_exact_day_at_a_time():
+    # the vendor answers HTTP 422 to a window without a symbol
+    session = _Session([{"data": [{"date": f"2025-11-{d}", "symbol": "A.US"}]} for d in (28, 29)])
+    rows = list(_src(session).fetch_dividend_calendar(date(2025, 11, 28), date(2025, 11, 29)))
+    assert [r.ex_date for r in rows] == [date(2025, 11, 28), date(2025, 11, 29)]
+    assert [c[1]["filter[date_eq]"] for c in session.calls] == ["2025-11-28", "2025-11-29"]
+    for _, params in session.calls:
+        assert "filter[date_from]" not in params and "filter[date_to]" not in params
+
+
+def test_many_tickers_over_few_days_are_asked_by_day_and_filtered():
+    page = {"data": [{"date": "2025-11-28", "symbol": s} for s in ("A.US", "Z.US")]}
+    session = _Session([page])
+    got = _src(session).fetch_dividend_calendar(
+        date(2025, 11, 28), date(2025, 11, 28), ["A.US", "B.US"]
+    )
+    assert [r.ticker for r in got] == ["A.US"]
+    assert len(session.calls) == 1
 
 
 def test_fetch_dividend_calendar_per_ticker():
@@ -278,6 +297,8 @@ def test_fetch_dividend_calendar_per_ticker():
         )
     )
     assert [c[1]["filter[symbol]"] for c in session.calls] == ["A.US", "B.US"]
+    assert session.calls[0][1]["filter[date_from]"] == "2025-11-01"
+    assert session.calls[0][1]["filter[date_to]"] == "2025-11-30"
 
 
 def test_fetch_economic_events_pages_and_filters_country():

@@ -45,6 +45,7 @@ flowchart LR
 | `deadline_alerts` | `scheduler_deadline_alerts` (state): the note that a missed deadline was told, so it is told once | no | 120 days (`scheduled_run_days`) | the retention job |
 | `usage_counters` | `usage_counters` (state): a person's use per day, such as vendor credits and chat messages | yes | 90 days (`usage_counter_days`) | the retention job. Only today's counter is ever read. |
 | `unpicked_signals` | `signals` (state): the score a strategy gave each ticker each day | no | every day by default. Set `signal_days` to keep the scores of names it did not pick only that long. Always kept: a name the model book held, a day with an entry, an exit or another change, and the newest day of each strategy. | the retention job, once `signal_days` is set. The score history on a ticker's page gets shorter. |
+| `undo_deletes` | `undo_deletes` (state): a copy of a watchlist, price alert, saved screen or screen alert a person just deleted | yes | 15 minutes after the delete, so Undo can put the item back | the next delete, else the retention job. A copy past its time can never be put back, and an account's erasure takes the copies with it. |
 | `dormant_accounts` | `users` (state) | yes | until 24 months without a sign-in (`dormant_months`), then 30 days after a warning (`dormant_grace_days`) | the retention job: a warning first, the erasure later |
 
 Five rules live elsewhere:
