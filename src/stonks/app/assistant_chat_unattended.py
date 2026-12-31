@@ -178,8 +178,6 @@ class ChatUnattendedMixin:
             self._running_runtime()
             if self.runtime.draining:  # the restart waits for us: the start says busy
                 break
-            if self.runtime.draining:  # the restart waits for us: the start says busy
-                break
             await anyio.sleep(_POLL_SECONDS)
         turn = self.start_unattended(user, title, prompt, **options)
         try:
