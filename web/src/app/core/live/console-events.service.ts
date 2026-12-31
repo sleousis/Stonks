@@ -186,9 +186,12 @@ export class ConsoleEventsService {
 
   /** This tab holds the stream: read it, reconnect after a failure, until aborted. */
   private async lead(signal: AbortSignal): Promise<void> {
-    // A tab that held the stream may have closed without a word.
     this.leading = true;
     this.connectedSignal.set(false);
+    // The tab that held it may have closed without a word: until this one is
+    // connected the others must poll, or they would wait for changes that no
+    // stream brings (REQ-UX-SHELL-15).
+    this.channel?.postMessage({ type: 'state', connected: false } satisfies TabMessage);
     let wait = this.retryMs;
     while (!signal.aborted) {
       let healthy = false;

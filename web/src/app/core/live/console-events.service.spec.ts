@@ -324,4 +324,36 @@ describe('ConsoleEventsService', () => {
     lifeB.destroy();
     streamB.close();
   });
+
+  it('tells the other tabs when the tab that takes over cannot open the stream', async () => {
+    const browser = fakeBrowser();
+    const stream = pushBody();
+    const down = vi.fn<FetchLike>(async () => ({ ok: false, status: 503, body: null }));
+    const { events: a } = tab(
+      browser,
+      vi.fn<FetchLike>(async () => ({ ok: true, status: 200, body: stream.body })),
+    );
+    const lifeA = destroyRef();
+    a.start(lifeA.ref);
+    await tick();
+    stream.push('ready', { versions: {} });
+    await tick();
+    const others = [tab(browser, down), tab(browser, down)].map(({ events }) => {
+      const life = destroyRef();
+      events.start(life.ref);
+      return { events, life };
+    });
+    await tick();
+    expect(others.map((o) => o.events.connected())).toEqual([true, true]);
+
+    // The leading tab dies without a word: no goodbye reaches the others.
+    for (const channel of [...browser.open].slice(0, 1)) channel.postMessage = () => undefined;
+    lifeA.destroy();
+    stream.close();
+    await tick(10);
+    expect(down).toHaveBeenCalled();
+    // Both poll now, the tab that waits for its turn too.
+    expect(others.map((o) => o.events.connected())).toEqual([false, false]);
+    others.forEach((o) => o.life.destroy());
+  });
 });
