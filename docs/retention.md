@@ -93,6 +93,8 @@ Five rules live elsewhere:
    queued it stamps `users.dormant_warned_at` and writes
    `account.dormant_warned` to the audit log. Without email on this server
    nobody is warned, so nothing is erased: the job reports `not_warned`.
+   When the mail server never took the email, the job sends the warning
+   again after the 30 days and they start anew.
 3. If the person signs in or uses an API token, the warning lapses.
 4. 30 days after the warning, the account is erased the way a person
    deletes their own: the personal data goes, the audit log and trade and

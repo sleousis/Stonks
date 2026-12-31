@@ -11,7 +11,9 @@ user id. A last email says so.
 
 The 30 days start only when the warning was queued. A person nobody can
 write to (no email on this server) is counted as ``not_warned`` and keeps
-the account.
+the account. So does a person whose warning email never left: when the 30
+days are over and the mail server never took the email, the warning goes
+out again and the 30 days start anew.
 
 Admins are never erased this way: they run the install. A disabled account
 is left alone, because its owner cannot sign in to keep it. An erasure the
@@ -23,6 +25,7 @@ the ``account_cleanup`` job, not here.
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from typing import TYPE_CHECKING
 
 from stonks.logging import get_logger
 from stonks.retention.base import (
@@ -33,6 +36,9 @@ from stonks.retention.base import (
     register_rule,
 )
 from stonks.retention.settings import RetentionSettings
+
+if TYPE_CHECKING:
+    from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.retention.dormant")
 
@@ -61,7 +67,12 @@ class DormantAccountsRule(RetentionRule):
         state = ctx.state
         dormant = self._dormant(ctx)
         grace = timedelta(days=ctx.settings.dormant_grace_days)
-        due = [uid for uid, warned in dormant.items() if warned and warned + grace <= ctx.now]
+        waiting = self._warning_emails(state, "status NOT IN ('sent', 'dead')")
+        due = [
+            uid
+            for uid, warned in dormant.items()
+            if warned and warned + grace <= ctx.now and uid not in waiting
+        ]
         unwarned = [uid for uid, warned in dormant.items() if warned is None]
         if ctx.dry_run:
             counts = {"erased": len(due), "blocked": 0, "failed": 0}
@@ -87,7 +98,8 @@ class DormantAccountsRule(RetentionRule):
 
     def _dormant(self, ctx: RetentionContext) -> dict[str, datetime | None]:
         """Each dormant account and when it was warned: ``None`` when it
-        was not, or was used since."""
+        was not, was used since, or when the 30 days are over and the
+        warning email was given up."""
         from stonks.accounts.dormancy import is_dormant, last_seen, newest_token_use
         from stonks.accounts.users import UserRepository
 
@@ -104,6 +116,8 @@ class DormantAccountsRule(RetentionRule):
                 " WHERE kind = 'human' AND deletion_due_at IS NULL"
             )
         }
+        grace = timedelta(days=ctx.settings.dormant_grace_days)
+        given_up = self._warning_emails(ctx.state, "status = 'dead'")
         out: dict[str, datetime | None] = {}
         for user in UserRepository(ctx.state).list_all():
             if user.id not in warned or user.role.is_admin:
@@ -111,8 +125,25 @@ class DormantAccountsRule(RetentionRule):
             if not is_dormant(user, token_use, since):
                 continue
             at = warned[user.id]
-            out[user.id] = at if at and at >= last_seen(user, token_use) else None
+            if at and (
+                at < last_seen(user, token_use) or (user.id in given_up and at + grace <= ctx.now)
+            ):
+                at = None
+            out[user.id] = at
         return out
+
+    @staticmethod
+    def _warning_emails(state: SqliteState, where: str) -> set[str]:
+        """The people with a security email since their warning that is in
+        the state ``where`` names. The daily cleanup keeps a given up one."""
+        return {
+            r["id"]
+            for r in state.sql(
+                "SELECT DISTINCT u.id FROM users u JOIN account_emails e ON e.user_id = u.id"
+                " WHERE e.purpose = 'security' AND e.created_at >= u.dormant_warned_at"
+                f" AND e.{where}"
+            )
+        }
 
     def _warn(self, ctx: RetentionContext, user_id: str) -> bool:
         """Email the warning and start the 30 days, together or not at all."""

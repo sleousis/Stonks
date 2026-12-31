@@ -431,6 +431,63 @@ def test_an_account_nobody_can_warn_is_kept(db):
     assert _counts(_run(db, now=NOW + timedelta(days=94)), "dormant_accounts")["erased"] == 1
 
 
+def _queued_mailer(now):
+    from stonks.security import KeyRing, SecretBox, generate_key
+    from stonks.signup.mailer import QueuedMailer
+
+    box = SecretBox(KeyRing.parse(f"k1:{generate_key()}"))
+    return QueuedMailer(
+        smtp_configured=lambda: True,
+        base_url=lambda: "https://stonks.example",
+        box=lambda: box,
+        clock=lambda: now,
+    )
+
+
+def _emails(db, sql, params=()):
+    with SqliteState(db) as state:
+        return [dict(r) for r in state.sql(sql, list(params))]
+
+
+def test_a_warning_the_mail_server_never_took_starts_the_wait_again(db):
+    from types import SimpleNamespace
+
+    from stonks.config import AuthConfig
+    from stonks.signup.cleanup import run_cleanup
+
+    uid = _sleeper(db)
+    _run(db, mailer=_queued_mailer(NOW))
+    with SqliteState(db) as state:
+        state.execute("UPDATE account_emails SET status = 'dead'")
+
+    # the daily cleanup keeps the only trace of it
+    later = NOW + timedelta(days=31)
+    settings = SimpleNamespace(
+        state=SimpleNamespace(path=db),
+        auth=AuthConfig(),
+        accounts=SimpleNamespace(signup=None),
+    )
+    run_cleanup(settings, clock=lambda: later)
+    assert len(_emails(db, "SELECT id FROM account_emails")) == 1
+
+    counts = _counts(_run(db, now=later, mailer=_queued_mailer(later)), "dormant_accounts")
+    assert (counts["warned"], counts["erased"]) == (1, 0)
+    with SqliteState(db) as state:
+        state.execute("UPDATE account_emails SET status = 'sent' WHERE status = 'pending'")
+    counts = _counts(_run(db, now=later + timedelta(days=29)), "dormant_accounts")
+    assert (counts["warned"], counts["erased"]) == (0, 0)
+    counts = _counts(_run(db, now=later + timedelta(days=31)), "dormant_accounts")
+    assert counts["erased"] == 1 and _user(db, uid)["deleted_at"] is not None
+
+
+def test_a_warning_that_still_waits_to_be_sent_erases_nobody(db):
+    uid = _sleeper(db)
+    _run(db, mailer=_queued_mailer(NOW))
+    counts = _counts(_run(db, now=NOW + timedelta(days=31)), "dormant_accounts")
+    assert (counts["warned"], counts["erased"]) == (0, 0)
+    assert _user(db, uid)["deleted_at"] is None
+
+
 def test_a_disabled_account_is_neither_warned_nor_erased(db):
     uid = _sleeper(db)
     _run(db)
