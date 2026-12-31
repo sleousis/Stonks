@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -16,6 +17,7 @@ from stonks.portfolio.pipeline import (
     build_orders,
     vols_from_history,
 )
+from stonks.production.asked_price import AskedPrice, asked_price
 
 AS_OF = date(2026, 3, 20)
 PRICES = {"X": 10.0, "Y": 20.0, "Z": 50.0, "H": 5.0}
@@ -89,6 +91,33 @@ def test_single_winner_hands_the_book_to_the_best_pick_via_decide():
     assert (order.ticker, order.side, order.strategy_id) == ("Z", "buy", "b")
     assert order.client_id == "2026-03-20:b:Z:buy"
     assert result.attribution == {"Z": {"b": 1.0}}
+
+
+def test_a_limit_the_winner_set_is_named_as_its_own():
+    """REQ-EXEC-ORD-16: a limit on a run's order is otherwise read as the price band's."""
+
+    class Swing(Recorder):
+        def decide(self, my_picks, portfolio, prices, as_of):
+            return [
+                replace(o, order_type="limit", limit_price=48.0)
+                for o in super().decide(my_picks, portfolio, prices, as_of)
+            ]
+
+    result = build_orders(
+        {"a": {"Z": 0.5}},
+        BookInput(portfolio=Portfolio(cash=1_000.0)),
+        _market(),
+        strategies={"a": Swing("a")}.__getitem__,
+    )
+    [order] = result.orders
+    asked = asked_price(
+        order.order_type,
+        order.limit_price,
+        ticker="Z",
+        tick_id="tick_1",
+        context=order.decision_context,
+    )
+    assert asked == AskedPrice("limit", 48.0, None)
 
 
 def test_single_winner_keeps_threshold_filtering_to_the_signal_phase():

@@ -25,7 +25,13 @@ import { SessionService } from '../../core/auth/session.service';
 import { StepUpService } from '../../core/auth/step-up.service';
 import { ConfirmService, type TicketLine } from '../../core/confirm/confirm.service';
 import { LargeOrderService } from '../../core/confirm/large-order.service';
-import { formatMoney, formatNumber, formatPrice, formatQuantity } from '../../core/format/format';
+import {
+  formatMoney,
+  formatNumber,
+  formatPrice,
+  formatQuantity,
+  roundPrice,
+} from '../../core/format/format';
 import { ApiError, errorMessage } from '../../core/http/api-error';
 import { ToastService } from '../../core/notify/toast.service';
 import { HaltStateService } from '../../core/halts/halt-state.service';
@@ -160,14 +166,18 @@ export function typeText(r: ManualOrderResult): string {
 export function wontFillText(r: ManualOrderResult): string | null {
   if (r.fills_now !== false) return null;
   const close = formatPrice(r.reference_price, r.currency);
+  const price = formatPrice(
+    roundPrice(r.reference_price, r.currency, r.side === 'buy' ? 'up' : 'down'),
+    r.currency,
+  );
   return r.side === 'buy'
     ? t(
-        'This would not fill. Your limit is below the last close, {close}, and a paper order fills at the last close or not at all. Set it to {close} or higher.',
-        { close },
+        'This would not fill. Your limit is below the last close, {close}, and a paper order fills at the last close or not at all. Set it to {price} or higher.',
+        { close, price },
       )
     : t(
-        'This would not fill. Your limit is above the last close, {close}, and a paper order fills at the last close or not at all. Set it to {close} or lower.',
-        { close },
+        'This would not fill. Your limit is above the last close, {close}, and a paper order fills at the last close or not at all. Set it to {price} or lower.',
+        { close, price },
       );
 }
 const RISK_MODES: SegmentOption<RiskMode>[] = [

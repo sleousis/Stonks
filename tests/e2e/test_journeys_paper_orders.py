@@ -133,6 +133,23 @@ def test_a_paper_limit_that_would_not_fill_is_stopped_in_the_review(browse, stac
     review(page)
     expect(page.locator("#mo-limit-error")).to_contain_text("This would not fill.")
     assert v.api("GET", "/api/orders").json()["items"] == []
+
+    # The price it names really fills, typed and sent with the keyboard alone.
+    text = page.locator("#mo-limit-error").inner_text()
+    named = re.search(r"Set it to \D*([\d,.]*\d) or higher", text)
+    assert named, text
+    limit = page.locator("#mo-limit")
+    expect(limit).to_be_focused()
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.type(named[1].replace(",", ""))
+    expect(page.locator("#mo-limit-error")).to_have_count(0)
+    page.keyboard.press("Enter")
+    place = page.get_by_role("dialog").get_by_role("button", name="Place order")
+    place.focus()
+    page.keyboard.press("Enter")
+    expect(page.locator(".result")).to_contain_text("Filled")
+    [order] = v.api("GET", "/api/orders").json()["items"]
+    assert (order["status"], order["asked_order_type"]) == ("filled", "limit")
     v.guard.assert_clean()
 
 

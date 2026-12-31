@@ -398,6 +398,8 @@ export class OrdersListPage {
 
   constructor() {
     liveReads('follows', () => [this.follows]);
+    // A ticket that is sent leaves the approved block and joins this list.
+    liveReads('tickets', () => [this.orders]);
   }
 
   protected reload(): void {

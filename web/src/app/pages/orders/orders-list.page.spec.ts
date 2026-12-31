@@ -5,6 +5,11 @@ import { Router, provideRouter } from '@angular/router';
 import type { OrderSyncView, OrderView, HaltView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { auditTable } from '../../shared/ui/data-table/table-audit';
+import {
+  type FakeConsoleEvents,
+  fakeConsoleEvents,
+  provideFakeConsoleEvents,
+} from '../../../testing/console-events';
 import { nextRequest, tick } from '../../../testing/http';
 import { setTickers } from '../../../testing/ticker-field';
 import { TcaService } from '../../api/tca.service';
@@ -38,8 +43,10 @@ function order(i: number): OrderView {
 describe('OrdersListPage', () => {
   let controller: HttpTestingController;
   let journal: ReturnType<typeof vi.fn>;
+  let events: FakeConsoleEvents;
 
   beforeEach(() => {
+    events = fakeConsoleEvents();
     journal = vi.fn(async () => ({
       items: [{ client_id: '2026-09-25:momentum-v3:T0.US:buy', shortfall: { is_cost: 1.25 } }],
       total: 1,
@@ -52,6 +59,7 @@ describe('OrdersListPage', () => {
         provideHttpClientTesting(),
         provideRouter([]),
         { provide: TcaService, useValue: { journal } },
+        provideFakeConsoleEvents(events),
       ],
     });
     controller = TestBed.inject(HttpTestingController);
@@ -172,6 +180,17 @@ describe('OrdersListPage', () => {
     expect(block.textContent).toContain('Approved, not sent yet');
     expect(block.textContent).toContain('AAA.US');
     expect(block.textContent).toContain('no broker connected, so nothing is sent');
+  });
+
+  it('reads both lists again when a ticket moves, so a sent order is never in neither', async () => {
+    const { fixture } = await render([order(0)]);
+    const none = { items: [], total: 0, limit: 200, offset: 0 };
+    (await nextRequest(controller, '/api/tickets')).flush(none);
+    await tick();
+    events.emit('tickets');
+    fixture.detectChanges();
+    await nextRequest(controller, '/api/tickets');
+    await nextRequest(controller, '/api/orders');
   });
 
   async function withSync(sync: Partial<OrderSyncView>) {

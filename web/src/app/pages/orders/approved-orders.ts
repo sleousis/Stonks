@@ -13,6 +13,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { formatMoney, formatQuantity } from '../../core/format/format';
 import { HaltStateService } from '../../core/halts/halt-state.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { liveReads } from '../../shared/live-reads';
 import { ErrorState } from '../../shared/ui/states';
 import { SideTag } from '../../shared/ui/side-tag';
 import { ticketStatusDetail } from '../tickets/ticket-words';
@@ -123,7 +124,8 @@ export class ApprovedOrders {
   protected readonly detail = (o: TicketView) =>
     ticketStatusDetail(o, this.halts.active(), this.session.me()?.user_id ?? null);
 
-  reload(): void {
-    this.read.reload();
+  constructor() {
+    // A sent or expired ticket leaves this list while the page is open.
+    liveReads('tickets', () => [this.read]);
   }
 }

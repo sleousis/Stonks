@@ -235,6 +235,24 @@ export function formatPrice(value: Num, currency: string | null | undefined): st
 }
 
 /**
+ * `value` in the decimals a price shows, never below it (`up`) or never above
+ * it (`down`). A limit a person is told to type must meet the exact close,
+ * which has more decimals than the page prints.
+ */
+export function roundPrice(
+  value: number,
+  currency: string | null | undefined,
+  way: 'up' | 'down',
+): number {
+  const digits = priceDigits(value, currencyDigits(currency));
+  const near = Number(value.toFixed(digits));
+  const step = 10 ** -digits;
+  if (way === 'up' && near < value) return Number((near + step).toFixed(digits));
+  if (way === 'down' && near > value) return Number((near - step).toFixed(digits));
+  return near;
+}
+
+/**
  * A quantity as it was sized: the server has already rounded it to the
  * instrument's lot, so whole lots show no decimals and a fraction keeps up
  * to four, or eight below one unit (a coin). Never rounded to a size nobody

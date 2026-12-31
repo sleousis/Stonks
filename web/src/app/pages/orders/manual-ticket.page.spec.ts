@@ -366,6 +366,23 @@ describe('ManualTicketPage', () => {
     expect(http.match((r) => r.url === '/api/orders/manual')).toHaveLength(0);
   });
 
+  it('names a limit that really fills when the close has more decimals than the page shows', async () => {
+    setup();
+    const el = await render();
+    fill(el);
+    pick(el, 'Order type', 'Limit');
+    type(el, '#mo-limit', '24.5');
+    button(el, 'Review order').click();
+    const req = await nextRequest(http, '/api/orders/manual/preview', 'POST');
+    req.flush(
+      result({ order_type: 'limit', limit_price: 24.5, fills_now: false, reference_price: 25.004 }),
+    );
+    await settle();
+    expect(el.querySelector('#mo-limit-error')?.textContent).toContain(
+      'Set it to $25.01 or higher',
+    );
+  });
+
   it('marks the reason as needed, with its rule, before anything is typed', async () => {
     setup();
     const el = await render();

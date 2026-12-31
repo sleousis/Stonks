@@ -8,9 +8,11 @@ is named apart, so no page shows a limit nobody set.
 
 - A manual order keeps what the person chose in its decision context
   (:data:`ASKED_KEY`).
-- A trading run only ever decides market orders, so a limit on one of its
-  orders is the band's. Option orders are the exception: their limit at the
-  mid is the decision itself.
+- The band names the market order it changed, and the pipeline names a limit a
+  strategy decided itself (:func:`with_asked`).
+- An older order of a trading run names neither. Runs decide market orders, so
+  a limit on it is the band's. Option orders are the exception: their limit at
+  the mid is the decision itself.
 - Anything else, and a manual order from before this was kept, reads as
   stored.
 """
@@ -20,10 +22,11 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from stonks.core.options import is_option_id
+from stonks.core.types import Order
 
 #: Where a manual order's decision context keeps the chosen type and limit.
 ASKED_KEY = "asked"
@@ -46,6 +49,17 @@ class AskedPrice:
         }
 
 
+def with_asked(order: Order) -> Order:
+    """``order`` naming the type it was decided with, unless it already does.
+    Only the type: a limit is read from the order itself, which follows splits
+    and currencies."""
+    context = order.decision_context or {}
+    if ASKED_KEY in context:
+        return order
+    asked = {"order_type": order.order_type}
+    return replace(order, decision_context={**context, ASKED_KEY: asked})
+
+
 def asked_price(
     order_type: str,
     limit_price: float | None,
@@ -59,6 +73,8 @@ def asked_price(
     if isinstance(asked, Mapping) and isinstance(asked.get("order_type"), str):
         limit = asked.get("limit_price")
         limit = float(limit) if isinstance(limit, int | float) else None
+        if limit is None and asked["order_type"] == "limit":
+            return AskedPrice("limit", limit_price)
         changed = limit_price is not None and (
             limit is None or not math.isclose(limit_price, limit, rel_tol=1e-9)
         )
@@ -77,4 +93,4 @@ def _context(value: Mapping[str, Any] | str | None) -> Mapping[str, Any]:
     return value if isinstance(value, Mapping) else {}
 
 
-__all__ = ["ASKED_KEY", "AskedPrice", "asked_price"]
+__all__ = ["ASKED_KEY", "AskedPrice", "asked_price", "with_asked"]
