@@ -15,16 +15,16 @@
       "passed_on": "2026-12-31"
     },
     "etoro": {
-      "source_hash": "9e2970fe77189609d0bc26e2d99eef6fcf07e2794ba86c8e1fdd6bb3f26be3f5",
+      "source_hash": "0125ced7927d98ef99f9bda4cebec93e476e8bf299d417b46bbe541216cb904a",
       "passed_on": "2026-12-31"
     },
     "ibkr": {
-      "source_hash": "3160797e893c2e8c8bbe10d571d2052313f3d46c399d907070503e7ccd405708",
+      "source_hash": "54fd6180ae45a4141d8c4ba655ed8a250d0de73e70feb64787ca58a68489cca8",
       "passed_on": "2026-12-31"
     },
     "kraken": {
       "source_hash": "0d7245043ec802d90f645b4639d38babcdebaa00b5f95f7376d2f3fd0e5102ee",
-      "passed_on": "2026-12-29"
+      "passed_on": "2026-12-31"
     },
     "simulated": {
       "source_hash": "09f3fc6a4081f127da6bbe6b64b3ed7673e887448dd939cd2d4dbae7ee97896f",
