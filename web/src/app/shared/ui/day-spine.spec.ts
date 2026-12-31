@@ -1,5 +1,5 @@
 import { activeFormat, browserFormat } from '../../core/format/format';
-import { daySpine } from './day-spine';
+import { type SpineMark, daySpine, placeLabels } from './day-spine';
 
 const MARKET = {
   calendar: 'XNYS',
@@ -57,14 +57,56 @@ describe('daySpine', () => {
     expect(post[1].width).toBeCloseTo(2 / 24);
   });
 
-  it('marks the next run within a day and drops a label that would overlap', () => {
+  it('marks the next run within a day', () => {
     const s = daySpine(MARKET, Date.parse('2026-09-28T06:00:00Z'), '2026-09-28T20:45:00Z');
-    const run = s.marks.find((m) => m.kind === 'run')!;
-    expect(run.label).toBe('Run 20:45');
-    expect(run.labelled).toBe(true);
-    expect(s.marks.find((m) => m.kind === 'close')!.labelled).toBe(false);
-    expect(s.marks.find((m) => m.kind === 'open')!.labelled).toBe(true);
+    expect(s.marks.find((m) => m.kind === 'run')!.label).toBe('Run 20:45');
     const far = daySpine(MARKET, Date.parse('2026-09-28T06:00:00Z'), '2026-10-02T20:45:00Z');
     expect(far.marks.some((m) => m.kind === 'run')).toBe(false);
+  });
+});
+
+describe('placeLabels (REQ-UX-SHELL-19)', () => {
+  const mark = (kind: SpineMark['kind'], at: number): SpineMark => ({
+    kind,
+    at,
+    label: kind,
+    title: null,
+  });
+  /** Open 16:30, close 23:00, run 23:45: a day in Athens. */
+  const MARKS = [mark('open', 16.5 / 24), mark('close', 23 / 24), mark('run', 23.75 / 24)];
+  const GREEK = { open: 88, close: 94, run: 82 };
+
+  /** The px two shown labels share, at most. */
+  function overlap(widths: Record<string, number>, spine: number): number {
+    const places = placeLabels(MARKS, widths, spine);
+    const boxes = Object.entries(places)
+      .map(([k, x]) => [x - widths[k] / 2, x + widths[k] / 2])
+      .sort((a, b) => a[0] - b[0]);
+    return Math.max(0, ...boxes.slice(1).map((b, i) => boxes[i][1] - b[0]));
+  }
+
+  it('never lets two labels touch, however long the words and short the line', () => {
+    for (let spine = 60; spine <= 900; spine += 7) expect(overlap(GREEK, spine)).toBe(0);
+  });
+
+  it('keeps the run, then the open, and drops the close first', () => {
+    const places = placeLabels(MARKS, GREEK, 400);
+    expect(Object.keys(places)).toEqual(['run', 'open']);
+    expect(Object.keys(placeLabels(MARKS, GREEK, 160))).toEqual(['run']);
+  });
+
+  it('shows all three where they fit', () => {
+    const early = [mark('open', 0.3), mark('close', 0.6), mark('run', 0.9)];
+    expect(Object.keys(placeLabels(early, GREEK, 600))).toHaveLength(3);
+  });
+
+  it('moves a label near an end inward, so it stays off its neighbours in the rail', () => {
+    const x = placeLabels(MARKS, GREEK, 400).run!;
+    expect(x + GREEK.run / 2).toBeLessThanOrEqual(400 + 12);
+  });
+
+  it('shows none before the widths are known', () => {
+    expect(placeLabels(MARKS, {}, 400)).toEqual({});
+    expect(placeLabels(MARKS, GREEK, 0)).toEqual({});
   });
 });

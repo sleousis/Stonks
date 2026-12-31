@@ -313,6 +313,10 @@ def main(
         print(f"stonks.scheduling: {exc}", file=sys.stderr)
         return EXIT_USAGE
     now = datetime.now(UTC)
+    if args.command in ("run", "run-now"):
+        from stonks.cli_data_folder import say_data_folder
+
+        say_data_folder(ld.settings)
     if args.command == "run":
         return _cmd_run(ld)
     if args.command == "next":

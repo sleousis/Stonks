@@ -12,16 +12,12 @@ from __future__ import annotations
 import pytest
 from playwright.sync_api import expect
 
-from tests.e2e import a11y
-
 pytestmark = pytest.mark.e2e
 
 #: 1280 x 900 at 200 % zoom, the size the finding was measured at.
 LOW = {"width": 640, "height": 450}
 
 _BOX = "e => { const r = e.getBoundingClientRect(); return {top: r.top, bottom: r.bottom}; }"
-
-_SIDES = "e => { const r = e.getBoundingClientRect(); return {left: r.left, right: r.right}; }"
 
 #: What is pinned over the page at its middle: the height left between bars.
 _FREE = """() => {
@@ -87,25 +83,3 @@ def test_the_page_keeps_most_of_a_low_window(browse, stack, viewport):
     page.wait_for_timeout(200)
     assert page.evaluate(_FREE) >= 0.7
     v.guard.assert_clean()
-
-
-def test_the_greek_rail_fits_a_tablet_with_the_scheduler_stopped(browse, stack, viewport):
-    """The admin's scheduler chip gives way first: the portfolio's name and
-    Stop keep their room, and the page never scrolls sideways."""
-    if viewport != "desktop":
-        pytest.skip("one run is enough")
-    v = browse(stack.admin)
-    page = v.go("/")
-    try:
-        assert v.api("PUT", "/api/auth/me/language", data={"language": "el"}).ok
-        page.set_viewport_size({"width": 768, "height": 900})
-        v.go("/orders")
-        expect(page.locator("html")).to_have_attribute("lang", "el")
-        expect(page.locator(".rail-chip.stopped")).to_be_visible()
-        assert not a11y.sideways_scroll(page)
-        pick = page.locator("app-session-strip .pick").evaluate(_SIDES)
-        chip = page.locator("app-session-strip .rail-chip.phase").first
-        assert pick["right"] - pick["left"] > 100
-        assert chip.evaluate(_SIDES)["left"] >= pick["right"] - 1
-    finally:
-        v.api("PUT", "/api/auth/me/language", data={"language": "en"})

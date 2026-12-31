@@ -13,7 +13,7 @@ from stonks.strategies.flow.words import Words
 class NamesDailyRun(ChooseFrom):
     kind = "names.daily_run"
     place = 10
-    name = Words("Names traded daily", "Τίτλοι των καθημερινών συναλλαγών")
+    name = Words("Stocks traded daily", "Τίτλοι των καθημερινών συναλλαγών")
     trade_name = Words("Trading universe", "Σύμπαν συναλλαγών")
     sentence = Words(
         "Everything the daily trading run trades, of the kinds you pick.",

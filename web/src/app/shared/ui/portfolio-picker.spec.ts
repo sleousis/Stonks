@@ -48,6 +48,8 @@ describe('PortfolioPicker', () => {
   it('hides itself with a single portfolio', async () => {
     const { el } = await render([book({ id: 'pf_1', name: 'Main', is_default: true })]);
     expect(el.querySelector('select')).toBeNull();
+    // Its name in full, for a rail too narrow to show it (REQ-UX-SHELL-18).
+    expect(el.querySelector('.picker')!.getAttribute('title')).toBe('Main');
   });
 
   it('lists each portfolio once, the default shown as picked (UX-69)', async () => {

@@ -400,16 +400,15 @@
                     </dt>
                     <dd
                       class="num"
-                      [class.gain]="(p.change ?? 0) > 0"
-                      [class.loss]="(p.change ?? 0) < 0"
+                      [class.gain]="(p.gain ?? 0) > 0"
+                      [class.loss]="(p.gain ?? 0) < 0"
                     >
                       @if (iv.enough_history === false) {
                         <span class="muted no-history">{{ 'Not enough history' | t }}</span>
-                      } @else if (p.change === null) {
-                        <span class="muted" aria-hidden="true">–</span
-                        ><span class="visually-hidden">{{ 'Not available' | t }}</span>
+                      } @else if (p.gain === null || p.gain === undefined) {
+                        <span class="muted no-history">{{ noGain(p) }}</span>
                       } @else {
-                        {{ signedMoney(p.change) }}
+                        {{ signedMoney(p.gain) }}
                       }
                       @if (p.twr !== null && p.twr !== undefined) {
                         <span class="twr">{{ twrText(p) }}</span>
@@ -419,6 +418,12 @@
                       }
                       @if (benchmarkText(iv, p); as bench) {
                         <span class="twr bench">{{ bench }}</span>
+                      }
+                      @if (p.net_flows && p.start_day) {
+                        <span class="twr num-text">{{
+                          'Net deposits {amount}, left out'
+                            | t: { amount: signedMoney(p.net_flows) }
+                        }}</span>
                       }
                     </dd>
                   </div>
@@ -451,7 +456,7 @@
               />
               <p class="hint">
                 {{
-                  'Each change counts deposits and withdrawals. The percent beside it leaves them out.'
+                  'Each amount is what the portfolio made or lost. Deposits and withdrawals are left out of it and of the percent.'
                     | t
                 }}
                 @if (iv.benchmark && benchmarkNote(iv); as note) {
