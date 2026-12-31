@@ -40,7 +40,9 @@ from stonks.scheduling.jobs import (
     ActionRegistry,
     JobExecutor,
     JobOutcome,
+    JobParkedForRestart,
     RunContext,
+    RunPausedForRestart,
     borrow_markets,
     briefing_outcome,
     build_job_specs,
@@ -76,10 +78,16 @@ _log = get_logger("stonks.scheduling.in_process")
 class InProcessExecutor(JobExecutor):
     backend = "in_process"
 
-    def __init__(self, services: Any, *, timeout_seconds: float = 3 * 3600) -> None:
+    def __init__(
+        self, services: Any, *, timeout_seconds: float = 3 * 3600, reruns: bool = True
+    ) -> None:
+        """``reruns``: a scheduler in this process starts a paused run again
+        after a restart. Without one the job a run waits for stays held and
+        starts by itself."""
         #: ``stonks.app.services.Services`` of the running API.
         self.services = services
         self._timeout = timeout_seconds
+        self.reruns = reruns
 
     def actions(self) -> set[str]:
         return set(IN_PROCESS_ACTIONS.names())
@@ -92,14 +100,28 @@ class InProcessExecutor(JobExecutor):
     ) -> tuple[str, str | None, Any, str]:
         """Wait for a submitted job; its result as a plain dict when it succeeded.
         A job still at work after ``cancel_after`` seconds is asked to stop
-        (it does so after the ticker in hand), so it lets the lake go."""
+        (it does so after the ticker in hand), so it lets the lake go.
+
+        While the app drains for a restart a job that has not started waits
+        for the restart, and the drain waits for this run. So the run gives
+        way (REQ-OPS-CD-68): it takes the job back and starts again after the
+        restart. A job that parked keeps its work and goes on by itself."""
         limit = self._timeout if cancel_after is None else min(cancel_after, self._timeout)
         begun = time.monotonic()
-        final = self.services.runner.wait(job.id, timeout=limit)
-        if final.status == "queued" and final.parked:
-            from stonks.scheduling.jobs import JobParkedForRestart
-
-            raise JobParkedForRestart(job.id)
+        runner = self.services.runner
+        while True:
+            left = max(0.0, limit - (time.monotonic() - begun))
+            final = runner.wait(job.id, timeout=left, until_paused=True)
+            if final.status != "queued":
+                break
+            if runner.pausing:
+                if final.parked or not self.reruns:
+                    raise JobParkedForRestart(job.id)
+                if self.withdraw(job.id):
+                    raise RunPausedForRestart()
+            elif time.monotonic() - begun >= limit or not (final.parked or final.held):
+                break
+            time.sleep(0.02)  # the drain was lifted: the job goes on
         if final.status not in TERMINAL_JOB_STATUSES:
             # a wait that ends early is the app stopping, never a slow job
             if cancel_after is not None and time.monotonic() - begun >= limit:
@@ -110,8 +132,33 @@ class InProcessExecutor(JobExecutor):
             result = self.services.jobs.typed_result(job.id, kind, result_model).model_dump(
                 mode="json"
             )
+        elif final.status == "failed" and final.result:
+            # nothing crashed: the work ended with nothing done and says so
+            return final.status, final.error, final.result, job.id
         # the raw error of a crash (a PreTickError) classifies the outcome
         return final.status, final.error_detail or final.error, result, job.id
+
+    def withdraw(self, job_id: str) -> bool:
+        """Take back a job that has not started, so the run that asked for it
+        can ask again. False when it started in the meantime."""
+        from stonks.app.errors import ConflictError
+
+        try:
+            self.services.runner.store.cancel(job_id)
+        except ConflictError:
+            return False
+        _log.info("scheduler.job_withdrawn", job_id=job_id)
+        return True
+
+    def job_of(self, job_id: str | None) -> Any:
+        """A job an earlier part of the run left, or ``None`` when it is gone."""
+        from stonks.app.errors import NotFoundError
+
+        if job_id is None:
+            return None
+        with contextlib.suppress(NotFoundError):
+            return self.services.runner.store.get(job_id)
+        return None
 
     def _cancel(self, job_id: str) -> None:
         from stonks.app.errors import ConflictError
@@ -609,7 +656,8 @@ def in_process_connections_sync(ctx: RunContext) -> JobOutcome:
 
 @IN_PROCESS_ACTIONS.register("universes_refresh")
 def in_process_universes_refresh(ctx: RunContext) -> JobOutcome:
-    """Like the ``api`` action, on the server's ``lake_write`` lane."""
+    """Like the ``api`` action, on the server's ``lake_write`` lane. A restart
+    pauses it between two jobs; it goes on with the universes left."""
     from stonks.app.universes import (
         UNIVERSE_ENSURE_JOB,
         UNIVERSE_REFRESH_JOB,
@@ -620,19 +668,48 @@ def in_process_universes_refresh(ctx: RunContext) -> JobOutcome:
 
     ex = _executor(ctx)
     service = ex.services.universes
-    results: dict[str, dict[str, Any]] = {}
+    results: dict[str, dict[str, Any]] = dict(ctx.resume.get("universes") or {})
+    #: The universe a restart stopped at: refreshed, its bars not all fetched.
+    begun: dict[str, Any] = dict(ctx.resume.get("begun") or {})
     for universe in service.list():
-        job = service.submit_refresh(universe.id)
-        status, error, result, _ = ex.run_job(job, UNIVERSE_REFRESH_JOB, UniverseRefreshView)
-        step: dict[str, Any] = {"refresh": status}
-        if error:
-            step["refresh_error"] = error
-        if result is not None:
-            step["members"] = result.get("members")
-        if status == "succeeded" and ctx.params.get("ensure", True):
-            request = EnsureDataRequest.model_validate(ensure_body(ctx))
-            e_job = service.submit_ensure(universe.id, request)
-            e_status, e_error, e_result, _ = ex.run_job(e_job, UNIVERSE_ENSURE_JOB, EnsureReport)
+        if universe.id in results:
+            continue
+        resumed = begun if begun.get("universe") == universe.id else {}
+        step: dict[str, Any] = dict(resumed.get("step") or {})
+        if not step:
+            job = service.submit_refresh(universe.id)
+            try:
+                status, error, result, _ = ex.run_job(
+                    job, UNIVERSE_REFRESH_JOB, UniverseRefreshView
+                )
+            except (JobParkedForRestart, RunPausedForRestart) as exc:
+                if not ex.reruns:
+                    raise
+                if isinstance(exc, JobParkedForRestart):
+                    ex.withdraw(job.id)  # this run asks for it again
+                raise RunPausedForRestart({"universes": results}) from None
+            step = {"refresh": status}
+            if error:
+                step["refresh_error"] = error
+            if result is not None:
+                step["members"] = result.get("members")
+        if step["refresh"] == "succeeded" and ctx.params.get("ensure", True):
+            e_job = ex.job_of(resumed.get("job_id"))
+            if e_job is None:
+                request = EnsureDataRequest.model_validate(ensure_body(ctx))
+                e_job = service.submit_ensure(universe.id, request)
+            try:
+                e_status, e_error, e_result, _ = ex.run_job(
+                    e_job, UNIVERSE_ENSURE_JOB, EnsureReport
+                )
+            except (JobParkedForRestart, RunPausedForRestart) as exc:
+                if not ex.reruns:
+                    raise
+                # A parked fetch goes on by itself: wait for that one.
+                left = {"universe": universe.id, "step": step}
+                if isinstance(exc, JobParkedForRestart):
+                    left["job_id"] = e_job.id
+                raise RunPausedForRestart({"universes": results, "begun": left}) from None
             step |= ensure_step(e_status, e_error, e_result)
         results[universe.id] = step
     return universes_outcome(results)

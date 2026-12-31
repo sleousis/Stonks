@@ -451,6 +451,8 @@ class ScheduleService:
         self._clock = clock or (lambda: datetime.now(UTC))
         self._services: Any = None
         self._inflight: set[str] = set()
+        #: The schedulers of the Run now runs at work (a restart waits for them).
+        self._manual: list[Any] = []
         self._guard = threading.Lock()
         self.handle: SchedulerHandle | None = None
         #: Serve's own notification delivery worker (``None``: not running).
@@ -523,6 +525,16 @@ class ScheduleService:
             return None
         actions = {s.name: s.action for s in getattr(scheduler, "specs", [])}
         return next((name for name in running if actions.get(name) in TRADING_ACTIONS), None)
+
+    def schedulers(self) -> list[Any]:
+        """The hosted scheduler and those of the Run now runs at work: what a
+        restart waits for. Empty when another process hosts the scheduler,
+        since nobody here would start a paused run again."""
+        hosted = getattr(self.handle, "scheduler", None)
+        if hosted is None:
+            return []
+        with self._guard:
+            return [hosted, *self._manual]
 
     # ---- hosting ------------------------------------------------------------------
 
@@ -930,6 +942,8 @@ class ScheduleService:
         from stonks.notify import notifier_from_settings
         from stonks.scheduling.scheduler import Scheduler
 
+        hosted = getattr(self.handle, "scheduler", None)
+        scheduler: Scheduler | None = None
         try:
             store = self._store()
             store.migrate()
@@ -940,13 +954,26 @@ class ScheduleService:
                 notifier=notifier_from_settings(self._ctx.settings),
                 config=self.config,
                 executor=InProcessExecutor(
-                    self._services, timeout_seconds=self.config.job_timeout_minutes * 60
+                    self._services,
+                    timeout_seconds=self.config.job_timeout_minutes * 60,
+                    reruns=hosted is not None,
                 ),
             )
+            with self._guard:
+                self._manual.append(scheduler)
+            if hosted is not None and hosted.held:
+                scheduler.hold()
             scheduler.run_one(spec, fire)
+            if hosted is not None:
+                # It gave way to a restart: the hosted scheduler goes on.
+                for paused in scheduler.paused:
+                    hosted.adopt(paused)
         except Exception as exc:  # run_one records job failures; this is wiring
             _log.error("schedule.run_now_failed", job=spec.name, error_type=type(exc).__name__)
         finally:
+            with self._guard:
+                if scheduler in self._manual:
+                    self._manual.remove(scheduler)
             self._release(spec.name)
 
     def _release(self, job: str) -> None:

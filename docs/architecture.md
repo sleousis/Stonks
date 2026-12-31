@@ -76,7 +76,7 @@ flowchart LR
   API --> TICK
 ```
 
-The CLI opens the stores itself and reuses the services for lab and registry work. Its command modules share one bootstrap in `cli_common.py`: `shell_context` and `service` build the app context and migrate the stores, `call` turns a service refusal into a usage error (exit 2, no traceback), and `parse_day`, `require_day` and `split_csv` parse option values. The console and MCP always go through the API. The assistant calls the in-process MCP tools as the signed-in user. The intraday engine runs in its own process.
+The CLI opens the stores itself and reuses the services for lab and registry work. Its command modules share one bootstrap in `cli_common.py`: `shell_context` and `service` build the app context and migrate the stores, `call` turns a service refusal into a usage error (exit 2, no traceback), and `parse_day`, `require_day` and `split_csv` parse option values. `stonks chat` and `stonks ask` are clients of the running app (`terminal/`, with `prompt_toolkit` in one module). The console and MCP always go through the API. The assistant calls the in-process MCP tools as the signed-in user. The intraday engine runs in its own process.
 
 ## Building blocks
 
@@ -108,6 +108,7 @@ The CLI opens the stores itself and reuses the services for lab and registry wor
 | `insights` | Allocation, exposure, P&L and risk of any portfolio you own, and which strategies agree with each holding. |
 | `notify`, `telegram`, `price_alerts` | Operator alerts and per-user notifications (Web Push, email, webhook, Telegram), the Telegram bot, price alerts. Categories, producers and delivery rules: [notifications.md](notifications.md). |
 | `assistant` | The in-app AI assistant on a local model: the agentic chat (turns on the server, event log, queue, skills, attachments, widgets, suggested orders; [design](design/assistant-chat.md)), its safety gate and the AI research loop. |
+| `terminal` | `stonks chat` and `stonks ask` ([in the terminal](assistant.md#in-the-terminal)): a client of the running app's chat routes. Reads the event stream, removes control codes, lays the answer out in lines. Only `prompt.py` knows `prompt_toolkit`. |
 | `fx`, `tax` | FX conversion over the lake's rates, and yearly tax exports. See [tax](tax.md). |
 | `options` | Options: pricing, chains, structures, strategies and risk, live orders at IBKR and the strategies that run each day on paper or with real money. Never in the tick. See [options](design/options.md). |
 | `futures` | Futures for research and paper: a continuous series built forward, fills and rolls on dated contracts, sizing by full contract value with a 20% gap check. Nothing goes to a broker. See [futures](futures.md). |

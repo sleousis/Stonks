@@ -68,6 +68,7 @@ class FakeApi:
                     "status": status,
                     "error": self._error,
                     "error_detail": self._error_detail,
+                    "result": self._result or None,
                 },
             )
         if path.endswith("/jobs/job_1/result"):
@@ -509,6 +510,33 @@ def test_an_outage_reaches_the_scheduler(down):
     assert out.detail.get("outage", False) is down
 
 
+@pytest.mark.parametrize("down", [True, False])
+@pytest.mark.parametrize("backend", ["api", "in_process"])
+def test_a_job_that_failed_for_every_ticker_still_says_why(down, backend):
+    """REQ-DATA-ING-21: the job fails, and an outage is still asked again."""
+    from types import SimpleNamespace
+
+    from stonks.scheduling.api_backend import ingest_job_outcome
+    from stonks.scheduling.in_process import InProcessExecutor
+
+    said = "The data provider could not supply 9 of 9 items."
+    result = {"run_id": 7, "status": "error", "tickers_ok": 0, "tickers_failed": 9, "outage": down}
+    if backend == "api":
+        api = FakeApi(("failed",), error=said, result=result, error_detail="HTTPError: 422")
+        ex, _ = _executor(api)
+        out = ex.execute(_ctx(ex, "ingest_prices", FRIDAY)[0])
+    else:
+        job = SimpleNamespace(
+            id="job_1", status="failed", parked=False, error=said, error_detail="x", result=result
+        )
+        runner = SimpleNamespace(wait=lambda job_id, timeout, until_paused: job)
+        ex = InProcessExecutor(SimpleNamespace(runner=runner))
+        out = ingest_job_outcome(*ex.run_job(job, "ingest", None))
+    assert out.status == "failed" and out.detail["tickers_failed"] == 9
+    assert out.detail.get("outage", False) is down
+    assert down or out.detail["error"] == said
+
+
 @pytest.mark.parametrize(("slow", "cancelled"), [(True, ["job_1"]), (False, [])])
 def test_the_app_stops_a_slow_update_but_not_while_it_shuts_down(slow, cancelled):
     """``wait`` returns early while the app stops: that job goes on later."""
@@ -520,7 +548,7 @@ def test_the_app_stops_a_slow_update_but_not_while_it_shuts_down(slow, cancelled
     asked: list[str] = []
     job = SimpleNamespace(id="job_1", status="running", parked=False)
 
-    def wait(job_id: str, timeout: float) -> SimpleNamespace:
+    def wait(job_id: str, timeout: float, *, until_paused: bool) -> SimpleNamespace:
         if slow:
             time.sleep(timeout)
         return job

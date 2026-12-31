@@ -45,6 +45,7 @@ dependencies = [
     "webauthn>=3.1.0",
     "psutil>=7.2",
     "ccxt==4.5.98",  # crypto exchanges, pinned: read the changes before a bump (docs/design/crypto-exchanges.md)
+    "prompt-toolkit>=3.0.52",
 ]
 
 [project.optional-dependencies]
