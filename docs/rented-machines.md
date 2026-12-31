@@ -19,7 +19,7 @@ Renting a computer for one large lab run (REQ-LEAD-RENT-1 to -4). **It cannot re
 | Hours and euros | `budget.py` |
 | The seam a provider implements | `provider.py`, one module each in `providers/` |
 | What is sent | `cargo.py` |
-| Rentals, state migration 179 | `store.py` |
+| Rentals, state migration 183 | `store.py` |
 
 ## Before a real machine
 

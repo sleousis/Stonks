@@ -39,6 +39,9 @@ Checks:
 - ``deputy`` (with settings): while a portfolio trades real money, a deputy
   who can stop it is named and has signed in lately (REQ-OPS-ABS-1). A
   warning, see :mod:`stonks.production.deputy_check`.
+- ``deputy_practice`` (with settings): the deputy practised stopping a paper
+  portfolio within ``deputy_practice_days`` (REQ-OPS-ABS-6). Always a
+  warning, see :mod:`stonks.production.deputy_practice`.
 - ``notification_backlog``, ``notification_worker`` and
   ``notification_dead`` (REQ-NOTIF-OPS-2): deliveries waiting longer than
   ``delivery_waiting_minutes``, whether a worker delivers, and what was
@@ -229,6 +232,7 @@ def _ops_checks(
     budget (:mod:`stonks.production.ops_checks`)."""
     from stonks.production import ops_checks as ops
     from stonks.production.deputy_check import deputy_check
+    from stonks.production.deputy_practice import practice_check
 
     checks: list[HealthCheck] = []
     scheduler = getattr(settings, "scheduler", None)
@@ -248,6 +252,9 @@ def _ops_checks(
             _guard("vendor_budget", lambda: [ops.vendor_budget_check(state, settings, now)])
         )
         checks.extend(_guard("deputy", lambda: [deputy_check(state, settings, config, now)]))
+        checks.extend(
+            _guard("deputy_practice", lambda: [practice_check(state, settings, config, now)])
+        )
     return checks
 
 

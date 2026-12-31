@@ -68,6 +68,7 @@ describe('RiskPage', () => {
           provide: PortfolioContextService,
           useValue: {
             selectedId: selected,
+            settled: () => true,
             live: signal(false),
             current: () => ({
               id: 'pf_1',

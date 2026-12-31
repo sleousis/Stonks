@@ -216,6 +216,7 @@ export function markFigures(
           range.splitText(f.text.length);
           const span = doc.createElement('span');
           span.setAttribute(MARK_ATTR, f.status);
+          // i18n-ok: class names.
           span.className = `fig fig-${f.status}`;
           const label = figureLabel(f, timeZone);
           span.title = label;

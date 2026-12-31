@@ -1,4 +1,4 @@
-"""The rentals table (state migration 179)."""
+"""The rentals table (state migration 183)."""
 
 from __future__ import annotations
 

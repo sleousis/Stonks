@@ -22,6 +22,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from stonks.accounts import AccountsError, AuditLog, NotFound, Scope
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 from stonks.notify.events import BODY_MAX, CATEGORIES, Audience, Event, clean_text
 from stonks.notify.outbox import enqueue
@@ -280,7 +281,7 @@ def digest_settings(
     came in the last 7 days (the ones they cleared count too) and whether it
     comes as a summary."""
     timezone = _timezone(state, scope)
-    now = now or datetime.now(UTC)
+    now = now or SYSTEM_CLOCK.now()
     rows = state.sql(
         "SELECT category, COUNT(*) AS n FROM alerts WHERE user_id = ? AND created_at >= ?"
         " GROUP BY category",
@@ -314,7 +315,7 @@ def update_digest(
             parse_hhmm(send_at)
         except ValueError as exc:
             raise AccountsError(str(exc)) from exc
-    now = datetime.now(UTC)
+    now = SYSTEM_CLOCK.now()
     store = DigestStore(state)
     with state.transaction():
         store.set(scope.user_id, changes, now=now)

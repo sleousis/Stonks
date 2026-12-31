@@ -197,5 +197,19 @@ def save_as_universe(
     return services.screener.to_universe(principal, body)
 
 
+@router.post(
+    "/screens/{screen_id}/restore",
+    response_model=SavedScreenView,
+    operation_id="restoreScreen",
+    dependencies=needs(Permission.PORTFOLIO_MANAGE),
+)
+def restore_screen(
+    screen_id: ScreenId, services: ServicesDep, principal: PrincipalDep
+) -> SavedScreenView:
+    """Undo a delete within 15 minutes: the screen comes back with its alert.
+    404 when there is nothing to undo."""
+    return services.screener.restore(principal, screen_id)
+
+
 #: The routers this module adds and their auth group (stonks.api.mounts).
 MOUNTS = (Mount(router),)

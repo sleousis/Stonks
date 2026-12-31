@@ -25,6 +25,7 @@ from stonks.app.cost_basis import FillLot, SplitEvent, average_costs
 from stonks.app.errors import ConflictError, NotFoundError, ValidationError
 from stonks.app.option_marks import option_marks
 from stonks.app.pagination import Page
+from stonks.app.price_currency import BOOK_CURRENCY, book_currency
 from stonks.app.reasons import Reason
 from stonks.app.serialize import UtcDatetime, UtcText, finite
 from stonks.app.strategy_names import strategy_names
@@ -186,6 +187,7 @@ class SnapshotView(BookStamped):
     cash: float
     positions: dict[str, float]
     total_value: float
+    currency: str | None = Field(default=None, description=BOOK_CURRENCY)
 
 
 class DayChangeView(BaseModel):
@@ -202,6 +204,7 @@ class DayChangeView(BaseModel):
     value: float = Field(description="The book's value at the latest snapshot.")
     change: float | None
     change_pct: float | None = Field(description="change / the previous value (0.01 = +1%).")
+    currency: str | None = Field(default=None, description=BOOK_CURRENCY)
     stale: bool = Field(
         default=False,
         description="The newest price behind the figure (``day``) is older than one trading "
@@ -221,11 +224,13 @@ class DayChangeView(BaseModel):
         tickers: Iterable[str],
         today: date | None = None,
         old_prices: date | None = None,
+        currency: str | None = None,
     ) -> DayChangeView | None:
         """From ``load_pnl`` rows (``None`` without rows). ``tickers``: what
         the book holds, whose exchanges say which days traded. ``today``: the
         day staleness is judged on (default: today in UTC). ``old_prices``:
-        :func:`stonks.production.pnl.old_price_day` of the book."""
+        :func:`stonks.production.pnl.old_price_day` of the book.
+        ``currency``: :func:`stonks.app.price_currency.book_currency`."""
         found = day_change(rows)
         if found is None:
             return None
@@ -235,6 +240,7 @@ class DayChangeView(BaseModel):
             value=float(found.value),
             change=finite(found.change),
             change_pct=finite(found.change_pct),
+            currency=currency,
             stale=old_prices is not None
             or stale_as_of(found.day, today or SYSTEM_CLOCK.now().date(), tickers),
             prices_from=min(found.day, old_prices) if old_prices else found.day,
@@ -255,8 +261,8 @@ class TotalsSplitView(BaseModel):
     """Paper books or real-money books alone, in the totals currency."""
 
     portfolios: int = Field(description="Books in this group (with a rate to convert).")
-    cash: float
-    total_value: float
+    cash: float = Field(description="In the `currency` of the answer.")
+    total_value: float = Field(description="In the `currency` of the answer.")
 
 
 class PortfolioTotalsView(BaseModel):
@@ -1058,6 +1064,7 @@ class PortfolioService:
                 [*params, limit, offset],
             )
             stamp = BookStamps(state, self._ctx.settings).get(portfolio_id).fields()
+            currency = book_currency(self._ctx, state, portfolio_id) if rows else None
         items = [
             SnapshotView(
                 id=r["id"],
@@ -1067,6 +1074,7 @@ class PortfolioService:
                 cash=float(r["cash"]),
                 positions=json.loads(r["positions_json"]),
                 total_value=float(r["total_value"]),
+                currency=currency,
                 **stamp,
             )
             for r in rows

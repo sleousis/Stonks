@@ -89,6 +89,9 @@ class PaperFigures(BaseModel):
     first_day: date | None
     latest_day: date | None
     latest_value: float | None
+    #: The currency of ``latest_value``: the one the model book's instruments
+    #: share, null when they differ or it is unknown.
+    currency: str | None = None
     total_return: float | None
     cagr: float | None
     sharpe: float | None
@@ -361,6 +364,10 @@ class LeaderboardService:
         rows.sort(key=lambda r: _sort_key(r, sort))
         for i, row in enumerate(rows, start=1):
             row.rank = i
+        with self._ctx.state() as state:
+            currencies = model_book_currencies(self._ctx, state, [r.strategy_id for r in rows])
+        for row in rows:
+            row.paper.currency = currencies.get(row.strategy_id)
         by_id = {h.id: h for h in handles}
         try:
             twins = find_twins([twin_candidate(by_id[r.strategy_id]) for r in rows])
@@ -418,7 +425,7 @@ class LeaderboardService:
         price_views(self._ctx, trades_shown)
         return TearSheetView(
             strategy=detail,
-            paper=paper_figures(pnl, trades),
+            paper=paper_figures(pnl, trades).model_copy(update={"currency": currency}),
             figures=figures,
             curve=[_row_view(r) for r in pnl],
             monthly_returns=monthly_returns(pnl),

@@ -39,6 +39,7 @@ from stonks.logging import get_logger
 from stonks.scheduling.calendar import universe_trades_on
 from stonks.scheduling.config import (
     GENERAL_LANE,
+    REPEATABLE_ACTIONS,
     TRADING_LANE,
     CatchUpPolicy,
     DailyTriggerConfig,
@@ -90,6 +91,11 @@ class JobSpec:
     #: The scheduler lane the job runs on. Trading jobs run on ``trading``,
     #: a lane research and maintenance jobs never share (REQ-OPS-SCHED-20).
     lane: str = "general"
+    #: A run that ended with its process starts again at the next start
+    #: (REQ-OPS-SCHED-24). Otherwise it is reported.
+    repeat_interrupted: bool = False
+    #: A run later than this is skipped (REQ-OPS-SCHED-25).
+    late_grace: timedelta | None = None
 
 
 @dataclass(frozen=True)
@@ -106,8 +112,12 @@ class RunContext:
     #: (:attr:`JobOutcome.retry_tickers`). Empty: all of them.
     retry_tickers: tuple[str, ...] = ()
     #: What this run had done when a restart paused it
-    #: (:attr:`RunPausedForRestart.resume`). Empty on a normal start.
+    #: (:attr:`RunPausedForRestart.resume`), or what the last try left at
+    #: work (:attr:`JobOutcome.resume`). Empty on a normal start.
     resume: Mapping[str, Any] = field(default_factory=dict)
+    #: Stores a new ``resume`` with the run, for a process that ends before
+    #: the run does.
+    keep: Callable[[Mapping[str, Any]], None] = lambda resume: None
 
     @property
     def params(self) -> Mapping[str, Any]:
@@ -123,6 +133,9 @@ class JobOutcome:
     #: What a retry asks for again. Never stored or sent, as it can name
     #: what somebody holds.
     retry_tickers: tuple[str, ...] = ()
+    #: What a retry needs to go on from here instead of starting over,
+    #: handed back as :attr:`RunContext.resume`. Never stored.
+    resume: Mapping[str, Any] = field(default_factory=dict)
 
 
 JobAction = Callable[[RunContext], JobOutcome]
@@ -147,6 +160,17 @@ class RunPausedForRestart(RuntimeError):
 
     def __init__(self, resume: Mapping[str, Any] | None = None) -> None:
         super().__init__("paused for a restart, starts again after it")
+        self.resume = dict(resume or {})
+
+
+class JobLeftRunning(TimeoutError):
+    """The run gave up on a job that may still be at work elsewhere. The try
+    failed, and a retry waits for that same job (``resume``) before it asks
+    for the work again."""
+
+    def __init__(self, message: str, job_id: str, resume: Mapping[str, Any] | None = None) -> None:
+        super().__init__(message)
+        self.job_id = job_id
         self.resume = dict(resume or {})
 
 
@@ -695,6 +719,14 @@ def build_job_specs(
                 retry_outages=job.retry_outages,
                 timeout=timedelta(minutes=job.timeout_minutes) if job.timeout_minutes else None,
                 lane=job.lane or job_lane(config, job.action),
+                late_grace=(
+                    timedelta(minutes=job.late_grace_minutes) if job.late_grace_minutes else None
+                ),
+                repeat_interrupted=(
+                    job.repeat_interrupted
+                    if job.repeat_interrupted is not None
+                    else job.retries > 0 or job.action in REPEATABLE_ACTIONS
+                ),
             )
         )
     return specs

@@ -3,6 +3,8 @@
 //
 //   expect(auditTable(fixture.nativeElement)).toEqual([]);
 //
+// check-i18n: skip file (a spec helper, nobody reads it in the app)
+//
 // Returns one plain sentence per problem, so a failing spec says what to fix.
 
 const LONG_CELL = 80;

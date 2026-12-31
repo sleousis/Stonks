@@ -451,6 +451,9 @@ max_data_job_age_days = 4
 # A warning while a portfolio trades real money and no deputy is named, or the
 # deputy has not signed in for this many days (REQ-OPS-ABS-1).
 deputy_sign_in_days = 90
+# A warning when the deputy has not practised stopping a paper portfolio for
+# this many days while a portfolio trades real money (REQ-OPS-ABS-6).
+deputy_practice_days = 365
 # A warning when nobody confirmed for this long where the keys are kept
 # (REQ-OPS-ABS-4).
 key_location_confirm_days = 365
@@ -1672,6 +1675,8 @@ ingest_run_days = 730
 option_quote_days = 0             # days of option quotes kept; 0 keeps every day
 scheduled_run_days = 120          # the scheduler's run records (at least 100, a quarter and a margin)
 skipped_run_days = 7              # those of a job that fires all day and had nothing to do (7 to 90)
+usage_counter_days = 90           # counters of daily use (vendor credits, chat messages)
+signal_days = 0                   # days of scores of names a strategy did not pick; 0 keeps every day
 dormant_months = 24
 dormant_grace_days = 30
 

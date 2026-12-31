@@ -9,6 +9,7 @@ import { planLabel } from './journal-format';
 import { t } from '../../core/i18n/translate';
 import { PrivateTextPipe } from '../../core/privacy/private-text.pipe';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { TickerName } from '../../shared/ticker/ticker-name';
 
 /**
  * Reviews whose trade is gone, for example after an import was undone
@@ -19,7 +20,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 @Component({
   selector: 'app-journal-orphans',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PrivateTextPipe, TranslatePipe, ErrorState],
+  imports: [TickerName, PrivateTextPipe, TranslatePipe, ErrorState],
   styleUrl: './journal.scss',
   template: `
     @if (orphans.error(); as err) {
@@ -47,6 +48,9 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
             <li class="leg">
               <p class="leg-head">
                 <strong class="ticker">{{ o.ticker ?? ('Unknown ticker' | t) }}</strong>
+                @if (o.ticker) {
+                  <app-ticker-name inline [ticker]="o.ticker" />
+                }
                 <span class="muted">{{ dates(o) }}</span>
               </p>
               @if (o.review) {

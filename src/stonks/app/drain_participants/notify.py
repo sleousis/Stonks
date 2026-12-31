@@ -7,11 +7,11 @@ next start sends each one once."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import Any
 
 from stonks.app.drain_participants._base import BaseParticipant
 from stonks.autodeploy.contract import DrainItem, DrainStatus
+from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.progress import counted
 
 
@@ -22,7 +22,7 @@ class NotifyParticipant(BaseParticipant):
         self._state = state
 
     def items(self, drain: DrainStatus) -> list[DrainItem]:
-        now = datetime.now(UTC).isoformat()
+        now = SYSTEM_CLOCK.now().isoformat()
         with self._state() as state:
             if not state.sql(
                 "SELECT 1 FROM sqlite_master WHERE type = 'table'"

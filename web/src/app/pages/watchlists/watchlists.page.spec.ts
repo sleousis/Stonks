@@ -6,6 +6,7 @@ import type { WatchlistView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
+import { ToastService } from '../../core/notify/toast.service';
 import { WatchlistContextService } from '../../core/watchlists/watchlist-context.service';
 import { TRADER } from '../../../testing/auth-fixtures';
 import { latest, showLatestPrices } from '../../../testing/live-prices';
@@ -57,7 +58,7 @@ describe('WatchlistsPage', () => {
   }
 
   /** Answer every pending bars read: closes 100 then 102 (+2%). */
-  function flushBars(): void {
+  function flushBars(since: string | null = null): void {
     for (const r of http.match((x) => x.url.split('?')[0] === '/api/market/bars')) {
       const ticker =
         r.request.params.get('ticker') ??
@@ -67,6 +68,7 @@ describe('WatchlistsPage', () => {
         currency: 'USD',
         interval: '1d',
         truncated: false,
+        day_change_since: since,
         bars: [
           {
             timestamp: '2026-10-08',
@@ -193,6 +195,7 @@ describe('WatchlistsPage', () => {
       change: expect.closeTo(0.1, 6),
       closes: [10, 11],
       currency: null,
+      since: null,
     });
     expect(quoteFrom('A', [], 'EUR')).toEqual({
       ticker: 'A',
@@ -200,6 +203,7 @@ describe('WatchlistsPage', () => {
       change: null,
       closes: [],
       currency: 'EUR',
+      since: null,
     });
   });
 
@@ -293,6 +297,33 @@ describe('WatchlistsPage', () => {
       r.flush(page([]));
     }
     expect(ctx.selectedId()).toBeNull();
+
+    // Undo puts the list back (REQ-UX-SAFE-9).
+    const said = TestBed.inject(ToastService).toasts().at(-1)!;
+    expect(said.action?.label).toBe('Undo');
+    void said.action!.run!();
+    (await nextRequest(http, '/api/watchlists/wl_1/restore', 'POST')).flush(TECH);
+    for (let i = 0; i < 2; i++) {
+      await tick(5);
+      for (const r of http.match((x) => x.url.split('?')[0] === '/api/watchlists')) {
+        r.flush(page([TECH]));
+      }
+    }
+    await tick(5);
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Tech');
+    for (const r of http.match(() => true)) r.flush({ bars: [] });
+  });
+
+  it('says since when a day change runs while the exchange is open (REQ-UX-DATA-4)', () => {
+    const quote = quoteFrom(
+      'AAPL.US',
+      [{ close: 100 }, { close: 102 }],
+      'USD',
+      '2026-12-28T21:00Z',
+    );
+    expect(quote.since).toBe('2026-12-28T21:00Z');
+    expect(quoteFrom('AAPL.US', [{ close: 100 }]).since).toBeNull();
   });
 
   it('keeps the list when the delete is cancelled', async () => {

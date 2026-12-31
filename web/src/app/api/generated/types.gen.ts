@@ -263,6 +263,8 @@ export type AccountRulesSettings = {
     margin_buffer?: number;
     /**
      * Pdt Equity Threshold
+     *
+     * In US dollars: the rule is a US one.
      */
     pdt_equity_threshold?: number;
     /**
@@ -711,7 +713,7 @@ export type AllocationSlice = {
     /**
      * Value
      *
-     * Market value of the group (shorts count negative).
+     * Market value of the group (shorts count negative), in the `currency` of the answer.
      */
     value: number;
     /**
@@ -934,6 +936,18 @@ export type AppLogsView = {
 };
 
 /**
+ * ArrangePracticeRequest
+ */
+export type ArrangePracticeRequest = {
+    /**
+     * Portfolio Id
+     *
+     * Your paper portfolio.
+     */
+    portfolio_id: string;
+};
+
+/**
  * ArtifactFile
  */
 export type ArtifactFile = {
@@ -963,10 +977,14 @@ export type AssetClassCosts = {
     fee_bps?: number;
     /**
      * Fee Flat
+     *
+     * Per order, in the instrument's currency.
      */
     fee_flat?: number;
     /**
      * Fee Min
+     *
+     * The least fee per order, in the instrument's currency.
      */
     fee_min?: number;
     /**
@@ -1889,6 +1907,8 @@ export type BacktestRequest = {
     end: string;
     /**
      * Fee Per Trade
+     *
+     * Per order, in the currency the tickers are priced in.
      */
     fee_per_trade?: number;
     /**
@@ -1897,6 +1917,8 @@ export type BacktestRequest = {
     fill_from?: 'bars' | 'trades';
     /**
      * Initial Cash
+     *
+     * In the currency the tickers are priced in.
      */
     initial_cash?: number;
     /**
@@ -2199,6 +2221,10 @@ export type BarSeries = {
      */
     readonly data_as_of: string | null;
     /**
+     * Day Change Since
+     */
+    day_change_since?: string | null;
+    /**
      * Exchange Time Zone
      */
     exchange_time_zone?: string | null;
@@ -2399,6 +2425,8 @@ export type BehaviourBucketView = {
     label: string;
     /**
      * Pnl
+     *
+     * In the `currency` of the report.
      */
     pnl: number;
     /**
@@ -2442,6 +2470,12 @@ export type BehaviourView = {
      * By the weekday of the entry.
      */
     by_weekday: Array<BehaviourBucketView>;
+    /**
+     * Currency
+     *
+     * The currency of every amount in the report: the one the traded instruments share. Null when they differ, since the trades are added up unconverted, or when it is unknown.
+     */
+    currency?: string | null;
     disposition: DispositionView;
     /**
      * Min Rate Trades
@@ -3562,6 +3596,8 @@ export type CalendarBucketView = {
     key: string;
     /**
      * Pnl
+     *
+     * In the `base_currency` of the answer.
      */
     pnl: number;
     /**
@@ -6677,6 +6713,12 @@ export type DayChangeView = {
      */
     change_pct: number | null;
     /**
+     * Currency
+     *
+     * The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read.
+     */
+    currency?: string | null;
+    /**
      * Day
      *
      * The trading day of the latest snapshot.
@@ -6928,6 +6970,8 @@ export type DemoPointView = {
     day: string;
     /**
      * Value
+     *
+     * In the `currency` of the answer.
      */
     value: number;
 };
@@ -6999,6 +7043,8 @@ export type DemoPortfolioView = {
 export type DemoPositionView = {
     /**
      * Cost
+     *
+     * In the `currency` of the answer.
      */
     cost: number;
     /**
@@ -7007,6 +7053,8 @@ export type DemoPositionView = {
     name: string;
     /**
      * Pnl
+     *
+     * In the `currency` of the answer.
      */
     pnl: number;
     /**
@@ -7031,6 +7079,8 @@ export type DemoPositionView = {
     ticker: string;
     /**
      * Value
+     *
+     * In the `currency` of the answer.
      */
     value: number;
     /**
@@ -7419,6 +7469,84 @@ export type DepthView = {
      * Worst Price
      */
     worst_price: number;
+};
+
+/**
+ * DeputyPracticeState
+ *
+ * What the deputy sees: whether a practice waits and how far it is.
+ */
+export type DeputyPracticeState = {
+    /**
+     * Seconds
+     *
+     * From the start to the stop.
+     */
+    seconds?: number | null;
+    /**
+     * Started At
+     */
+    started_at?: string | null;
+    /**
+     * Status
+     *
+     * Null while no practice waits.
+     */
+    status: 'arranged' | 'started' | 'stopped' | 'done' | 'called_off' | null;
+};
+
+/**
+ * DeputyPracticeView
+ *
+ * One practice, for admins.
+ */
+export type DeputyPracticeView = {
+    /**
+     * Arranged At
+     */
+    arranged_at: string;
+    /**
+     * Finished At
+     */
+    finished_at: string | null;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Portfolio Name
+     */
+    portfolio_name: string;
+    /**
+     * Seconds
+     *
+     * From the start to the stop.
+     */
+    seconds: number | null;
+    /**
+     * Status
+     */
+    status: 'arranged' | 'started' | 'stopped' | 'done' | 'called_off';
+    /**
+     * Stopped At
+     */
+    stopped_at: string | null;
+    /**
+     * Unclear
+     *
+     * What the deputy found unclear. Empty: nothing.
+     */
+    unclear: string | null;
+};
+
+/**
+ * DeputyPracticesView
+ */
+export type DeputyPracticesView = {
+    /**
+     * Items
+     */
+    items: Array<DeputyPracticeView>;
 };
 
 /**
@@ -7959,6 +8087,8 @@ export type DraftBacktestRequest = {
     end: string;
     /**
      * Fee Per Trade
+     *
+     * Per order, in the currency the tickers are priced in.
      */
     fee_per_trade?: number;
     /**
@@ -7967,6 +8097,8 @@ export type DraftBacktestRequest = {
     fill_from?: 'bars' | 'trades';
     /**
      * Initial Cash
+     *
+     * In the currency the tickers are priced in.
      */
     initial_cash?: number;
     /**
@@ -9054,6 +9186,12 @@ export type EngineBookView = {
      */
     broker: string;
     /**
+     * Currency
+     *
+     * The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read.
+     */
+    currency?: string | null;
+    /**
      * Day Return
      */
     day_return?: number | null;
@@ -9578,6 +9716,8 @@ export type EquityPoint = {
     timestamp: string;
     /**
      * Value
+     *
+     * An amount in the `currency` of the result, or a fraction in a drawdown curve.
      */
     value: number;
 };
@@ -9592,6 +9732,8 @@ export type EquityPointView = {
     date: string;
     /**
      * Value
+     *
+     * In the `currency` of the curve's owner: the backtest.
      */
     value: number;
 };
@@ -10226,6 +10368,8 @@ export type Exposure = {
     gross: number | null;
     /**
      * Long Value
+     *
+     * In the `currency` of the answer.
      */
     long_value: number;
     /**
@@ -10237,7 +10381,7 @@ export type Exposure = {
     /**
      * Short Value
      *
-     * Market value of short holdings (zero or negative).
+     * Market value of short holdings (zero or negative), in the `currency` of the answer.
      */
     short_value: number;
 };
@@ -11215,6 +11359,18 @@ export type FilterDrop = {
      * Removed
      */
     removed: number;
+};
+
+/**
+ * FinishPracticeRequest
+ */
+export type FinishPracticeRequest = {
+    /**
+     * Unclear
+     *
+     * What was unclear. Empty: nothing was.
+     */
+    unclear?: string;
 };
 
 /**
@@ -12259,7 +12415,7 @@ export type FundCoverage = {
     /**
      * Value
      *
-     * Market value of the fund in the book.
+     * The fund's market value, in the `currency` of the answer.
      */
     value: number;
 };
@@ -12836,6 +12992,8 @@ export type GroupStatsView = {
     avg_loss: number | null;
     /**
      * Avg Pnl
+     *
+     * In the `base_currency` of the answer.
      */
     avg_pnl: number | null;
     /**
@@ -12878,6 +13036,8 @@ export type GroupStatsView = {
     open: number;
     /**
      * Pnl
+     *
+     * In the `base_currency` of the answer.
      */
     pnl: number;
     /**
@@ -13130,6 +13290,10 @@ export type HealthConfig = {
      * Delivery Waiting Minutes
      */
     delivery_waiting_minutes?: number;
+    /**
+     * Deputy Practice Days
+     */
+    deputy_practice_days?: number;
     /**
      * Deputy Sign In Days
      */
@@ -14506,7 +14670,7 @@ export type InsightsView = {
     /**
      * Currency
      *
-     * The portfolio's base currency. Every amount and weight here is in it: a holding in another currency counts at the latest FX rate.
+     * The portfolio's base currency. Every amount and weight of today's holdings is in it: a holding in another currency counts at the latest FX rate.
      */
     currency: string;
     /**
@@ -14544,6 +14708,12 @@ export type InsightsView = {
      * fx_as_of when that rate is more than 5 business days old; null when it is fresh (REQ-BOOKS-ST-3).
      */
     fx_stale_day?: string | null;
+    /**
+     * History Currency
+     *
+     * The currency of the portfolio's past daily values behind pnl, past_series and net_flows: the base currency. Null for a paper portfolio that traded an instrument in another currency, whose past values were not converted.
+     */
+    history_currency?: string | null;
     /**
      * Monthly Returns
      *
@@ -14659,6 +14829,20 @@ export type InsightsView = {
      * Holdings without a price, left out of the numbers.
      */
     unpriced: Array<string>;
+};
+
+/**
+ * InstrumentNames
+ *
+ * What people call a few tickers: ``{"AAPL.US": "Apple Inc"}``.
+ */
+export type InstrumentNames = {
+    /**
+     * Names
+     */
+    names: {
+        [key: string]: string;
+    };
 };
 
 /**
@@ -15091,6 +15275,12 @@ export type IntradaySnapshotView = {
      * At
      */
     at: string;
+    /**
+     * Currency
+     *
+     * The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read.
+     */
+    currency?: string | null;
     /**
      * Day
      */
@@ -15799,6 +15989,12 @@ export type JournalSavedView = {
  */
 export type JournalTradeDetailView = {
     /**
+     * Currency
+     *
+     * The currency of pnl: the instrument's.
+     */
+    currency?: string | null;
+    /**
      * Followed Plan
      */
     followed_plan: boolean | null;
@@ -15834,6 +16030,8 @@ export type JournalTradeDetailView = {
     pnl: number;
     /**
      * Pnl Base
+     *
+     * pnl in the portfolio's base currency, null with no FX rate.
      */
     pnl_base: number | null;
     /**
@@ -17830,18 +18028,26 @@ export type LiveAllocationView = {
 export type LiveNotionalCapsSettings = {
     /**
      * Max Day Notional
+     *
+     * In the portfolio's base currency.
      */
     max_day_notional?: number | null;
     /**
      * Max Global Day Notional
+     *
+     * In the base currency of the portfolio that trades.
      */
     max_global_day_notional?: number | null;
     /**
      * Max Order Notional
+     *
+     * In the portfolio's base currency.
      */
     max_order_notional?: number | null;
     /**
      * Max User Day Notional
+     *
+     * In the base currency of the portfolio that trades.
      */
     max_user_day_notional?: number | null;
 };
@@ -18541,7 +18747,7 @@ export type LookThrough = {
     /**
      * Fund Value
      *
-     * Value of every held fund with a holdings list.
+     * Value of every held fund with a holdings list, in the `currency` of the answer.
      */
     fund_value: number;
     /**
@@ -18553,7 +18759,7 @@ export type LookThrough = {
     /**
      * Listed Fund Value
      *
-     * Part of fund_value the listed holdings explain. The rest shows as 'not listed'.
+     * Part of fund_value the listed holdings explain. The rest shows as 'not listed'. In the same currency.
      */
     listed_fund_value: number;
     /**
@@ -18576,10 +18782,14 @@ export type LookThrough = {
 export type LookThroughName = {
     /**
      * Direct Value
+     *
+     * In the same currency.
      */
     direct_value: number;
     /**
      * Fund Value
+     *
+     * In the same currency.
      */
     fund_value: number;
     /**
@@ -18601,7 +18811,7 @@ export type LookThroughName = {
     /**
      * Value
      *
-     * Direct value plus each fund's value times its weight.
+     * Direct value plus each fund's value times its weight, in the `currency` of the answer.
      */
     value: number;
     /**
@@ -18621,13 +18831,13 @@ export type LookThroughSlice = {
     /**
      * Direct Value
      *
-     * Part held directly, not through a fund.
+     * Part held directly, not through a fund, in the same currency.
      */
     direct_value: number;
     /**
      * Fund Value
      *
-     * Part held through funds.
+     * Part held through funds, in the same currency.
      */
     fund_value: number;
     /**
@@ -18639,7 +18849,7 @@ export type LookThroughSlice = {
     /**
      * Value
      *
-     * Market value in the group, funds split by weight.
+     * Market value in the group, funds split by weight, in the `currency` of the answer.
      */
     value: number;
     /**
@@ -18798,10 +19008,14 @@ export type LotSaleView = {
     acquired: string;
     /**
      * Cost Basis
+     *
+     * In the `currency` of the line.
      */
     cost_basis: number;
     /**
      * Gain
+     *
+     * In the `currency` of the line.
      */
     gain: number;
     /**
@@ -18810,6 +19024,8 @@ export type LotSaleView = {
     holding_period: 'short' | 'long';
     /**
      * Proceeds
+     *
+     * In the `currency` of the line.
      */
     proceeds: number;
     /**
@@ -18858,6 +19074,8 @@ export type LotView = {
     skipped?: number;
     /**
      * Skipped Notional
+     *
+     * Value of the skipped orders, in the `currency` of the result.
      */
     skipped_notional?: number | null;
     /**
@@ -18906,7 +19124,7 @@ export type ManualOrderChange = {
     /**
      * Confirm Amount
      *
-     * A large replacement's amount typed back.
+     * A large replacement's amount typed back, in the portfolio currency.
      */
     confirm_amount?: number | null;
     /**
@@ -19289,6 +19507,12 @@ export type MarginCheckView = {
      * Checked At
      */
     checked_at: string;
+    /**
+     * Currency
+     *
+     * The currency of the account at the broker. Null while it cannot be read.
+     */
+    currency?: string | null;
     /**
      * Cushion
      */
@@ -21171,7 +21395,7 @@ export type NotLookedThroughView = {
     /**
      * Value
      *
-     * Market value in the book.
+     * Market value, in the `currency` of the answer.
      */
     value: number;
 };
@@ -22100,6 +22324,8 @@ export type OptionsApprovalUpdate = {
 export type OptionsBacktestRequest = {
     /**
      * Cash
+     *
+     * Starting cash, in the currency the underlyings are priced in.
      */
     cash?: number;
     /**
@@ -22472,13 +22698,14 @@ export type OrderChecksView = {
 /**
  * OrderCostEstimate
  *
- * What one order should cost, in the portfolio's currency.
+ * What one order should cost, in the currency the order is priced in: the
+ * instrument's, next to it as ``currency``.
  */
 export type OrderCostEstimate = {
     /**
      * Fees
      *
-     * Commissions and fees.
+     * Commissions and fees, in the currency of the order.
      */
     fees: number;
     /**
@@ -23208,6 +23435,8 @@ export type OvertradingView = {
     active_days: number;
     /**
      * Busy Day Pnl
+     *
+     * In the `currency` of the report.
      */
     busy_day_pnl: number;
     /**
@@ -23226,6 +23455,8 @@ export type OvertradingView = {
     max_entries_in_a_day: number;
     /**
      * Other Day Pnl
+     *
+     * In the `currency` of the report.
      */
     other_day_pnl: number;
 };
@@ -24506,6 +24737,28 @@ export type PageSnapshotView = {
 };
 
 /**
+ * Page[SourceMoveView]
+ */
+export type PageSourceMoveView = {
+    /**
+     * Items
+     */
+    items: Array<SourceMoveView>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Page[StatementFlagView]
  */
 export type PageStatementFlagView = {
@@ -25040,6 +25293,10 @@ export type PaperFigures = {
      */
     cagr: number | null;
     /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
      * Days
      */
     days: number;
@@ -25337,6 +25594,8 @@ export type PastSeriesView = {
     end: string;
     /**
      * End Value
+     *
+     * In the `history_currency` of the answer.
      */
     end_value: number | null;
     /**
@@ -25357,6 +25616,8 @@ export type PastSeriesView = {
     start: string | null;
     /**
      * Start Value
+     *
+     * In the `history_currency` of the answer.
      */
     start_value: number | null;
     /**
@@ -25539,6 +25800,8 @@ export type PdtView = {
     day_trades_remaining: number | null;
     /**
      * Equity Threshold
+     *
+     * In US dollars: the rule is a US one.
      */
     equity_threshold: number;
     /**
@@ -25657,6 +25920,8 @@ export type PeriodPnl = {
     end_day: string;
     /**
      * End Value
+     *
+     * In the `history_currency` of the answer.
      */
     end_value: number;
     /**
@@ -25683,6 +25948,8 @@ export type PeriodPnl = {
     start_day: string | null;
     /**
      * Start Value
+     *
+     * In the `history_currency` of the answer.
      */
     start_value: number | null;
     /**
@@ -26285,6 +26552,8 @@ export type PlanConfirm = {
     long_term_rate?: number | null;
     /**
      * Min Trade Value
+     *
+     * Trades below this value are skipped, in the currency of the plan.
      */
     min_trade_value?: number;
     /**
@@ -27231,6 +27500,8 @@ export type PlanRequest = {
     long_term_rate?: number | null;
     /**
      * Min Trade Value
+     *
+     * Trades below this value are skipped, in the currency of the plan.
      */
     min_trade_value?: number;
     /**
@@ -27450,10 +27721,14 @@ export type PlanTaxView = {
     estimated_tax: number | null;
     /**
      * Gain
+     *
+     * In the `currency` of the line.
      */
     gain: number;
     /**
      * Long Term Gain
+     *
+     * In the `currency` of the line.
      */
     long_term_gain: number;
     /**
@@ -27462,6 +27737,8 @@ export type PlanTaxView = {
     lots: Array<LotSaleView>;
     /**
      * Short Term Gain
+     *
+     * In the `currency` of the line.
      */
     short_term_gain: number;
 };
@@ -28324,10 +28601,14 @@ export type PnlCorrectionView = {
     day: string;
     /**
      * New Value
+     *
+     * In the `currency` of the series.
      */
     new_value: number;
     /**
      * Previous Value
+     *
+     * In the `currency` of the series.
      */
     previous_value: number;
     /**
@@ -28353,6 +28634,8 @@ export type PnlCorrectionView = {
 export type PnlCostSplitView = {
     /**
      * Fees
+     *
+     * In the `currency` of the series.
      */
     fees: number;
     /**
@@ -28403,6 +28686,8 @@ export type PnlRowView = {
     drawdown: number;
     /**
      * Total Value
+     *
+     * In the `currency` of the series, `base_currency` in `base_rows`.
      */
     total_value: number;
 };
@@ -28431,6 +28716,12 @@ export type PnlSeries = {
      */
     corrections?: Array<PnlCorrectionView>;
     costs?: PnlCostSplitView | null;
+    /**
+     * Currency
+     *
+     * The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read.
+     */
+    currency?: string | null;
     day_change?: DayChangeView | null;
     /**
      * First Day
@@ -29607,10 +29898,14 @@ export type PreviewLotView = {
     acquired: string;
     /**
      * Cost Basis
+     *
+     * In the `currency` of the preview.
      */
     cost_basis: number;
     /**
      * Gain
+     *
+     * In the `currency` of the preview.
      */
     gain: number;
     /**
@@ -29635,6 +29930,8 @@ export type PreviewLotView = {
     open_fill_id: number;
     /**
      * Proceeds
+     *
+     * In the `currency` of the preview.
      */
     proceeds: number;
     /**
@@ -29659,6 +29956,12 @@ export type PreviewOrderView = {
      * Client Id
      */
     client_id: string;
+    /**
+     * Currency
+     *
+     * ISO 4217 code of the prices and amounts here: the instrument's currency, or the portfolio's when the instrument has none. Null when unknown.
+     */
+    currency?: string | null;
     /**
      * Limit Price
      */
@@ -32680,6 +32983,12 @@ export type RebalancePlanView = {
      */
     cash_weight_after: number;
     /**
+     * Currency
+     *
+     * The currency of the plan's totals: the portfolio's base currency. Null when a paper portfolio's plan holds an instrument in another currency, which is not converted.
+     */
+    currency?: string | null;
+    /**
      * Equity
      */
     equity: number;
@@ -34636,6 +34945,8 @@ export type RiskPolicy = {
     max_weight_per_ticker?: number;
     /**
      * Min Order Notional
+     *
+     * In the portfolio's base currency.
      */
     min_order_notional?: number;
     rules?: RuleSettings;
@@ -34652,6 +34963,12 @@ export type RiskSnapshotView = {
      * As Of
      */
     as_of: string;
+    /**
+     * Currency
+     *
+     * The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read.
+     */
+    currency?: string | null;
     /**
      * Decay Days
      */
@@ -36869,6 +37186,8 @@ export type ShortfallView = {
     is_bps: number | null;
     /**
      * Is Cost
+     *
+     * In the `currency` of the order.
      */
     is_cost: number | null;
     /**
@@ -36877,6 +37196,8 @@ export type ShortfallView = {
     opportunity_bps: number | null;
     /**
      * Opportunity Cost
+     *
+     * In the `currency` of the order.
      */
     opportunity_cost: number | null;
     /**
@@ -37514,6 +37835,12 @@ export type SnapshotView = {
      */
     cash: number;
     /**
+     * Currency
+     *
+     * The currency of the amounts here: the portfolio's base currency. Null for a paper portfolio that traded an instrument in another currency (its fills are not converted, so the amounts are in no single currency), or while the currencies cannot be read.
+     */
+    currency?: string | null;
+    /**
      * Id
      */
     id: number;
@@ -37583,6 +37910,124 @@ export type SoakLineView = {
      * Unknown
      */
     unknown: number;
+};
+
+/**
+ * SourceMoveDecision
+ */
+export type SourceMoveDecision = {
+    /**
+     * Decision
+     *
+     * approve or refuse a held move, or end an active one: the ticker then goes back to its old source.
+     */
+    decision: 'approve' | 'refuse' | 'end';
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
+ * SourceMoveRequest
+ */
+export type SourceMoveRequest = {
+    /**
+     * From Source
+     */
+    from_source?: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * To Source
+     */
+    to_source: string;
+};
+
+/**
+ * SourceMoveView
+ *
+ * One move and what the comparison before it found.
+ */
+export type SourceMoveView = {
+    /**
+     * Decide Reason
+     */
+    decide_reason: string | null;
+    /**
+     * Decided At
+     */
+    decided_at: string | null;
+    /**
+     * Decided By
+     */
+    decided_by: string | null;
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Differing
+     *
+     * Sessions whose close differs by over 0.5 percent.
+     */
+    differing: number;
+    /**
+     * From Source
+     */
+    from_source: string;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Requested At
+     */
+    requested_at: string;
+    /**
+     * Requested By
+     */
+    requested_by: string;
+    /**
+     * Sessions
+     *
+     * Shared sessions compared. A move needs 60.
+     */
+    sessions: number;
+    /**
+     * Status
+     *
+     * held: waits for an admin. active: the new source serves the ticker.
+     */
+    status: 'held' | 'active' | 'refused' | 'ended';
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * To Source
+     */
+    to_source: string;
+    /**
+     * Worst Day
+     */
+    worst_day: string | null;
+    /**
+     * Worst Gap
+     *
+     * The largest difference, 0.01 is 1 percent.
+     */
+    worst_gap: number | null;
 };
 
 /**
@@ -41604,6 +42049,12 @@ export type TcaGroupView = {
      */
     convention_bps: number | null;
     /**
+     * Currency
+     *
+     * The currency of the group's amounts: the one its orders share. Null when they differ (the amounts are then added up unconverted, read groups_base) or it is unknown.
+     */
+    currency?: string | null;
+    /**
      * Delay Bps
      */
     delay_bps: number | null;
@@ -41667,10 +42118,14 @@ export type TcaGroupView = {
 export type TcaMoneyView = {
     /**
      * Filled Notional
+     *
+     * In the `base_currency` of the answer.
      */
     filled_notional: number | null;
     /**
      * Is Cost
+     *
+     * In the `base_currency` of the answer.
      */
     is_cost: number | null;
     /**
@@ -41679,6 +42134,8 @@ export type TcaMoneyView = {
     key: string;
     /**
      * Opportunity Cost
+     *
+     * In the `base_currency` of the answer.
      */
     opportunity_cost: number | null;
 };
@@ -43251,6 +43708,8 @@ export type ToolsetView = {
 export type TotalsSplitView = {
     /**
      * Cash
+     *
+     * In the `currency` of the answer.
      */
     cash: number;
     /**
@@ -43261,6 +43720,8 @@ export type TotalsSplitView = {
     portfolios: number;
     /**
      * Total Value
+     *
+     * In the `currency` of the answer.
      */
     total_value: number;
 };
@@ -43659,6 +44120,8 @@ export type TradeView = {
     exit_ts: string;
     /**
      * Fees
+     *
+     * In the `currency` of the result.
      */
     fees: number;
     /**
@@ -43667,6 +44130,8 @@ export type TradeView = {
     is_open: boolean;
     /**
      * Pnl
+     *
+     * In the `currency` of the result.
      */
     pnl: number;
     /**
@@ -46887,6 +47352,10 @@ export type BarSeriesWritable = {
      */
     currency?: string | null;
     /**
+     * Day Change Since
+     */
+    day_change_since?: string | null;
+    /**
      * Exchange Time Zone
      */
     exchange_time_zone?: string | null;
@@ -47162,7 +47631,7 @@ export type InsightsViewWritable = {
     /**
      * Currency
      *
-     * The portfolio's base currency. Every amount and weight here is in it: a holding in another currency counts at the latest FX rate.
+     * The portfolio's base currency. Every amount and weight of today's holdings is in it: a holding in another currency counts at the latest FX rate.
      */
     currency: string;
     /**
@@ -47194,6 +47663,12 @@ export type InsightsViewWritable = {
      * fx_as_of when that rate is more than 5 business days old; null when it is fresh (REQ-BOOKS-ST-3).
      */
     fx_stale_day?: string | null;
+    /**
+     * History Currency
+     *
+     * The currency of the portfolio's past daily values behind pnl, past_series and net_flows: the base currency. Null for a paper portfolio that traded an instrument in another currency, whose past values were not converted.
+     */
+    history_currency?: string | null;
     /**
      * Monthly Returns
      *
@@ -60197,6 +60672,293 @@ export type GetAppVersionResponses = {
 
 export type GetAppVersionResponse = GetAppVersionResponses[keyof GetAppVersionResponses];
 
+export type GetDeputyPracticeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/deputy-practice';
+};
+
+export type GetDeputyPracticeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetDeputyPracticeError = GetDeputyPracticeErrors[keyof GetDeputyPracticeErrors];
+
+export type GetDeputyPracticeResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeputyPracticeState;
+};
+
+export type GetDeputyPracticeResponse = GetDeputyPracticeResponses[keyof GetDeputyPracticeResponses];
+
+export type ArrangeDeputyPracticeData = {
+    body: ArrangePracticeRequest;
+    path?: never;
+    query?: never;
+    url: '/api/deputy-practice/arrange';
+};
+
+export type ArrangeDeputyPracticeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ArrangeDeputyPracticeError = ArrangeDeputyPracticeErrors[keyof ArrangeDeputyPracticeErrors];
+
+export type ArrangeDeputyPracticeResponses = {
+    /**
+     * Successful Response
+     */
+    201: DeputyPracticesView;
+};
+
+export type ArrangeDeputyPracticeResponse = ArrangeDeputyPracticeResponses[keyof ArrangeDeputyPracticeResponses];
+
+export type CallOffDeputyPracticeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/deputy-practice/call-off';
+};
+
+export type CallOffDeputyPracticeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type CallOffDeputyPracticeError = CallOffDeputyPracticeErrors[keyof CallOffDeputyPracticeErrors];
+
+export type CallOffDeputyPracticeResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeputyPracticesView;
+};
+
+export type CallOffDeputyPracticeResponse = CallOffDeputyPracticeResponses[keyof CallOffDeputyPracticeResponses];
+
+export type FinishDeputyPracticeData = {
+    body: FinishPracticeRequest;
+    path?: never;
+    query?: never;
+    url: '/api/deputy-practice/finish';
+};
+
+export type FinishDeputyPracticeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type FinishDeputyPracticeError = FinishDeputyPracticeErrors[keyof FinishDeputyPracticeErrors];
+
+export type FinishDeputyPracticeResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeputyPracticeState;
+};
+
+export type FinishDeputyPracticeResponse = FinishDeputyPracticeResponses[keyof FinishDeputyPracticeResponses];
+
+export type ListDeputyPracticesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/deputy-practice/history';
+};
+
+export type ListDeputyPracticesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListDeputyPracticesError = ListDeputyPracticesErrors[keyof ListDeputyPracticesErrors];
+
+export type ListDeputyPracticesResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeputyPracticesView;
+};
+
+export type ListDeputyPracticesResponse = ListDeputyPracticesResponses[keyof ListDeputyPracticesResponses];
+
+export type StartDeputyPracticeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/deputy-practice/start';
+};
+
+export type StartDeputyPracticeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StartDeputyPracticeError = StartDeputyPracticeErrors[keyof StartDeputyPracticeErrors];
+
+export type StartDeputyPracticeResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeputyPracticeState;
+};
+
+export type StartDeputyPracticeResponse = StartDeputyPracticeResponses[keyof StartDeputyPracticeResponses];
+
+export type StopDeputyPracticeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/deputy-practice/stop';
+};
+
+export type StopDeputyPracticeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type StopDeputyPracticeError = StopDeputyPracticeErrors[keyof StopDeputyPracticeErrors];
+
+export type StopDeputyPracticeResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeputyPracticeState;
+};
+
+export type StopDeputyPracticeResponse = StopDeputyPracticeResponses[keyof StopDeputyPracticeResponses];
+
 export type ListExecutionAlgosData = {
     body?: never;
     path?: never;
@@ -67818,6 +68580,54 @@ export type GetIndexMembersResponses = {
 };
 
 export type GetIndexMembersResponse = GetIndexMembersResponses[keyof GetIndexMembersResponses];
+
+export type GetInstrumentNamesData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Tickers
+         *
+         * up to 100 tickers, repeated
+         */
+        tickers: Array<string>;
+    };
+    url: '/api/market/instrument-names';
+};
+
+export type GetInstrumentNamesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetInstrumentNamesError = GetInstrumentNamesErrors[keyof GetInstrumentNamesErrors];
+
+export type GetInstrumentNamesResponses = {
+    /**
+     * Successful Response
+     */
+    200: InstrumentNames;
+};
+
+export type GetInstrumentNamesResponse = GetInstrumentNamesResponses[keyof GetInstrumentNamesResponses];
 
 export type ListInstrumentsData = {
     body?: never;
@@ -75872,6 +76682,52 @@ export type UpdatePriceAlertResponses = {
 
 export type UpdatePriceAlertResponse = UpdatePriceAlertResponses[keyof UpdatePriceAlertResponses];
 
+export type RestorePriceAlertData = {
+    body?: never;
+    path: {
+        /**
+         * Alert Id
+         */
+        alert_id: string;
+    };
+    query?: never;
+    url: '/api/price-alerts/{alert_id}/restore';
+};
+
+export type RestorePriceAlertErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RestorePriceAlertError = RestorePriceAlertErrors[keyof RestorePriceAlertErrors];
+
+export type RestorePriceAlertResponses = {
+    /**
+     * Successful Response
+     */
+    200: PriceAlertView;
+};
+
+export type RestorePriceAlertResponse = RestorePriceAlertResponses[keyof RestorePriceAlertResponses];
+
 export type DeletePushSubscriptionData = {
     body: PushUnsubscribeRequest;
     path?: never;
@@ -76092,6 +76948,52 @@ export type DeletePushDeviceResponses = {
 };
 
 export type DeletePushDeviceResponse = DeletePushDeviceResponses[keyof DeletePushDeviceResponses];
+
+export type RestorePushDeviceData = {
+    body?: never;
+    path: {
+        /**
+         * Device Id
+         */
+        device_id: string;
+    };
+    query?: never;
+    url: '/api/push/subscriptions/{device_id}/restore';
+};
+
+export type RestorePushDeviceErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RestorePushDeviceError = RestorePushDeviceErrors[keyof RestorePushDeviceErrors];
+
+export type RestorePushDeviceResponses = {
+    /**
+     * Successful Response
+     */
+    200: PushDeviceView;
+};
+
+export type RestorePushDeviceResponse = RestorePushDeviceResponses[keyof RestorePushDeviceResponses];
 
 export type GetVapidKeyData = {
     body?: never;
@@ -78307,6 +79209,98 @@ export type SetScreenAlertResponses = {
 
 export type SetScreenAlertResponse = SetScreenAlertResponses[keyof SetScreenAlertResponses];
 
+export type RestoreScreenAlertData = {
+    body?: never;
+    path: {
+        /**
+         * Screen Id
+         */
+        screen_id: string;
+    };
+    query?: never;
+    url: '/api/screener/screens/{screen_id}/alert/restore';
+};
+
+export type RestoreScreenAlertErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RestoreScreenAlertError = RestoreScreenAlertErrors[keyof RestoreScreenAlertErrors];
+
+export type RestoreScreenAlertResponses = {
+    /**
+     * Successful Response
+     */
+    200: ScreenAlertView;
+};
+
+export type RestoreScreenAlertResponse = RestoreScreenAlertResponses[keyof RestoreScreenAlertResponses];
+
+export type RestoreScreenData = {
+    body?: never;
+    path: {
+        /**
+         * Screen Id
+         */
+        screen_id: string;
+    };
+    query?: never;
+    url: '/api/screener/screens/{screen_id}/restore';
+};
+
+export type RestoreScreenErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RestoreScreenError = RestoreScreenErrors[keyof RestoreScreenErrors];
+
+export type RestoreScreenResponses = {
+    /**
+     * Successful Response
+     */
+    200: SavedScreenView;
+};
+
+export type RestoreScreenResponse = RestoreScreenResponses[keyof RestoreScreenResponses];
+
 export type SizeScreenData = {
     body: ScreenRunRequest;
     path?: never;
@@ -78738,6 +79732,145 @@ export type GetShadowPnlResponses = {
 };
 
 export type GetShadowPnlResponse = GetShadowPnlResponses[keyof GetShadowPnlResponses];
+
+export type ListSourceMovesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * page size
+         */
+        limit?: number | null;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/source-moves';
+};
+
+export type ListSourceMovesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type ListSourceMovesError = ListSourceMovesErrors[keyof ListSourceMovesErrors];
+
+export type ListSourceMovesResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageSourceMoveView;
+};
+
+export type ListSourceMovesResponse = ListSourceMovesResponses[keyof ListSourceMovesResponses];
+
+export type RequestSourceMoveData = {
+    body: SourceMoveRequest;
+    path?: never;
+    query?: never;
+    url: '/api/source-moves';
+};
+
+export type RequestSourceMoveErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RequestSourceMoveError = RequestSourceMoveErrors[keyof RequestSourceMoveErrors];
+
+export type RequestSourceMoveResponses = {
+    /**
+     * Successful Response
+     */
+    201: SourceMoveView;
+};
+
+export type RequestSourceMoveResponse = RequestSourceMoveResponses[keyof RequestSourceMoveResponses];
+
+export type DecideSourceMoveData = {
+    body: SourceMoveDecision;
+    path: {
+        /**
+         * Move Id
+         */
+        move_id: number;
+    };
+    query?: never;
+    url: '/api/source-moves/{move_id}/decide';
+};
+
+export type DecideSourceMoveErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type DecideSourceMoveError = DecideSourceMoveErrors[keyof DecideSourceMoveErrors];
+
+export type DecideSourceMoveResponses = {
+    /**
+     * Successful Response
+     */
+    200: SourceMoveView;
+};
+
+export type DecideSourceMoveResponse = DecideSourceMoveResponses[keyof DecideSourceMoveResponses];
 
 export type ListDataSourcesData = {
     body?: never;
@@ -86516,6 +87649,52 @@ export type UpdateWatchlistResponses = {
 };
 
 export type UpdateWatchlistResponse = UpdateWatchlistResponses[keyof UpdateWatchlistResponses];
+
+export type RestoreWatchlistData = {
+    body?: never;
+    path: {
+        /**
+         * Watchlist Id
+         */
+        watchlist_id: string;
+    };
+    query?: never;
+    url: '/api/watchlists/{watchlist_id}/restore';
+};
+
+export type RestoreWatchlistErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type RestoreWatchlistError = RestoreWatchlistErrors[keyof RestoreWatchlistErrors];
+
+export type RestoreWatchlistResponses = {
+    /**
+     * Successful Response
+     */
+    200: WatchlistView;
+};
+
+export type RestoreWatchlistResponse = RestoreWatchlistResponses[keyof RestoreWatchlistResponses];
 
 export type AddWatchlistTickersData = {
     body: WatchlistAdd;

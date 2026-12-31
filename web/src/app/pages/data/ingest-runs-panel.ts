@@ -4,12 +4,12 @@ import {
   effect,
   inject,
   input,
-  linkedSignal,
   output,
   resource,
   signal,
 } from '@angular/core';
 
+import { queryPage } from '../../core/router/url-state';
 import { IngestService } from '../../api/ingest.service';
 import type { IngestRunView } from '../../api/models';
 import { DataTable, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -137,10 +137,10 @@ export class IngestRunsPanel {
   protected readonly kinds = INGEST_KINDS;
   protected readonly status = signal('');
   protected readonly kind = signal('');
-  protected readonly offset = linkedSignal({
-    source: () => [this.status(), this.kind()],
-    computation: () => 0,
-  });
+  protected readonly offset = queryPage('updates-page', PAGE_SIZE, () => [
+    this.status(),
+    this.kind(),
+  ]);
 
   protected readonly list = resource({
     params: () => {
