@@ -59,6 +59,21 @@ describe('SessionService for a visitor', () => {
     expect(await loading).toBe('unreachable');
   });
 
+  it('asks again after no answer, so a start without a connection recovers', async () => {
+    for (let i = 0; i < 2; i++) {
+      const loading = session.load(true);
+      (await nextRequest(controller, '/api/auth/signup')).error(new ProgressEvent('error'));
+      expect(await loading).toBe('unreachable');
+    }
+    // A page reads the settings itself too, not the failure from before.
+    const page = TestBed.inject(AuthService).signupConfig();
+    (await nextRequest(controller, '/api/auth/signup')).flush(config(false));
+    expect((await page).mode).toBe('open');
+    const back = session.load(true);
+    (await nextRequest(controller, '/api/auth/signup')).flush(config(false));
+    expect(await back).toBe('signed-out');
+  });
+
   it('asks who it is with a saved API token', async () => {
     TestBed.inject(AuthTokenService).setToken('stk_abc');
     const loading = session.load();

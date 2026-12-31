@@ -2721,7 +2721,8 @@ made smaller:
 | Best practices, landing | 96 | 100 |
 | SEO, these three pages | 91 | 100 |
 
-Today is held back by a layout shift (CLS 0.34), not by the download.
+Today is held back by a layout shift (CLS 0.34), not by the download. Work
+merged later the same day brought the download to 739 kB raw, 182 kB sent.
 The build warns over 740 kB raw and fails over 750 kB (`angular.json`), and
 fails when the service worker's install passes 230 kB gzipped
 (`scripts/sw-prefetch.mjs`). Raise a limit only for something the frame itself

@@ -255,8 +255,15 @@ export class AuthService {
    * sign-in, sign-up) reads the same settings, so it gets this answer.
    */
   visitorConfig() {
+    this.keptConfig = null;
     const config = this.signupConfig();
-    this.keptConfig = { config, at: Date.now() };
+    const kept = { config, at: Date.now() };
+    this.keptConfig = kept;
+    // A start without a connection asks again every few seconds: a failure
+    // kept for the next question would answer it, and the one after, for good.
+    config.catch(() => {
+      if (this.keptConfig === kept) this.keptConfig = null;
+    });
     return config;
   }
 
