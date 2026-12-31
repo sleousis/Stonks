@@ -72,9 +72,10 @@ export function performanceSeries(series: CompareSeriesView, window: number): Ch
   ];
 }
 
-/** A change for a table cell: the one empty mark when unknown (F115). */
+/** A change with the digits of the figure under the title (U-23), the one empty
+ * mark when unknown (F115). */
 const signed = (v: number | null | undefined) =>
-  v === null || v === undefined ? MISSING : formatPercent(v, { signed: true, digits: 1 });
+  v === null || v === undefined ? MISSING : formatPercent(v, { signed: true });
 
 /** One or two sentences with the takeaway, for screen readers. */
 export function compareSummary(view: CompareView): string {
@@ -104,7 +105,7 @@ export function performanceSummary(series: CompareSeriesView, window: number): s
   const worst =
     series.max_drawdown === null || series.max_drawdown === undefined
       ? ''
-      : `, ${t('worst drawdown {value}', { value: formatPercent(series.max_drawdown, { digits: 1 }) })}`;
+      : `, ${t('worst drawdown {value}', { value: formatPercent(series.max_drawdown, { digits: 2 }) })}`;
   return `${series.ticker}: ${sharpe}${worst}.`;
 }
 
@@ -124,7 +125,7 @@ export function compareRows(view: CompareView): CompareRow[] {
     worst:
       s.max_drawdown === null || s.max_drawdown === undefined
         ? MISSING
-        : formatPercent(s.max_drawdown, { digits: 1 }),
+        : formatPercent(s.max_drawdown, { digits: 2 }),
     sharpe:
       s.sharpe === null || s.sharpe === undefined ? MISSING : formatNumber(s.sharpe, { digits: 2 }),
     tone: !s.total_return ? '' : s.total_return > 0 ? 'gain' : 'loss',

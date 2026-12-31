@@ -45,7 +45,8 @@ import { ModeStamp } from './mode-stamp';
   template: `
     @let p = ctx.current();
     @if (ctx.hasChoice()) {
-      <span class="picker" [class.live]="p?.trading === 'live'">
+      <!-- The title holds the whole name wherever the rail has to cut it. -->
+      <span class="picker" [class.live]="p?.trading === 'live'" [attr.title]="p?.name">
         @if (p) {
           <app-mode-stamp
             [live]="p.trading === 'live'"
@@ -75,7 +76,7 @@ import { ModeStamp } from './mode-stamp';
         </select>
       </span>
     } @else if (p) {
-      <span class="picker single">
+      <span class="picker single" [attr.title]="p.name">
         <app-mode-stamp
           [live]="p.trading === 'live'"
           [stage]="p.live_stage"
@@ -92,10 +93,12 @@ import { ModeStamp } from './mode-stamp';
     }
     .picker {
       position: relative;
-      display: inline-flex;
+      display: inline-grid;
+      /* The stamp, the name and the caret. A name gives way to 4rem, never to
+         nothing: the stamp alone does not say which portfolio this is. */
+      grid-template-columns: auto minmax(4rem, max-content) auto;
       align-items: center;
       gap: 10px;
-      min-width: 0;
       max-width: 100%;
       height: 34px;
       padding: 0 10px 0 var(--space-1);
@@ -112,17 +115,22 @@ import { ModeStamp } from './mode-stamp';
       outline: 2px solid var(--chrome-accent);
       outline-offset: 2px;
     }
+    app-mode-stamp {
+      grid-column: 1;
+    }
     .single {
+      grid-template-columns: auto minmax(4rem, max-content);
       padding-right: var(--space-3);
     }
     .name {
+      grid-column: 2;
       min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     .caret {
-      flex: none;
+      grid-column: 3;
       width: 12px;
       height: 12px;
       color: var(--chrome-muted);
@@ -142,13 +150,26 @@ import { ModeStamp } from './mode-stamp';
       color: var(--ink);
       background: var(--raise);
     }
+    @include bp.coarse {
+      .picker {
+        height: var(--touch-min);
+      }
+    }
     @include bp.phone {
       .picker {
+        grid-template-columns: auto minmax(0, 1fr) auto;
         width: 100%;
         height: var(--touch-min);
       }
-      .caret {
-        margin-left: auto;
+      /* Nothing to press and no tooltip on a phone: the whole name shows. */
+      .single {
+        grid-template-columns: auto minmax(0, 1fr);
+        height: auto;
+        min-height: var(--touch-min);
+      }
+      .single .name {
+        overflow-wrap: anywhere;
+        white-space: normal;
       }
     }
   `,

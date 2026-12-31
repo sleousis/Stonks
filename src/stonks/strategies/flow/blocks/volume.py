@@ -12,8 +12,8 @@ class Volume(Measure):
     question = PRICE_NOW
     place = 20
     name = Words(
-        "Shares traded",
-        "Μετοχές που άλλαξαν χέρια",
+        "Number of shares traded",
+        "Πλήθος μετοχών που άλλαξαν χέρια",
     )
     trade_name = Words(
         "Volume",
@@ -25,5 +25,5 @@ class Volume(Measure):
     )
     subject = Words(
         "The number of shares traded",
-        "Το πλήθος των μετοχών που άλλαξαν χέρια",
+        "Το πλήθος μετοχών που άλλαξαν χέρια",
     )

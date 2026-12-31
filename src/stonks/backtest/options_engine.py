@@ -7,10 +7,12 @@ stay exactly as they were.
 
 Each day, in order:
 
-0. corporate actions going ex that day: a split multiplies shares and turns
-   every option on the ticker into its adjusted contract (OCC rules,
-   ``core.options.adjust_for_split``) and drops queued combos on it; a cash
-   dividend is credited on held shares (a short pays it);
+0. corporate actions gone ex since the last day of the run
+   (``CorporateActionSchedule``, so an ex-date with no bar loses nothing): a
+   split multiplies shares and turns every option on the ticker into its
+   adjusted contract (OCC rules, ``core.options.adjust_for_split``) and drops
+   queued combos on it; a cash dividend is credited on held shares (a short
+   pays it);
 1. combos decided the day before fill against today's quotes, all legs or
    none (``OptionsSimulatedBroker``), so a decision never trades on the
    quotes it saw (P12);
@@ -37,11 +39,13 @@ combos, ledger events and risk adjustments.
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
+from stonks.backtest.corporate_actions import CorporateActionSchedule
 from stonks.backtest.options_broker import (
     ComboFill,
     OptionFillSettings,
@@ -62,7 +66,7 @@ from stonks.options.market import PricingMarket
 from stonks.options.orders import ComboOrder
 from stonks.options.rates import FlatRateCurve, RateCurve, RateCurveSettings, TreasuryRateCurve
 from stonks.options.selector import LegSelector
-from stonks.options.strategy import OptionDecisionContext, OptionIntent, OptionStrategy
+from stonks.options.strategy import OptionDecisionContext, OptionStrategy
 from stonks.options.structures import BuildRequest, build
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -191,6 +195,23 @@ def next_dividends(
     return out
 
 
+class _Series:
+    """One underlying's closes in date order, sorted once: a backtest asks
+    for them by day on every day of the run."""
+
+    def __init__(self, closes: Mapping[date, float]) -> None:
+        self.rows = sorted(closes.items())
+        self.days = [d for d, _ in self.rows]
+
+    def up_to(self, day: date) -> list[tuple[date, float]]:
+        return self.rows[: bisect_right(self.days, day)]
+
+    def last(self, day: date) -> tuple[date, float] | None:
+        """The latest close on or before ``day``."""
+        n = bisect_right(self.days, day)
+        return self.rows[n - 1] if n else None
+
+
 def _dropped(day: date, share: float) -> bool:
     if share <= 0:
         return False
@@ -210,6 +231,12 @@ class OptionsBacktester:
         self._strategy = strategy
         self._data = data
         self._config = config
+        self._closes = {u: _Series(data.closes.get(u, {})) for u in config.underlyings}
+        self._signals = (
+            {u: _Series(data.adjusted.get(u, {})) for u in config.underlyings}
+            if data.adjusted
+            else self._closes
+        )
         self._assignment = assignment or ExtrinsicAssignmentModel()
         self._market = PricingMarket(
             data.rates if data.rates is not None else FlatRateCurve(config.rate),
@@ -227,7 +254,7 @@ class OptionsBacktester:
         for underlying in self._config.underlyings:
             days |= {
                 d
-                for d in self._data.closes.get(underlying, {})
+                for d in self._closes[underlying].days
                 if self._config.start <= d <= self._config.end
             }
         return sorted(days)
@@ -246,20 +273,19 @@ class OptionsBacktester:
         return out
 
     def _history(self, day: date) -> dict[str, list[tuple[date, float]]]:
-        source = self._data.adjusted or self._data.closes
-        return {
-            u: sorted((d, c) for d, c in source.get(u, {}).items() if d <= day)
-            for u in self._config.underlyings
-        }
+        return {u: series.up_to(day) for u, series in self._signals.items()}
 
-    def _spots(self, day: date) -> dict[str, float]:
-        """The latest real close of each underlying on or before ``day``."""
+    def _spots(self, day: date, *, since: date = date.min) -> dict[str, float]:
+        """The latest real close of each underlying from ``since`` to
+        ``day``, in the shares of ``day``: a split that went ex after that
+        close divides it."""
         out: dict[str, float] = {}
-        for u in self._config.underlyings:
-            closes = self._data.closes.get(u, {})
-            last = day if day in closes else max((d for d in closes if d < day), default=None)
-            if last is not None:
-                out[u] = closes[last]
+        for u, series in self._closes.items():
+            found = series.last(day)
+            if found is None or found[0] < since:
+                continue
+            last, spot = found
+            out[u] = spot / self._data.actions.split_factor(u, after=last, through=day)
         return out
 
     def _next_dividends(self, day: date) -> dict[str, tuple[date, float]]:
@@ -274,7 +300,7 @@ class OptionsBacktester:
         """The orders the strategy asks for on ``day`` with ``ledger`` as
         its book. The daily run on paper and live decides with it
         (``options/live``), so both follow the backtest's code."""
-        return self._build(self._decide(ledger, day, equity), ledger, day, equity)
+        return self._decide(self._context(ledger, day, equity))
 
     def marks_on(
         self, ledger: OptionLedger, day: date, spots: Mapping[str, float]
@@ -289,7 +315,7 @@ class OptionsBacktester:
         cfg = self._config
         ledger = OptionLedger(cash=cfg.initial_cash)
         broker = OptionsSimulatedBroker(ledger, cfg.fills)
-        spots: dict[str, float] = {}
+        schedule = CorporateActionSchedule(self._data.actions)
         last_iv: dict[str, float] = {}
         last_mark: dict[str, float] = {}
         pending: list[ComboOrder] = []
@@ -307,12 +333,8 @@ class OptionsBacktester:
         for i, day in enumerate(days):
             checkpoint()
             progress.update(done=i + 1)
-            for underlying in cfg.underlyings:
-                close = self._data.closes.get(underlying, {}).get(day)
-                if close is not None:
-                    spots[underlying] = close
-
-            pending = self._corporate_actions(ledger, day, pending)
+            spots = self._spots(day, since=cfg.start)
+            pending = self._corporate_actions(schedule, ledger, day, pending)
 
             quotes = self._quotes(day)
             for combo in pending:
@@ -334,8 +356,7 @@ class OptionsBacktester:
 
             if i == len(days) - 1:
                 break
-            decisions = self._decide(ledger, day, equity)
-            combos = self._build(decisions, ledger, day, equity)
+            combos = self._decide(self._context(ledger, day, equity))
             if cfg.rules is not None and combos:
                 combos, adj = self._risk(combos, ledger, day, spots, marks, last_iv)
                 adjustments.extend(adj)
@@ -354,12 +375,16 @@ class OptionsBacktester:
     # ---- steps ---------------------------------------------------------------------
 
     def _corporate_actions(
-        self, ledger: OptionLedger, day: date, pending: list[ComboOrder]
+        self,
+        schedule: CorporateActionSchedule,
+        ledger: OptionLedger,
+        day: date,
+        pending: list[ComboOrder],
     ) -> list[ComboOrder]:
+        """Apply every event due by ``day``. The book is empty on the first
+        day, so what went ex before the run changes nothing."""
         for underlying in self._config.underlyings:
-            for event in self._data.actions.for_ticker(underlying):
-                if event.ex_date != day:
-                    continue
+            for event in schedule.due(underlying, day):
                 if isinstance(event, Split):
                     ledger.apply_split(underlying, event.ratio, day)
                     kept = [c for c in pending if underlying not in c.underlyings]
@@ -451,23 +476,19 @@ class OptionsBacktester:
             spots=self._spots(day),
         )
 
-    def _decide(self, ledger: OptionLedger, day: date, equity: float) -> list[Any]:
-        return list(self._strategy.decide(self._context(ledger, day, equity)))
-
-    def _build(
-        self, decisions: Sequence[Any], ledger: OptionLedger, day: date, equity: float
-    ) -> list[ComboOrder]:
-        ctx = self._context(ledger, day, equity)
+    def _decide(self, ctx: OptionDecisionContext) -> list[ComboOrder]:
+        """What the strategy asks for in ``ctx``, its intents built into
+        combos from the same day's view."""
         combos: list[ComboOrder] = []
-        for n, decision in enumerate(decisions):
+        for n, decision in enumerate(self._strategy.decide(ctx)):
             if isinstance(decision, ComboOrder):
                 combos.append(decision)
                 continue
-            intent: OptionIntent = decision
             client_id = (
-                f"{self._strategy.id}:{day.isoformat()}:{intent.underlying}:{intent.structure}:{n}"
+                f"{self._strategy.id}:{ctx.as_of.isoformat()}:"
+                f"{decision.underlying}:{decision.structure}:{n}"
             )
-            combo = build(BuildRequest(intent, ctx, self._selector, client_id, self._strategy.id))
+            combo = build(BuildRequest(decision, ctx, self._selector, client_id, self._strategy.id))
             if combo is not None:
                 combos.append(combo)
         return combos

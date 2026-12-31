@@ -37,7 +37,7 @@ class SizeEqual(Block):
         Input(
             "picks",
             "picks",
-            Words("Names to hold", "Τίτλοι προς κατοχή"),
+            Words("Stocks to hold", "Τίτλοι προς κατοχή"),
             Words("This split", "Αυτή η μοιρασιά"),
         ),
     )

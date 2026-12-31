@@ -167,7 +167,7 @@ def test_registry():
         return None
 
     with pytest.raises(ValueError, match="already registered"):
-        register_structure("long_call")(other)
+        register_structure("long_call", params=("dte",), holds_shares=False)(other)
 
 
 @pytest.mark.parametrize(

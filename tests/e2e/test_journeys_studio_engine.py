@@ -83,7 +83,7 @@ def test_a_market_check_is_added_switched_off_and_named_before_a_trial(browse, s
     _values_ready(page)
     if viewport == "desktop":
         show(page, "Steps")
-    expect(page.get_by_text(re.compile(r"^Names compared: \d+"))).to_be_visible()
+    expect(page.get_by_text(re.compile(r"^Stocks compared: \d+"))).to_be_visible()
 
     # An open connection offers what fits: one tap adds it and connects it.
     step(page, "Hold").click()

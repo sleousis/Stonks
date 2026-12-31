@@ -31,7 +31,7 @@ class ZScore(Measure):
         "Πόσο απέχει η τιμή από το συνηθισμένο της επίπεδο. Το μείον 2 είναι ασυνήθιστα χαμηλά, το 2 ασυνήθιστα ψηλά.",
     )
     subject = Words(
-        "The distance from the usual price",
+        "The distance from its usual price",
         "Η απόσταση από τη συνηθισμένη τιμή",
     )
     usual_limit = ("<", -2.0)

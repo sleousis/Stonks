@@ -11,7 +11,7 @@ class EarningsYield(CompanyFigure):
     place = 10
     name = Words(
         "Profit for the price",
-        "Κέρδη ως προς την τιμή",
+        "Κέρδος ως προς την τιμή",
     )
     trade_name = Words(
         "Earnings yield",
@@ -23,6 +23,6 @@ class EarningsYield(CompanyFigure):
     )
     subject = Words(
         "The profit for the price",
-        "Ο λόγος κερδών προς τιμή",
+        "Το κέρδος ως προς την τιμή",
     )
     usual_limit = (">", 0.05)
