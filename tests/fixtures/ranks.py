@@ -29,6 +29,7 @@ LISTED = tuple(sorted([*RUN, REFERENCE, BENCHMARK]))
 #: The top tenth of those twelve names, rounded up.
 PICKS = {"T08.US": 1.0, "T09.US": 1.0}
 
+#: Ranked on the last session of February, so the lake reaches further back.
 PARAMS = {"formation_bars": 126, "skip_bars": 21, "top_pct": 0.1, "id_keep_pct": 1.0}
 
 
@@ -73,7 +74,7 @@ def ranking_lake(path: Any) -> DuckDBLake:
     lake = DuckDBLake(path)
     lake.migrate()
     names = [REFERENCE, BENCHMARK, *RUN, *OTHERS]
-    days = pd.bdate_range(end=DAY, periods=140)
+    days = pd.bdate_range(end=DAY, periods=170)
     steps = np.arange(len(days))
     frames = []
     for i, name in enumerate(names):

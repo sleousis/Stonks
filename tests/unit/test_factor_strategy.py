@@ -60,8 +60,8 @@ def test_catalogued_with_metadata():
     strategy = _strategy()
     meta = strategy_metadata(strategy)
     assert meta.alpha_family == "data_driven"
-    # mom_12_1 reads 252 bars back
-    assert strategy.required_history_bars == 253
+    # mom_12_1 reads 252 bars back from a month end up to 23 sessions ago
+    assert strategy.required_history_bars == 253 + 23
     fundamentals = _strategy(factor="piotroski_f")
     assert strategy_metadata(fundamentals).applicable_asset_classes == ("equity",)
 
@@ -97,7 +97,7 @@ def test_a_formula_is_a_factor(lake):
     kept = [s for s in scores if s is not None]
     assert len(kept) == 3
     assert all(0 < s <= 1 for s in kept)
-    assert strategy.required_history_bars == 21
+    assert strategy.required_history_bars == 21 + 23
 
 
 def test_decide_rebalances_on_month_ends_only(lake):

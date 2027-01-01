@@ -92,8 +92,8 @@ of the last `hold` windows is nearest to its centroid. The fitted state
 Params: `n_pips` (3-8), `lookback` (12-96), `hold` (1-24), plus `k_min`,
 `k_max`, `seed`, `interval`, `ticker`, `allocation` (not tunable).
 
-`find_pips` is private to this module for now. It can be swapped for the
-shared `features/extremes.py` implementation once that lands.
+The points come from the shared `find_pips` in `features/extremes.py`. A
+window with fewer bars than `n_pips` is refused.
 
 ## TrendlineMetaLabelStrategy (`stonks.strategies.examples.trendline_meta_label`)
 
