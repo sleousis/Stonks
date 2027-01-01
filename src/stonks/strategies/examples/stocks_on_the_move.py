@@ -50,14 +50,12 @@ from stonks.features.trend import max_gap, regression_momentum
 from stonks.logging import get_logger
 from stonks.portfolio.atr_parity import AtrConstructionInput
 from stonks.portfolio.base import get_constructor
-from stonks.strategies._common import LakeBarCaches, is_fresh
-from stonks.strategies.base import BaseStrategy
+from stonks.strategies._common import is_fresh
 from stonks.strategies.examples._cross_section import (
-    CrossSectionMemo,
-    lake_universe,
+    _CrossSectionStrategy,
     orders_from_constructor,
-    parse_universe,
     session_cutoff,
+    universe_spec,
 )
 
 _log = get_logger("stonks.strategies.stocks_on_the_move")
@@ -80,7 +78,7 @@ class _Evaluation:
     risk_on: bool
 
 
-class StocksOnTheMove(BaseStrategy):
+class StocksOnTheMove(_CrossSectionStrategy):
     id = "stocks_on_the_move"
     decides = "weekly"
     title = "Stocks on the move"
@@ -114,8 +112,6 @@ class StocksOnTheMove(BaseStrategy):
 
     def __init__(self, params: Any) -> None:
         super().__init__(params)
-        self._bar_caches = LakeBarCaches()
-        self._memo = CrossSectionMemo()
         self._last: _Evaluation | None = None
 
     @classmethod
@@ -182,14 +178,7 @@ class StocksOnTheMove(BaseStrategy):
                 tunable=False,
                 description="Relative size drift tolerated before a resize.",
             ),
-            ParameterSpec(
-                "universe",
-                "categorical",
-                "",
-                None,
-                tunable=False,
-                description="Comma-separated tickers ranked together; empty = the lake's.",
-            ),
+            universe_spec(),
         ]
 
     # ---- signals -----------------------------------------------------------------
@@ -245,15 +234,9 @@ class StocksOnTheMove(BaseStrategy):
         index = str(self.params["index_ticker"])
         return (index,) if index else ()
 
-    def _universe(self, lake: Any) -> list[str]:
-        explicit = parse_universe(str(self.params["universe"]))
-        if explicit:
-            return explicit
+    def _lake_names(self, lake: Any) -> list[str]:
         index = str(self.params["index_ticker"])
-        return self._memo.universe(
-            lake,
-            lambda: [t for t in lake_universe(lake, self.applicable_asset_classes) if t != index],
-        )
+        return [t for t in super()._lake_names(lake) if t != index]
 
     def _evaluate(self, tickers: Sequence[str], as_of: Any, lake: Any) -> _Evaluation:
         day, _ = session_cutoff(as_of)

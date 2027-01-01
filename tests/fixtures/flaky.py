@@ -7,7 +7,7 @@ from typing import Any
 
 from stonks.core.types import Order
 from stonks.sandbox import SandboxTimeout
-from stonks.strategies._common import close_all_positions, equal_weight_new_picks
+from stonks.strategies._common import close_all, equal_weight_new_picks
 from stonks.strategies.examples.momentum import Momentum
 from stonks.strategies.rule_based import RuleStrategy
 
@@ -163,7 +163,7 @@ class ShortsDownThenBuysUp(Momentum):
         return 0.1 if later and ticker == "UP.US" else None
 
     def decide(self, my_picks, portfolio, prices, as_of):
-        orders = close_all_positions(self.id, portfolio, as_of)
+        orders = close_all(self.id, portfolio, as_of)
         picked = {t for _, t in my_picks}
         if set(portfolio.positions) == picked:
             return []

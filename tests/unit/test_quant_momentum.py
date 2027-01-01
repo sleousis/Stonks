@@ -80,7 +80,7 @@ def test_catalogued_with_metadata():
     assert meta.alpha_family == "trend"
     assert meta.premise == "trend"
     assert meta.label_horizon_bars == 63
-    assert meta.required_history_bars == 253
+    assert meta.required_history_bars == 253 + 3 * 23
     assert meta.applicable_asset_classes == ("equity",)
     assert "underreact" in meta.hypothesis
 

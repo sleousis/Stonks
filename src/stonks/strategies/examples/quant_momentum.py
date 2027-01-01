@@ -12,16 +12,17 @@ Rules, on adjusted daily closes:
 4. **Equal weight, long only**, through the ``equal_weight_top_n``
    constructor.
 5. **Quarterly rebalance** on the last session of February, May, August and
-   November, ahead of quarter-end window dressing and tax-loss selling. On
-   other days ``decide`` holds.
+   November, ahead of quarter-end window dressing and tax-loss selling. The
+   picks of that session stand until the next one.
 
 Optional ``absolute_momentum`` drops winners whose own ``r <= 0``. There
 is no market filter here: compose one with a regime wrapper.
 
 Universe: ``estimate_return`` ranks the whole universe (the ``universe``
-param, or every daily-bar ticker in the lake) once per day and answers
-1.0 for the selected names, ``None`` otherwise, so ``decide`` only needs the
-picks. :meth:`score_universe` is the same selection over explicit tickers.
+param, or every daily-bar ticker in the lake) on the rebalance session and
+answers 1.0 for the selected names, ``None`` otherwise, until the next one,
+so every portfolio that follows it keeps the quarterly rhythm.
+:meth:`score_universe` is the same selection over explicit tickers.
 A ticker is ranked only with ``formation_bars + 1`` bars of history (names
 listed mid-window wait) and a last bar no older than
 :data:`~stonks.strategies._common.MAX_STALENESS_DAYS`
@@ -37,25 +38,20 @@ from typing import Any
 
 from stonks.core.interval import Interval
 from stonks.core.params import ParameterSpec
-from stonks.core.types import Order, Portfolio
 from stonks.features.momentum import (
     formation_window,
     information_discreteness,
-    is_quarter_rebalance_day,
     trailing_return_skip,
 )
-from stonks.portfolio.base import ConstructionInput, get_constructor
-from stonks.strategies._common import LakeBarCaches, is_fresh
-from stonks.strategies.base import BaseStrategy
+from stonks.strategies._common import is_fresh
 from stonks.strategies.examples._cross_section import (
-    CrossSectionMemo,
-    lake_universe,
-    orders_from_constructor,
-    parse_universe,
+    _MonthEndStrategy,
+    bars_since_anchor,
+    rebalance_months_spec,
     session_cutoff,
+    universe_spec,
 )
 
-_REBALANCE_MONTHS = ["2,5,8,11", "1,4,7,10", "3,6,9,12", "1,2,3,4,5,6,7,8,9,10,11,12"]
 _EPS = 1e-9
 
 
@@ -82,7 +78,7 @@ def select_quant_momentum(
     return sorted(sorted(winners, key=lambda t: (stats[t][1], -stats[t][0], t))[:n_keep])
 
 
-class QuantMomentum(BaseStrategy):
+class QuantMomentum(_MonthEndStrategy):
     id = "quant_momentum"
     title = "Steady momentum"
     summary = "Holds stocks with the strongest year of gains built from many small, steady moves."
@@ -99,20 +95,18 @@ class QuantMomentum(BaseStrategy):
     # C[t-252] needs 252 bars before today's: 253 closes. The skipped month
     # lies inside that window, so it adds nothing (the backlog's 273 counted
     # it twice), and Barroso vol scaling (126 bars) is not implemented.
-    required_history_bars = 253
+    required_history_bars = 253 + bars_since_anchor("2,5,8,11")
 
     def param_metadata(self) -> dict[str, int]:
         p = self.params
         return {
-            "required_history_bars": int(p["formation_bars"]) + 1,
+            "required_history_bars": self._history_from(int(p["formation_bars"]) + 1),
         }
 
     def __init__(self, params: Any) -> None:
         super().__init__(params)
         if int(self.params["skip_bars"]) >= int(self.params["formation_bars"]):
             raise ValueError("skip_bars must be shorter than formation_bars")
-        self._bar_caches = LakeBarCaches()
-        self._memo = CrossSectionMemo()
 
     @classmethod
     def parameter_spec(cls):
@@ -152,22 +146,8 @@ class QuantMomentum(BaseStrategy):
                 tunable=False,
                 description="Only hold winners whose own 12-2 return is positive.",
             ),
-            ParameterSpec(
-                name="rebalance_months",
-                kind="categorical",
-                default=_REBALANCE_MONTHS[0],
-                bounds=_REBALANCE_MONTHS,
-                tunable=False,
-                description="Months whose last session rebalances the book.",
-            ),
-            ParameterSpec(
-                name="universe",
-                kind="categorical",
-                default="",
-                bounds=None,
-                tunable=False,
-                description="Comma-separated tickers ranked together; empty = the lake's.",
-            ),
+            rebalance_months_spec("2,5,8,11"),
+            universe_spec(),
         ]
 
     # ---- signals -----------------------------------------------------------------
@@ -187,40 +167,7 @@ class QuantMomentum(BaseStrategy):
         )
         return dict.fromkeys(kept, 1.0)
 
-    def estimate_return(self, ticker: str, as_of: Any, lake: Any) -> float | None:
-        if lake is None:
-            return None
-        day, _ = session_cutoff(as_of)
-        selected = self._memo.get(
-            lake, day, lambda: self.score_universe(self._universe(lake), as_of, lake)
-        )
-        return selected.get(ticker)
-
-    def decide(
-        self,
-        my_picks: Sequence[tuple[float, str]],
-        portfolio: Portfolio,
-        prices: Mapping[str, float],
-        as_of: Any,
-    ) -> list[Order]:
-        day, _ = session_cutoff(as_of)
-        months = [int(m) for m in str(self.params["rebalance_months"]).split(",")]
-        if not is_quarter_rebalance_day(day, months, portfolio.last_decided):
-            return []
-        signals = {t: 1.0 for r, t in my_picks if r > 0}
-        inp = ConstructionInput(
-            signals={self.id: signals}, portfolio=portfolio, prices=prices, as_of=day
-        )
-        constructor = get_constructor("equal_weight_top_n", n=max(1, len(signals)))
-        return orders_from_constructor(constructor, inp, strategy_id=self.id)
-
     # ---- internals ---------------------------------------------------------------
-
-    def _universe(self, lake: Any) -> list[str]:
-        explicit = parse_universe(str(self.params["universe"]))
-        if explicit:
-            return explicit
-        return self._memo.universe(lake, lambda: lake_universe(lake, self.applicable_asset_classes))
 
     def _stats(self, ticker: str, as_of: Any, lake: Any) -> tuple[float, float] | None:
         """``(r, ID)`` for ``ticker`` from bars dated on or before ``as_of``."""

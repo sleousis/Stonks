@@ -9,6 +9,7 @@ monthly rebalance are the factor strategy's own. Source: Heston and Sadka
 
 from __future__ import annotations
 
+from stonks.strategies.examples._cross_section import EVERY_MONTH, bars_since_anchor
 from stonks.strategies.examples.factor_strategy import FactorStrategy
 
 
@@ -27,4 +28,4 @@ class Seasonality(FactorStrategy):
     alpha_family = "data_driven"
     premise = "none"
     fixed_factor = "seasonality_12m"
-    required_history_bars = 253
+    required_history_bars = 253 + bars_since_anchor(EVERY_MONTH)

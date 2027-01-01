@@ -39,7 +39,6 @@ with no decision interval set, which reads like a daily decision.
 from __future__ import annotations
 
 import copy
-import dataclasses
 import math
 import weakref
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -57,6 +56,7 @@ from stonks.core.interval import known_through as core_known_through
 from stonks.core.interval import visible_cutoff as core_visible_cutoff
 from stonks.core.timeutil import as_datetime, iso
 from stonks.core.types import Order, Portfolio
+from stonks.execution.orders import classify_all
 from stonks.features.price_adjustment import PRICE_COLUMNS, SeriesAdjustment
 from stonks.store.corporate_actions import LakeCorporateActions
 from stonks.store.pit import PitSession, PointInTimeLake
@@ -82,7 +82,6 @@ __all__ = [
     "long_only_decide",
     "memo_scope",
     "oldest_fresh_stamp",
-    "sell_all_longs",
     "session_bar_cache",
     "split_effects",
     "staleness_limit",
@@ -745,6 +744,9 @@ def memo_scope(lake: Any) -> Any:
 
 # ---- shared decide helpers (RS-37) ------------------------------------------
 
+#: A held quantity up to this is float dust, not a position.
+POSITION_DUST = 1e-12
+
 
 def long_only_decide(
     strategy_id: str,
@@ -824,55 +826,6 @@ def equal_weight_new_picks(
     return orders
 
 
-def close_all_positions(strategy_id: str, portfolio: Portfolio, as_of: Any) -> list[Order]:
-    """A market close of every position: longs sold, shorts covered (a
-    wrapper's risk-off exit, BE-14). For a long-only book it is
-    :func:`sell_all_longs` with each order marked as a close."""
-    out: list[Order] = []
-    for ticker, qty in portfolio.positions.items():
-        if qty == 0:
-            continue
-        side = "sell" if qty > 0 else "buy"
-        token = "sell" if qty > 0 else "cover"
-        out.append(
-            Order(
-                client_id=f"{strategy_id}:{token}:{ticker}:{iso(as_of)}",
-                ticker=ticker,
-                side=side,
-                quantity=abs(qty),
-                order_type="market",
-                strategy_id=strategy_id,
-                position_effect="close",
-            )
-        )
-    return out
-
-
-def closing_orders(orders: Sequence[Order], portfolio: Portfolio) -> list[Order]:
-    """The legs of ``orders`` that reduce a position, split at zero against
-    ``portfolio``: a risk-off block keeps covers and sells of longs and
-    drops every order that opens or adds to one (BE-14)."""
-    from stonks.execution.orders import classify_all
-
-    return [o for o in classify_all(orders, portfolio.positions) if o.position_effect == "close"]
-
-
-def sell_all_longs(strategy_id: str, portfolio: Portfolio, as_of: Any) -> list[Order]:
-    """A market sell of every long position (a wrapper's risk-off exit)."""
-    return [
-        Order(
-            client_id=f"{strategy_id}:sell:{ticker}:{iso(as_of)}",
-            ticker=ticker,
-            side="sell",
-            quantity=qty,
-            order_type="market",
-            strategy_id=strategy_id,
-        )
-        for ticker, qty in portfolio.positions.items()
-        if qty > 0
-    ]
-
-
 def close_all(strategy_id: str, portfolio: Portfolio, as_of: Any) -> list[Order]:
     """A market close of every position: longs sold, shorts covered (a
     wrapper's risk-off exit, BE-14)."""
@@ -887,33 +840,15 @@ def close_all(strategy_id: str, portfolio: Portfolio, as_of: Any) -> list[Order]
             position_effect="close",
         )
         for ticker, qty in portfolio.positions.items()
-        if abs(qty) > 1e-12
+        if abs(qty) > POSITION_DUST
     ]
 
 
 def split_effects(orders: Sequence[Order], portfolio: Portfolio) -> list[Order]:
     """``orders`` split at zero against the book, each leg with its position
-    effect: the part that reduces a position is ``close``, the rest
-    ``open``. An order with an effect already passes as it is."""
-    held = dict(portfolio.positions)
-    out: list[Order] = []
-    for order in orders:
-        if order.position_effect is not None:
-            out.append(order)
-            continue
-        qty = held.get(order.ticker, 0.0)
-        closable = max(-qty, 0.0) if order.side == "buy" else max(qty, 0.0)
-        close = min(order.quantity, closable)
-        rest = order.quantity - close
-        if close > 1e-12:
-            out.append(dataclasses.replace(order, quantity=close, position_effect="close"))
-        if rest > 1e-12:
-            cid = f"{order.client_id}:open" if close > 1e-12 else order.client_id
-            out.append(
-                dataclasses.replace(order, client_id=cid, quantity=rest, position_effect="open")
-            )
-        held[order.ticker] = qty + (order.quantity if order.side == "buy" else -order.quantity)
-    return out
+    effect (:func:`~stonks.execution.orders.classify_all`, the rule the
+    engine and the brokers use). A leg of float dust is not worth an order."""
+    return [o for o in classify_all(orders, portfolio.positions) if o.quantity > POSITION_DUST]
 
 
 def closes_only(orders: Sequence[Order], portfolio: Portfolio) -> list[Order]:
