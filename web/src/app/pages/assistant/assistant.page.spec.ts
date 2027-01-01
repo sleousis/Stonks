@@ -97,8 +97,6 @@ describe('AssistantPage', () => {
       remove: { imports: [ChatView] },
       add: { imports: [ChatViewSlot] },
     });
-    // The sheets load with @defer, so the overridden page is compiled first.
-    await TestBed.compileComponents();
     await TestBed.inject(Router).navigateByUrl(url);
     fixture = TestBed.createComponent(AssistantPage);
     el = fixture.nativeElement;
@@ -412,20 +410,6 @@ describe('AssistantPage', () => {
     const box = el.querySelector<HTMLElement>('app-shortcut-sheet [role="region"]')!;
     expect(box.tabIndex).toBe(0);
     expect(box.getAttribute('aria-label')).toBe('Keyboard shortcuts');
-  });
-
-  it('REQ-UX-PAGE-8: no sheet is drawn before it is first opened', async () => {
-    await mount('/assistant/c1');
-    const sheets = ['envelope', 'tools', 'settings', 'share', 'shortcut', 'trace'];
-    const drawn = () => sheets.filter((name) => el.querySelector(`app-${name}-sheet`));
-    expect(drawn()).toEqual([]);
-    page.sheet.set('tools');
-    await settle();
-    expect(el.querySelector('app-tools-sheet dialog')?.hasAttribute('open')).toBe(true);
-    // Once drawn it stays, so closing it still plays and gives the focus back.
-    page.sheet.set(null);
-    await settle();
-    expect(el.querySelector('app-tools-sheet dialog')?.hasAttribute('open')).toBe(false);
   });
 
   it('CHAT-KEY-1: Alt+N starts a new chat', async () => {

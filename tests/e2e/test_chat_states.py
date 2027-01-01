@@ -75,6 +75,9 @@ def test_offline_banner(browse, stack, viewport):
     ).to_be_visible()
     visit.context.set_offline(False)
     expect(page.get_by_text("Offline. You can read chats")).to_have_count(0)
+    # A drop of the connection never leaves a sheet dead for the rest of the visit.
+    page.keyboard.press("Control+/")
+    expect(page.get_by_role("dialog", name="Keyboard shortcuts")).to_be_visible()
 
 
 def test_remote_model_banner(browse, stack, viewport):
