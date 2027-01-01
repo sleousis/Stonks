@@ -52,6 +52,7 @@ export function pausedLine(until: string | null | undefined): string {
   host: {
     '(document:click)': 'onDocumentClick($event)',
     '(keydown.escape)': 'close(true)',
+    '(focusout)': 'onFocusOut($event)',
   },
   template: `
     <button
@@ -262,6 +263,12 @@ export class NotificationBell implements OnInit {
     if (!this.open()) return;
     this.open.set(false);
     if (refocus) this.host.nativeElement.querySelector<HTMLElement>('[data-bell-button]')?.focus();
+  }
+
+  /** Tab past the last item: an open sheet would cover what has the focus now. */
+  protected onFocusOut(event: FocusEvent): void {
+    const to = event.relatedTarget as Node | null;
+    if (to && !this.host.nativeElement.contains(to)) this.close();
   }
 
   protected onDocumentClick(event: Event): void {

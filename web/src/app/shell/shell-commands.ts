@@ -32,20 +32,18 @@ const PAGES = 'Pages' as const;
  * Leaderboard, Trial results and Strategy review keep their old shortcuts
  * (g b, g w, g g), and pages that folded into another keep theirs.
  */
-const SUB_PAGES: readonly (NavItem & { keywords: readonly string[] })[] = [
+const SUB_PAGES: readonly NavItem[] = [
   {
     path: '/strategies?view=ranked',
     label: msg('Ranked strategies'),
     key: 'b',
     workspace: 'Strategies',
-    keywords: [msg('leaderboard'), msg('rank'), msg('compare'), msg('best')],
   },
   {
     path: '/strategies?view=on-trial',
     label: msg('On trial'),
     key: 'w',
     workspace: 'Strategies',
-    keywords: [msg('test books'), msg('trial results'), msg('paper trading')],
   },
   {
     // Approving a strategy moves no money: the approval check, any trader.
@@ -54,53 +52,45 @@ const SUB_PAGES: readonly (NavItem & { keywords: readonly string[] })[] = [
     key: 'g',
     workspace: 'Strategies',
     permission: 'strategy.go_live',
-    keywords: [msg('approval check'), msg('approve'), msg('strategy review'), msg('checks')],
   },
   {
     path: '/orders?tab=approvals',
     label: msg('Approvals'),
     workspace: 'Trade',
     permission: 'portfolio.trade',
-    keywords: [msg('tickets'), msg('approve'), msg('order tickets'), msg('waiting')],
   },
   {
     path: '/orders/new',
     label: msg('New order'),
     workspace: 'Trade',
     permission: 'portfolio.trade',
-    keywords: [msg('buy'), msg('sell'), msg('manual order'), msg('by hand')],
   },
   {
     path: '/orders/ticks',
     label: msg('Trading runs'),
     workspace: 'Trade',
-    keywords: [msg('runs'), msg('history'), msg('orders')],
   },
   {
     path: '/orders/fills',
     label: msg('Fills'),
     workspace: 'Trade',
-    keywords: [msg('executions'), msg('trades')],
   },
   {
     path: '/journal?tab=costs',
     label: msg('Trade costs'),
     workspace: 'Trade',
-    keywords: [msg('costs'), msg('slippage'), msg('commissions')],
   },
   {
     path: '/connections',
     label: msg('Broker connections'),
     key: 'c',
     workspace: 'Portfolio',
-    keywords: [msg('broker'), msg('import'), msg('csv statement')],
   },
   {
     path: '/ops/data-quality',
     label: msg('Data quality'),
     key: 'q',
     workspace: 'System',
-    keywords: [msg('flags'), msg('statements'), msg('audit')],
   },
   {
     // Automatic updates on the home PC (REQ-OPS-CD-26).
@@ -108,14 +98,6 @@ const SUB_PAGES: readonly (NavItem & { keywords: readonly string[] })[] = [
     label: msg('Deploys'),
     workspace: 'System',
     adminOnly: true,
-    keywords: [
-      msg('deploy'),
-      msg('updates'),
-      msg('version'),
-      msg('release'),
-      msg('roll back'),
-      msg('pause updates'),
-    ],
   },
   {
     // The app's last log lines (REQ-OPS-OBS-8).
@@ -123,20 +105,11 @@ const SUB_PAGES: readonly (NavItem & { keywords: readonly string[] })[] = [
     label: msg('Logs'),
     workspace: 'System',
     adminOnly: true,
-    keywords: [
-      msg('log'),
-      msg('errors'),
-      msg('warnings'),
-      msg('trace'),
-      msg('run id'),
-      msg('request id'),
-    ],
   },
   {
     path: '/notifications/settings',
     label: msg('Alert settings'),
     workspace: 'Account',
-    keywords: [msg('telegram'), msg('push'), msg('quiet hours'), msg('webhook'), msg('delivery')],
   },
 ];
 
@@ -179,7 +152,6 @@ export function registerShellCommands(): void {
       id: `page.${item.path}`,
       label: item.label,
       group: PAGES,
-      keywords: [...(item.keywords ?? []), item.workspace.toLowerCase()],
       detail: item.workspace,
       hint: item.key ? `g ${item.key}` : undefined,
       visible: shows(item),
@@ -189,7 +161,6 @@ export function registerShellCommands(): void {
       id: `page.${p.path}`,
       label: p.label,
       group: PAGES,
-      keywords: p.keywords,
       detail: p.workspace,
       hint: p.key ? `g ${p.key}` : undefined,
       visible: shows(p),
@@ -259,7 +230,6 @@ export function registerShellCommands(): void {
       id: DRY_RUN_TICK,
       label: msg('Try a dry run'),
       group: ACTIONS,
-      keywords: [msg('trading run'), msg('dry run'), msg('practice'), msg('orders')],
       hint: 'n t',
       visible: allowedTo('operations.run'),
       run: dryRunTick,
@@ -268,7 +238,6 @@ export function registerShellCommands(): void {
       id: NEW_BACKTEST,
       label: msg('New backtest'),
       group: ACTIONS,
-      keywords: [msg('lab'), msg('test'), msg('simulate')],
       hint: 'n b',
       visible: allowedTo('lab.run'),
       run: go('/lab'),
@@ -277,7 +246,6 @@ export function registerShellCommands(): void {
       id: 'action.stop-trading',
       label: msg('Stop trading'),
       group: ACTIONS,
-      keywords: ['kill switch', msg('halt'), msg('emergency')],
       // Only once something trades for you (FR-06); open reads keep it.
       visible: () => viewer.can('killswitch.user') && (session.me() === null || stopVisible()),
       run: () => stopTrading.open.set(true),
@@ -287,7 +255,6 @@ export function registerShellCommands(): void {
       id: 'action.resume-trading',
       label: msg('Resume trading'),
       group: ACTIONS,
-      keywords: ['kill switch', msg('halt'), msg('resume'), msg('restart'), msg('stop and resume')],
       visible: () => viewer.can('killswitch.user') && halts.active().length > 0,
       run: go('/ops/halts'),
     },
@@ -295,7 +262,6 @@ export function registerShellCommands(): void {
       id: 'action.add-person',
       label: msg('Add person'),
       group: ACTIONS,
-      keywords: [msg('user'), msg('people'), msg('invite'), msg('trader'), msg('account')],
       visible: () => viewer.isAdmin(),
       run: go('/admin/users?add=1'),
     },
@@ -304,14 +270,6 @@ export function registerShellCommands(): void {
       id: 'action.new-signups',
       label: msg('Review new sign-ups'),
       group: ACTIONS,
-      keywords: [
-        msg('sign-ups'),
-        msg('signups'),
-        msg('approve'),
-        msg('pending'),
-        msg('new accounts'),
-        msg('people'),
-      ],
       visible: () => viewer.isAdmin(),
       run: go('/admin/users?view=signups'),
     },
@@ -320,13 +278,6 @@ export function registerShellCommands(): void {
       id: 'action.audit-log',
       label: msg('Open the audit log'),
       group: ACTIONS,
-      keywords: [
-        msg('audit'),
-        msg('audit trail'),
-        msg('who did what'),
-        msg('history of actions'),
-        msg('export audit'),
-      ],
       visible: () => viewer.isAdmin(),
       run: go('/admin/audit'),
     },
@@ -334,7 +285,6 @@ export function registerShellCommands(): void {
       id: BACK_UP_NOW,
       label: msg('Back up now'),
       group: ACTIONS,
-      keywords: [msg('backup'), msg('snapshot'), msg('restore'), msg('schedule')],
       visible: allowedTo('operations.run'),
       run: backUpNow,
     },
@@ -342,7 +292,6 @@ export function registerShellCommands(): void {
       id: 'action.theme',
       label: msg('Switch light or dark theme'),
       group: ACTIONS,
-      keywords: [msg('theme'), msg('dark'), msg('light'), msg('appearance')],
       run: () => theme.toggle(),
     },
     {
@@ -351,7 +300,6 @@ export function registerShellCommands(): void {
       id: 'action.language.el',
       label: msg('Switch to Greek'),
       group: ACTIONS,
-      keywords: [msg('language'), msg('greek'), 'ελληνικά', 'γλώσσα', 'el'],
       visible: () => language.language() !== 'el',
       run: () => language.set('el'),
     },
@@ -359,7 +307,6 @@ export function registerShellCommands(): void {
       id: 'action.language.en',
       label: msg('Switch to English'),
       group: ACTIONS,
-      keywords: [msg('language'), msg('english'), 'αγγλικά', 'γλώσσα', 'en'],
       visible: () => language.language() !== 'en',
       run: () => language.set('en'),
     },
@@ -367,7 +314,6 @@ export function registerShellCommands(): void {
       id: 'action.privacy',
       label: msg('Hide or show money amounts'),
       group: ACTIONS,
-      keywords: [msg('privacy'), msg('hide'), msg('amounts'), msg('money'), msg('screen share')],
       hint: 'h',
       run: () => privacy.toggle(),
     },
@@ -375,7 +321,6 @@ export function registerShellCommands(): void {
       id: 'action.shortcuts',
       label: msg('Show keyboard shortcuts'),
       group: ACTIONS,
-      keywords: [msg('keys'), msg('help'), msg('hotkeys')],
       hint: '?',
       run: () => shortcuts.openHelp(),
     },
@@ -383,7 +328,6 @@ export function registerShellCommands(): void {
       id: 'action.glossary',
       label: msg('Open the glossary'),
       group: ACTIONS,
-      keywords: [msg('help'), msg('metrics'), msg('definitions'), msg('words')],
       run: () => void router.navigateByUrl(GLOSSARY_PATH),
     },
   ];

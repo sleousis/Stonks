@@ -168,6 +168,19 @@ describe('AccountMenu', () => {
     expect(el.querySelector('#account-menu')).toBeNull();
   });
 
+  it('closes when the keyboard leaves it, so it never covers the focus (REQ-UX-SHELL-21)', () => {
+    const fixture = render(TRADER);
+    const el = open(fixture);
+    const last = el.querySelector<HTMLElement>('button.sign-out')!;
+    const inside = el.querySelector<HTMLElement>('[data-account-button]')!;
+    last.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: inside }));
+    fixture.detectChanges();
+    expect(el.querySelector('#account-menu')).not.toBeNull();
+    last.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }));
+    fixture.detectChanges();
+    expect(el.querySelector('#account-menu')).toBeNull();
+  });
+
   it('offers sign-in when nobody is signed in', () => {
     const el = render(null).nativeElement as HTMLElement;
     expect(el.querySelector('button[data-account-button]')).toBeNull();

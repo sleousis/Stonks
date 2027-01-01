@@ -93,6 +93,7 @@ export function runningRow(job: Job): RunningRow {
   host: {
     '(document:click)': 'onDocumentClick($event)',
     '(keydown.escape)': 'close(true)',
+    '(focusout)': 'onFocusOut($event)',
     '(pointerenter)': 'hoverIn($event)',
     '(pointerleave)': 'hoverOut($event)',
   },
@@ -406,6 +407,12 @@ export class RunningJobs {
     clearTimeout(this.hoverTimer);
     if (this.pinned) return;
     this.hoverTimer = setTimeout(() => this.open.set(false), HOVER_CLOSE_MS);
+  }
+
+  /** Tab past the last item: an open sheet would cover what has the focus now. */
+  protected onFocusOut(event: FocusEvent): void {
+    const to = event.relatedTarget as Node | null;
+    if (to && !(event.currentTarget as Node).contains(to)) this.close();
   }
 
   protected onDocumentClick(event: MouseEvent): void {

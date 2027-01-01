@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from playwright.sync_api import expect
 
@@ -82,4 +84,20 @@ def test_the_page_keeps_most_of_a_low_window(browse, stack, viewport):
     page.evaluate("scrollTo(0, 600)")
     page.wait_for_timeout(200)
     assert page.evaluate(_FREE) >= 0.7
+    v.guard.assert_clean()
+
+
+def test_a_preset_leaves_the_keyboard_at_its_matches(browse, stack, viewport):
+    """REQ-UNIV-SCR-27, REQ-UX-SHELL-20: the run writes its sort into the
+    address, and that must not take the focus back to the page's heading."""
+    v = browse(stack.trader)
+    page = v.go("/screener")
+    preset = page.locator("main").get_by_role("button", name="Value").first
+    expect(preset).to_be_enabled()
+    preset.focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#results-title")).to_be_focused(timeout=30_000)
+    expect(page).to_have_url(re.compile("sort="))
+    page.wait_for_timeout(500)
+    expect(page.locator("#results-title")).to_be_focused()
     v.guard.assert_clean()

@@ -78,6 +78,7 @@ def test_it_lists_every_strategy_and_every_built_in_idea(client, settings, peopl
         ({"q": "down.us"}, ["bah_shadow"]),  # a ticker
         ({"q": "BAH active"}, ["bah_active"]),  # a name
         ({"q": "risk premium"}, ["bah_active", "bah_shadow"]),  # an idea
+        ({"q": "RÍSK prémium"}, ["bah_active", "bah_shadow"]),  # accents and case never matter
         ({"q": "no such thing"}, []),
         ({"family": "benchmark"}, ["bah_active", "bah_shadow"]),
         ({"family": "value"}, []),

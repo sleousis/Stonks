@@ -30,6 +30,7 @@ from stonks.app.strategy_names import strategy_names
 from stonks.app.strategy_twins import StrategyTwin, find_twins
 from stonks.app.track_record import TrackRecord
 from stonks.auth.principal import Principal
+from stonks.core.text import fold_search
 from stonks.core.types import AssetClass
 from stonks.ideas import builtin_ideas, load_results
 from stonks.ideas.catalog import Idea
@@ -145,7 +146,7 @@ class LibraryService:
         strategies, record = self._strategies(principal)
         entries = [*strategies, *self._ideas()]
         total = len(entries)
-        words = (q or "").casefold().split()
+        words = fold_search(q or "").split()
         keep: list[Callable[[LibraryEntry], bool]] = [
             lambda e: all(w in _text(e) for w in words),
             lambda e: family is None or e.family == family,
@@ -222,7 +223,7 @@ def _order(entry: LibraryEntry) -> tuple[int, int, str, str]:
 
 def _text(entry: LibraryEntry) -> str:
     """What a search looks through: the name, the tickers and the idea."""
-    return " ".join([entry.name, entry.summary, entry.idea, *entry.tickers]).casefold()
+    return fold_search(" ".join([entry.name, entry.summary, entry.idea, *entry.tickers]))
 
 
 def _author(

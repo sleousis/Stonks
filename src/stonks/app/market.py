@@ -251,14 +251,14 @@ class MarketDataService:
             text = q.strip()
             # Accents never matter: "nestle" finds Nestlé (REQ-QUAL-I18N-10).
             esc = _escape_like(fold_search(text))
-            where.append("(id ILIKE ? ESCAPE '!' OR strip_accents(name) ILIKE ? ESCAPE '!')")
+            where.append(f"(id ILIKE ? ESCAPE '!' OR {_FOLDED_NAME} LIKE ? ESCAPE '!')")
             params += [f"%{esc}%", f"%{esc}%"]
             rank_sql = (
                 "CASE WHEN lower(id) = lower(?) THEN 0"
                 " WHEN lower(split_part(id, '.', 1)) = lower(?) THEN 1"
                 " WHEN id ILIKE ? ESCAPE '!' THEN 2"
-                " WHEN strip_accents(name) ILIKE ? ESCAPE '!'"
-                " OR strip_accents(name) ILIKE ? ESCAPE '!' THEN 3"
+                f" WHEN {_FOLDED_NAME} LIKE ? ESCAPE '!'"
+                f" OR {_FOLDED_NAME} LIKE ? ESCAPE '!' THEN 3"
                 " ELSE 4 END, "
             )
             rank_params = [text, text, f"{esc}%", f"{esc}%", f"% {esc}%"]
@@ -538,6 +538,10 @@ def _parse_interval(code: str) -> Interval:
         return Interval.parse(code)
     except (ValueError, TypeError) as exc:
         raise ValidationError(f"invalid interval {code!r}: {exc}") from None
+
+
+#: An instrument's name as ``fold_search`` writes it, in the lake's SQL.
+_FOLDED_NAME = "replace(strip_accents(lower(name)), 'ς', 'σ')"
 
 
 def _escape_like(text: str) -> str:

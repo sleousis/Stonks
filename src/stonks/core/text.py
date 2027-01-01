@@ -23,6 +23,8 @@ def fold_search(text: str) -> str:
     """``text`` as people type it in a search box: no case, no accents and
     one sigma, so "μερισμα" finds "Μέρισμα" and "nestle" finds "Nestlé".
     The console folds the same way (``core/i18n/fold.ts``)."""
+    if text.isascii():
+        return text.lower()
     plain = unicodedata.normalize("NFD", text)
     bare = "".join(c for c in plain if not unicodedata.combining(c))
     return bare.lower().replace("ς", "σ")

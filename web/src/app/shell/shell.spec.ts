@@ -413,6 +413,21 @@ describe('Shell', () => {
     expect(document.activeElement?.textContent).toBe('Orders');
   });
 
+  it('leaves the focus alone when a page writes a choice into its address (REQ-UX-SHELL-20)', async () => {
+    await router.navigateByUrl('/orders');
+    await settle();
+    const control = el.querySelector<HTMLElement>('[data-account-button]')!;
+    control.focus();
+    await router.navigate([], { queryParams: { sort: 'pe' }, replaceUrl: true });
+    await settle();
+    expect(router.url).toBe('/orders?sort=pe');
+    expect(document.activeElement).toBe(control);
+    // A link to the same page with another view is still a move.
+    await router.navigateByUrl('/orders?tab=approvals');
+    await settle();
+    expect(document.activeElement?.textContent).toBe('Orders');
+  });
+
   it('Ctrl+K opens the deferred palette on the first press (UX-44)', async () => {
     expect(el.querySelector('app-command-palette')).toBeNull();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));

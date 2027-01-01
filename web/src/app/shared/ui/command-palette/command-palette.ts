@@ -17,6 +17,7 @@ import type { InstrumentView, Job } from '../../../api/models';
 import { SearchService } from '../../../api/search.service';
 import { SessionService } from '../../../core/auth/session.service';
 import { CommandRegistry, commandScore } from '../../../core/commands/command-registry';
+import { searchWords } from '../../../core/commands/search-words';
 import { ShortcutsService } from '../../../core/commands/shortcuts.service';
 import { formatAgo } from '../../../core/format/format';
 import { msg, t } from '../../../core/i18n/translate';
@@ -283,7 +284,7 @@ export class CommandPalette {
     return this.registry
       .available()
       .filter((c) => c.group === group)
-      .map((c) => ({ c, score: score(q, c.label, c.keywords) }))
+      .map((c) => ({ c, score: score(q, c.label, searchWords(c)) }))
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score)
       .map(({ c }) => ({
@@ -373,7 +374,7 @@ export class CommandPalette {
 }
 
 /** Found by the words on screen and by the English ones (REQ-UX-NAV-14). */
-function score(q: string, label: string, keywords: readonly string[] = []): number {
+function score(q: string, label: string, keywords: readonly string[]): number {
   return commandScore(q, t(label), [label, ...keywords, ...keywords.map((k) => t(k))]);
 }
 

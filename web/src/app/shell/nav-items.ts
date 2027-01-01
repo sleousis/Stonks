@@ -56,8 +56,6 @@ export interface NavItem {
    * addresses that still open.
    */
   also?: readonly string[];
-  /** Extra words that find it in the command palette, in English and Greek. */
-  keywords?: readonly string[];
 }
 
 /**
@@ -72,7 +70,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: msg('Today'),
     key: 'm',
     workspace: 'Trade',
-    keywords: [msg('home'), msg('day')],
   },
   {
     // Approvals is an Orders tab now, so the badge for waiting tickets sits here (F1).
@@ -81,7 +78,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     key: 'o',
     workspace: 'Trade',
     also: ['/tickets'],
-    keywords: [msg('trades'), msg('fills'), msg('approvals'), msg('tickets'), msg('trading runs')],
   },
   {
     path: '/journal',
@@ -89,14 +85,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     key: 't',
     workspace: 'Trade',
     also: ['/trades'],
-    keywords: [
-      msg('round trips'),
-      msg('playbooks'),
-      msg('review'),
-      msg('costs'),
-      msg('trade costs'),
-      msg('slippage'),
-    ],
   },
 
   // Markets: prices, lists, events, screens and options (F30).
@@ -105,48 +93,29 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: msg('Charts'),
     key: 'z',
     workspace: 'Markets',
-    keywords: [msg('price')],
   },
   {
     path: '/watchlists',
     label: msg('Watchlists'),
     key: 'x',
     workspace: 'Markets',
-    keywords: [msg('tickers'), msg('lists'), msg('my lists')],
   },
   {
     path: '/calendar',
     label: msg('Calendar'),
     workspace: 'Markets',
-    keywords: [
-      msg('earnings'),
-      msg('dividends'),
-      msg('economic'),
-      msg('news'),
-      msg('sentiment'),
-      msg('market calendar'),
-    ],
   },
   {
     path: '/screener',
     label: msg('Screener'),
     key: 'f',
     workspace: 'Markets',
-    keywords: [msg('screen'), msg('filter'), msg('fundamentals')],
   },
   {
     path: '/options',
     label: msg('Options'),
     workspace: 'Markets',
     feature: 'options',
-    keywords: [
-      msg('chain'),
-      msg('greeks'),
-      msg('payoff'),
-      msg('calls'),
-      msg('puts'),
-      msg('implied vol'),
-    ],
   },
 
   // Strategies: find, build and test strategies.
@@ -157,7 +126,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     key: 's',
     workspace: 'Strategies',
     also: ['/leaderboard', '/paper', '/shadow', '/go-live'],
-    keywords: [msg('follow'), msg('ranked'), msg('on trial'), msg('to review')],
   },
   {
     path: '/studio',
@@ -165,7 +133,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     key: 'u',
     workspace: 'Strategies',
     permission: 'lab.run',
-    keywords: [msg('studio'), 'build', msg('build a strategy'), msg('rules'), msg('new strategy')],
   },
   {
     path: '/lab',
@@ -173,7 +140,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     key: 'l',
     workspace: 'Strategies',
     permission: 'lab.run',
-    keywords: [msg('backtest'), msg('test in the lab')],
   },
   {
     // Made and used in research (F62, owner's choice): every lab user sees them.
@@ -182,7 +148,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     key: 'v',
     workspace: 'Strategies',
     permission: 'lab.run',
-    keywords: [msg('universe'), msg('index'), msg('baskets')],
   },
   {
     path: '/strategies/models',
@@ -191,7 +156,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     workspace: 'Strategies',
     adminOnly: true,
     feature: 'models',
-    keywords: [msg('retrain'), msg('candidates'), msg('swap')],
   },
   {
     path: '/assistant',
@@ -199,7 +163,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     key: 'y',
     workspace: 'Strategies',
     feature: 'assistant',
-    keywords: [msg('chat'), msg('ask'), msg('ai')],
   },
 
   // Portfolio: your money, the road to real money and Stop and resume.
@@ -208,31 +171,18 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: msg('Overview'),
     key: 'e',
     workspace: 'Portfolio',
-    keywords: [
-      msg('portfolio'),
-      msg('insights'),
-      msg('risk'),
-      msg('value'),
-      msg('tax'),
-      msg('cash flows'),
-      msg('correlation'),
-      msg('diversification'),
-      msg('moves together'),
-    ],
   },
   {
     // Moved from Profile (F3): your books sit with your money.
     path: '/portfolios',
     label: msg('Portfolios'),
     workspace: 'Portfolio',
-    keywords: [msg('books'), msg('new portfolio'), msg('rename'), msg('paper portfolio')],
   },
   {
     // A set amount on a schedule (Gap 2 of docs/requirements/lead.md).
     path: '/plans',
     label: msg('Regular investing'),
     workspace: 'Portfolio',
-    keywords: [msg('plan'), msg('monthly'), msg('savings plan'), msg('deposit'), msg('reminder')],
   },
   {
     // Broker connections and real-money settings fold into it (F3).
@@ -240,13 +190,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: msg('Going live'),
     workspace: 'Portfolio',
     also: ['/connections', '/profile/live'],
-    keywords: [
-      msg('real money'),
-      msg('broker'),
-      msg('broker connections'),
-      msg('checklist'),
-      msg('stage'),
-    ],
   },
   {
     // The same place for every role (F33); admins also get every scope in System.
@@ -256,7 +199,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     workspace: 'Portfolio',
     permission: 'killswitch.user',
     stopGated: true,
-    keywords: [msg('halts'), 'kill switch', msg('stop trading'), msg('resume'), msg('breaker')],
   },
 
   // System: the operator pages, admins only.
@@ -268,13 +210,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     workspace: 'System',
     adminOnly: true,
     also: ['/dashboard', '/ops/logs'],
-    keywords: [
-      msg('health'),
-      msg('overview'),
-      msg('system overview'),
-      msg('status'),
-      msg('checks'),
-    ],
   },
   {
     path: '/ops/schedule',
@@ -284,7 +219,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     adminOnly: true,
     // Deploys (automatic updates) sits beside the schedule and backups.
     also: ['/ops/deploys'],
-    keywords: [msg('backups'), msg('scheduler')],
   },
   {
     // Every background job with its live progress (docs/design/live-progress.md).
@@ -292,14 +226,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: msg('Jobs'),
     workspace: 'System',
     adminOnly: true,
-    keywords: [
-      msg('jobs'),
-      msg('progress'),
-      msg('running'),
-      msg('background'),
-      msg('lab runs'),
-      msg('queue'),
-    ],
   },
   {
     path: '/data',
@@ -308,13 +234,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     workspace: 'System',
     adminOnly: true,
     also: ['/ops/data-quality'],
-    keywords: [
-      msg('prices'),
-      msg('update data'),
-      msg('data quality'),
-      msg('backfill'),
-      msg('vendor calls'),
-    ],
   },
   {
     path: '/live',
@@ -322,14 +241,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
     workspace: 'System',
     adminOnly: true,
     feature: 'intraday',
-    keywords: [msg('intraday'), msg('stream'), msg('latency'), msg('engine')],
   },
   {
     path: '/ops/halts/all',
     label: msg('Halts'),
     workspace: 'System',
     adminOnly: true,
-    keywords: [msg('all halts'), 'kill switch', msg('stop trading'), msg('resume'), msg('breaker')],
   },
   {
     path: '/admin/users',
@@ -339,18 +256,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     adminOnly: true,
     // The audit log opens from People (the System row keeps to eight tabs, F28).
     also: ['/admin/audit'],
-    keywords: [
-      msg('users'),
-      msg('roles'),
-      msg('add person'),
-      msg('invite'),
-      msg('new sign-ups'),
-      msg('sign-ups'),
-      msg('approve account'),
-      msg('waiting for approval'),
-      msg('audit log'),
-      msg('who did what'),
-    ],
   },
   {
     // Moved from Account > Settings (F24).
@@ -359,15 +264,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     key: ',',
     workspace: 'System',
     adminOnly: true,
-    keywords: [
-      msg('system settings'),
-      msg('risk policy'),
-      msg('trading run'),
-      msg('alert routing'),
-      msg('cost models'),
-      msg('data plan'),
-      msg('data licence'),
-    ],
   },
 
   // Account: the avatar menu only.
@@ -378,18 +274,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     workspace: 'Account',
     // Old /settings links: Display and the trader's own limits (F24).
     also: ['/settings'],
-    keywords: [
-      msg('password'),
-      msg('security'),
-      msg('display'),
-      msg('settings'),
-      msg('api tokens'),
-      msg('my data'),
-      msg('download my data'),
-      msg('export'),
-      msg('delete account'),
-      msg('limits'),
-    ],
   },
   {
     // The bell opens the feed too; the menu, the palette and g n find it.
@@ -397,32 +281,22 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: msg('Notifications'),
     key: 'n',
     workspace: 'Account',
-    keywords: [msg('alerts'), msg('feed'), msg('bell'), msg('delivery')],
   },
   {
     // One press from the menus and first in the search box (REQ-UX-NAV-14).
     path: '/notifications/price-alerts',
     label: msg('Price alerts'),
     workspace: 'Account',
-    keywords: [
-      msg('alerts'),
-      msg('alert me'),
-      msg('target price'),
-      msg('price level'),
-      msg('new alert'),
-    ],
   },
   {
     path: '/whats-new',
     label: msg("What's new"),
     workspace: 'Account',
-    keywords: [msg('updates'), msg('changes'), msg('news'), msg('version'), msg('release')],
   },
   {
     path: '/welcome',
     label: msg('Get set up'),
     workspace: 'Account',
-    keywords: [msg('start'), msg('guide'), msg('welcome')],
   },
   {
     path: '/help/glossary',
@@ -430,7 +304,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     key: 'i',
     workspace: 'Account',
     also: ['/help'],
-    keywords: [msg('glossary'), msg('words'), msg('definitions'), msg('how do i')],
   },
 ];
 

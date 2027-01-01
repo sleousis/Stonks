@@ -8,6 +8,7 @@ import { provideApi } from '../api/provide-api';
 import { type Permission, allowed } from '../core/auth/permissions';
 import { SessionService } from '../core/auth/session.service';
 import { CommandRegistry, commandScore } from '../core/commands/command-registry';
+import { searchWords } from '../core/commands/search-words';
 import { ShortcutsService } from '../core/commands/shortcuts.service';
 import { HaltStateService } from '../core/halts/halt-state.service';
 import { activeLanguage } from '../core/i18n/language';
@@ -48,7 +49,7 @@ describe('registerShellCommands', () => {
   const labels = () => registry.available().map((c) => c.label);
   const best = (q: string) =>
     [...registry.available()]
-      .map((c) => ({ c, s: commandScore(q, c.label, c.keywords) }))
+      .map((c) => ({ c, s: commandScore(q, c.label, searchWords(c)) }))
       .filter((x) => x.s > 0)
       .sort((a, b) => b.s - a.s)[0]?.c.label;
 

@@ -77,6 +77,7 @@ export function initials(name: string): string {
   host: {
     '(document:click)': 'onDocumentClick($event)',
     '(keydown.escape)': 'close(true)',
+    '(focusout)': 'onFocusOut($event)',
   },
   template: `
     @if (session.me(); as me) {
@@ -416,6 +417,12 @@ export class AccountMenu {
       (page) => this.statusUrl.set(page.url ?? null),
       () => this.statusUrl.set(null), // no link is fine: the menu works without it
     );
+  }
+
+  /** Tab past the last item: an open sheet would cover what has the focus now. */
+  protected onFocusOut(event: FocusEvent): void {
+    const to = event.relatedTarget as Node | null;
+    if (to && !this.host.nativeElement.contains(to)) this.close();
   }
 
   protected onDocumentClick(event: MouseEvent): void {

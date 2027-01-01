@@ -340,6 +340,22 @@ describe('ScreenerPage', () => {
     expect(document.activeElement?.id).toBe('results-title');
   });
 
+  it('shows the matches of the last preset chosen, whichever answers last', async () => {
+    const fixture = await render([]);
+    const root = el(fixture);
+    labelled(root, 'Value').click();
+    (await nextRequest(http, '/api/screener/size', 'POST')).flush(screenSize(120));
+    const slow = await nextRequest(http, '/api/screener/run', 'POST');
+    labelled(root, 'Momentum').click();
+    await answerRun(fixture);
+    const shown = root.querySelector('section.results')?.textContent;
+    slow.flush({ ...RESULT, matched: 9876 });
+    await settle(fixture);
+    expect(root.querySelector('section.results')?.textContent).toBe(shown);
+    expect(shown).not.toContain('9876');
+    expect(button(root, 'Run screen').disabled).toBe(false);
+  });
+
   it('holds the builder until the saved screens and presets have their height', async () => {
     const fixture = TestBed.createComponent(ScreenerPage);
     const root = el(fixture);
