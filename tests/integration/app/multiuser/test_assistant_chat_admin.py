@@ -8,9 +8,12 @@ import io
 import json
 import zipfile
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
+from stonks.app import assistant_chat_admin
+from stonks.assistant.evals import suite_names
 from stonks.assistant.fake import FakeChatModel, Script
 from stonks.store.state import SqliteState
 from tests.integration.app.multiuser.test_assistant_chat_api import _chat, _send, _wait
@@ -160,6 +163,68 @@ def test_the_default_model_needs_an_eval(client, admin_headers, model):
         f"{API}/admin/default-model", json={"model": "nope:1b"}, headers=admin_headers
     )
     assert resp.status_code == 409 and resp.json()["code"] == "eval_gate"
+
+
+PASSED = {"pass_rate": 0.9, "tool_call_validity": 1.0, "run_at": "2026-12-01"}
+
+
+def test_the_chosen_default_model_reaches_every_reader(
+    app, client, people, admin_headers, model, monkeypatch, settings
+):
+    """The chat, the model slot, briefings and research read one setting, so
+    none of them loads the old model beside the new default."""
+    services = app.state.services
+    config = services.context.base_settings.assistant
+    other = next(m.model for m in config.models if m.model != config.model_name)
+    entry = {**PASSED, "model": other, "source": "live", "case_names": sorted(suite_names())}
+    monkeypatch.setattr(assistant_chat_admin, "load_baseline", lambda: [entry])
+    resp = client.post(f"{API}/admin/default-model", json={"model": other}, headers=admin_headers)
+    assert resp.status_code == 204, resp.text
+    assert services.assistant_chat.config.model_name == other
+    assert services.assistant.config.model_name == other
+    assert services.context.settings.assistant.model_name == other
+    with SqliteState(settings.state.path) as state:
+        (row,) = state.sql("SELECT actor FROM audit_log WHERE target_id = 'assistant.model'")
+    assert people["ada"]["id"] in row["actor"]
+
+
+def test_one_easy_case_never_makes_a_model_the_default(client, admin_headers, model, monkeypatch):
+    entry = {**PASSED, "pass_rate": 1.0, "model": "new:1b", "source": "live"}
+    entry |= {"cases": 1, "case_names": ["prose_answer"]}
+    monkeypatch.setattr(assistant_chat_admin, "load_baseline", lambda: [entry])
+    resp = client.post(
+        f"{API}/admin/default-model", json={"model": "new:1b"}, headers=admin_headers
+    )
+    assert resp.status_code == 409 and resp.json()["code"] == "eval_gate"
+    found = client.get(f"{API}/admin/eval-candidates", headers=admin_headers).json()
+    assert [(c["model"], c["passes"]) for c in found] == [("new:1b", False)]
+
+
+def _stored_choice(settings, model: str, at: str) -> Path:
+    path = Path(settings.state.path).parent / "assistant" / "default_model.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"model": model, "by": "user:x", "at": at}), encoding="utf-8")
+    return path
+
+
+def test_a_choice_kept_in_a_file_moves_into_the_setting_once(app, client, settings):
+    chat = app.state.services.assistant_chat
+    path = _stored_choice(settings, "other:1b", "2026-12-01T10:00:00+00:00")
+    chat.adopt_stored_choice()
+    assert chat.config.model_name == "other:1b"
+    assert not path.exists() and path.with_suffix(".moved").exists()
+    # a setting changed later than an old file is the newer choice
+    _stored_choice(settings, "older:1b", "2026-11-01T10:00:00+00:00")
+    chat.adopt_stored_choice()
+    assert chat.config.model_name == "other:1b"
+
+
+def test_an_unreadable_stored_choice_changes_nothing(app, client, settings):
+    chat = app.state.services.assistant_chat
+    before = chat.config.model_name
+    path = _stored_choice(settings, "x", "not a time")
+    chat.adopt_stored_choice()
+    assert chat.config.model_name == before and path.exists()
 
 
 def test_mentions_find_your_things_only(client, people, model):

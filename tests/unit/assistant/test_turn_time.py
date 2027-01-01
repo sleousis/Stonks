@@ -264,3 +264,12 @@ def test_a_short_result_stays_whole():
     assert short_result("no lines") == "no lines"
     small = _result("t", 100).content
     assert short_result(small) == small
+
+
+def test_the_turns_own_time_leaves_out_the_waits():
+    clock = Clock()
+    time = TurnTime(300, answer_seconds=60, clock=clock)
+    clock.now = 40
+    time.exclude(30)  # somebody else's answer
+    clock.now = 52
+    assert time.worked() == 22

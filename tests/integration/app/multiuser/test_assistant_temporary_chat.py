@@ -174,7 +174,9 @@ def test_the_daily_purge_also_erases_an_idle_temporary_chat(app, client, people,
     assert client.get(f"{API}/conversations/{cid}", headers=alice).status_code == 404
 
 
-def test_the_runtime_sweep_runs_the_temporary_purge(app):
+def test_the_runtime_sweep_runs_the_temporary_purge(app, monkeypatch):
     chat = app.state.services.assistant_chat
-    assert chat.runtime.on_sweep is not None
-    assert chat.runtime.on_sweep.__name__ == "purge_temporary"
+    ran: list[int] = []
+    monkeypatch.setattr(chat, "purge_temporary", lambda: ran.append(1))
+    chat.runtime.sweep()
+    assert ran == [1]

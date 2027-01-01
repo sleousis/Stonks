@@ -117,6 +117,9 @@ class TurnState:
     first_token_at: float | None = None
     #: Milliseconds from the turn's start to its first token, set when it ends.
     ttft_ms: int | None = None
+    #: Seconds of the turn's own time to the first text of an answer. The
+    #: first token is often a thought, so ``ttft_ms`` says less about the wait.
+    first_answer_seconds: float | None = None
     model_calls: int = 0
     prompt_tokens: int = 0
     completion_tokens: int = 0
