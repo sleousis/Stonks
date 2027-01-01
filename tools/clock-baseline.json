@@ -135,6 +135,7 @@
   "src/stonks/production/tca.py": 2,
   "src/stonks/production/tick.py": 5,
   "src/stonks/quotas/service.py": 1,
+  "src/stonks/records/publish/assets/check_record.py": 1,
   "src/stonks/registry/reviews.py": 1,
   "src/stonks/registry/store.py": 1,
   "src/stonks/registry/versions.py": 1,

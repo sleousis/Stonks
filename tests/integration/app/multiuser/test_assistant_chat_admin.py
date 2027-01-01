@@ -101,6 +101,9 @@ def test_metrics_cases_and_promotion(app, client, people, model, admin_headers, 
     assert put.status_code == 200, put.text
     rows = client.get(f"{API}/admin/metrics", headers=admin_headers).json()["rows"]
     assert rows and rows[0]["turns"] >= 1 and rows[0]["thumbsDownRate"] == 1.0
+    # CHAT-PERF-14: the loaded model's first words, with no verdict on one answer
+    assert rows[0]["warmAnswers"] >= 1 and rows[0]["warmOnGoal"] is None
+    assert rows[0]["warmTtftP95Ms"] >= rows[0]["warmTtftP50Ms"] >= 0
     cases = client.get(f"{API}/admin/cases", headers=admin_headers).json()
     assert len(cases) == 1 and cases[0]["status"] == "new"
     # the admin reviews it first: scrubbed text, the model and the prompt version

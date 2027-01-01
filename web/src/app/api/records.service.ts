@@ -3,6 +3,7 @@ import { Injectable } from '@angular/core';
 import { allItems, unwrap } from './api-call';
 import {
   addRecordPublishCheck,
+  answerRecordFlow,
   getRecordPublishing,
   listRecords,
   previewRecordFiles,
@@ -36,6 +37,11 @@ export class RecordsService {
 
   publish(recordId: string, body: PublishBody) {
     return unwrap(publishRecord({ path: { record_id: recordId }, body }));
+  }
+
+  /** Say that a deposit on the broker's statement is not this portfolio's. */
+  notMine(recordId: string, month: string, key: string) {
+    return unwrap(answerRecordFlow({ path: { record_id: recordId }, body: { month, key } }));
   }
 
   withdraw(recordId: string) {

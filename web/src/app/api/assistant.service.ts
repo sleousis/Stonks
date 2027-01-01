@@ -121,6 +121,12 @@ function toMetrics(v: AssistantMetricsView): AssistantMetrics {
       promptVersion: r.promptVersion,
       turns: r.turns,
       medianTtftS: r.ttftP50Ms != null ? r.ttftP50Ms / 1000 : null,
+      warm: {
+        answers: r.warmAnswers ?? 0,
+        p50S: r.warmTtftP50Ms != null ? r.warmTtftP50Ms / 1000 : null,
+        p95S: r.warmTtftP95Ms != null ? r.warmTtftP95Ms / 1000 : null,
+        onGoal: r.warmOnGoal ?? null,
+      },
       tokensPerS: r.tokensPerSecond ?? null,
       thumbsDownRate: r.thumbsDownRate ?? null,
       unverifiedShare: r.unverifiedShare ?? null,

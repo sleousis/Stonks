@@ -15,12 +15,15 @@
     border-bottom: 0;
   }
 
+  // Side by side while there is room (the assistant can stand beside the page).
   @include bp.from-tablet {
-    grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+    display: flex;
+    flex-wrap: wrap;
   }
 }
 
 .setting-text {
+  flex: 0 1 15rem;
   min-width: 0;
 
   h3 {
@@ -41,6 +44,7 @@
   gap: var(--space-3);
   align-content: start;
   justify-items: start;
+  flex: 1 1 18rem;
   min-width: 0;
 }
 

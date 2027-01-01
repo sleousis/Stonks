@@ -189,17 +189,9 @@
   color: var(--ink-2);
 }
 
-@include bp.phone {
-  // The app bar is the header: the H1 stays for screen readers (R3 F2a).
-  .page-h1 {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
+// One thing at a time: the chat, or the list as its own screen. Phones, and the
+// panel beside a page (CHAT-CONV-13), which is as narrow at every width.
+@mixin one-screen {
   .layout {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
@@ -211,8 +203,8 @@
     overflow: visible;
   }
 
-  :host[data-view='chat'] .list-col,
-  :host[data-view='list'] .chat-col {
+  &[data-view='chat'] .list-col,
+  &[data-view='list'] .chat-col {
     display: none;
   }
 
@@ -252,6 +244,22 @@
     gap: 0;
     padding-bottom: var(--space-2);
   }
+}
+
+@include bp.phone {
+  // The app bar is the header: the H1 stays for screen readers (R3 F2a).
+  .page-h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  :host {
+    @include one-screen;
+  }
 
   .chat-col {
     height: max(320px, calc(100dvh - 140px - var(--kb-inset)));
@@ -279,5 +287,29 @@
     width: 100%;
     max-width: 760px;
     justify-self: center;
+  }
+}
+
+// Beside another page: the panel is the height, so the chat fills it.
+:host(.beside) {
+  @include one-screen;
+
+  display: flex;
+  flex-direction: column;
+
+  .layout {
+    flex: 1;
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .list-col {
+    height: 100%;
+    overflow-y: auto;
+  }
+
+  .chat-col {
+    height: 100%;
+    max-width: none;
   }
 }

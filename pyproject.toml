@@ -181,6 +181,9 @@ known-first-party = ["stonks", "tests", "tools"]
 "src/stonks/ingest/volume_repair.py" = ["T201"]
 "src/stonks/lab/signal_eval.py" = ["T201"]
 "tools/*" = ["T201"]
+# A stranger runs this one with any Python from 3.9 on, and its hash is public:
+# no newer syntax and no reformatting to a newer version.
+"src/stonks/records/publish/assets/check_record.py" = ["T201", "UP", "B905"]
 
 [tool.pyright]
 # TT-02: basic mode over src/stonks. CI fails only on errors that are not in

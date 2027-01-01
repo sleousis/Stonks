@@ -131,3 +131,36 @@ def test_ingest_fx(runner, workdir, monkeypatch):
     lake.close()
     bad = runner.invoke(app, ["ingest", "fx", "--pairs", "EURO"])
     assert bad.exit_code != 0
+
+
+def test_ideas_come_in_the_order_of_the_persons_own_jurisdiction(runner, workdir):
+    """REQ-LEAD-IDEA-4: ``stonks ideas list --user`` reads it from their books."""
+    with SqliteState(workdir / "data" / "state.sqlite") as state:
+        for name in ("eva", "sam"):
+            state.execute(
+                "INSERT INTO users (id, email, display_name, role, status, created_at)"
+                " VALUES (?, ?, ?, 'trader', 'active', 'x')",
+                [f"usr_{name}", f"{name}@example.com", name],
+            )
+            state.execute(
+                "INSERT INTO portfolios (id, owner_id, name, kind, status, base_currency,"
+                " created_at) VALUES (?, ?, 'Main', 'simulated', 'active', 'EUR', 'x')",
+                [f"pf_{name}", f"usr_{name}"],
+            )
+        state.execute(
+            "INSERT INTO portfolio_tax_settings (portfolio_id, jurisdiction, updated_at, updated_by)"
+            " VALUES ('pf_eva', 'cy', 'x', 'usr_eva')"
+        )
+
+    def listed(*args: str) -> str:
+        done = runner.invoke(app, ["ideas", "list", *args])
+        assert done.exit_code == 0, done.output
+        return done.output
+
+    def european_first(text: str) -> bool:
+        return text.index("hold_the_market_eu ") < text.index("hold_the_market [")
+
+    assert european_first(listed("--user", "eva@example.com"))
+    assert not european_first(listed("--user", "sam@example.com"))  # none set
+    assert not european_first(listed("--user", "eva@example.com", "--jurisdiction", "us"))
+    assert runner.invoke(app, ["ideas", "list", "--user", "ghost@example.com"]).exit_code == 2

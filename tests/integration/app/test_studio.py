@@ -323,6 +323,27 @@ def test_backtest_rule_draft_goes_through_the_lab_job(svc, studio):
     assert done.result["final_return"] > 0.1
 
 
+def test_a_backtest_job_names_the_tickers_with_too_little_history(svc, studio, code_on):
+    """REQ-STRAT-CAT-16: said from the moment it is queued, not after the run."""
+    fits = studio.create_draft(DraftCreate(name="t", spec=TREND))
+    job = studio.submit_backtest(fits.id, _bt())
+    assert "short_history" not in job.params
+    long_trend = copy.deepcopy(TREND)
+    long_trend["indicators"][1]["period"] = 400
+    draft = studio.create_draft(DraftCreate(name="long", spec=long_trend))
+    job = studio.submit_backtest(draft.id, _bt())
+    short = job.params["short_history"]
+    assert short["required"] == 401 and short["interval"] == "1d"
+    assert short["never"] == ["DOWN.US", "UP.US"] and short["n_never"] == 2
+    assert short["late"] == [] and short["end"] == "2026-04-01"
+    # the run itself, and running it again, are the same as without it
+    assert svc.jobs.wait(job.id, timeout=60).status == "succeeded"
+    found = studio.latest_jobs(draft.id).backtest
+    assert DraftBacktestRequest.model_validate(found.request) == _bt()
+    code = studio.create_draft(DraftCreate(name="Up", kind="code", source_code=GOOD_CODE))
+    assert "short_history" not in studio.submit_backtest(code.id, _bt()).params
+
+
 def test_backtest_invalid_draft_is_rejected_before_queueing(svc, studio):
     draft = studio.create_draft(DraftCreate(name="t", spec={**TREND, "rank": {"by": "zz"}}))
     with pytest.raises(ValidationError, match=r"rank\.by"):

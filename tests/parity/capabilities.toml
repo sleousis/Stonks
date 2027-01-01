@@ -358,6 +358,15 @@ cli = { limited = "run by the scheduler after each session, stonks schedule run-
 mcp = { limited = "run by the scheduler after each session" }
 
 [[capability]]
+id = "records.public_updates_run"
+domain = "insights"
+title = "Write each public record again once after a month end, whatever its result (REQ-LEAD-PUB-7)"
+routes = ["POST /api/health/public-records/run"]
+console = { limited = "run by the scheduler every day" }
+cli = { limited = "run by the scheduler every day, stonks schedule run-now record_updates runs it by hand" }
+mcp = { limited = "run by the scheduler every day" }
+
+[[capability]]
 id = "strategies.trial_reruns_run"
 domain = "insights"
 title = "Rerun every strategy on trial over its days on trial with today's data (REQ-LEAD-GAP-9)"
@@ -1516,7 +1525,7 @@ mcp = { limited = "the record's owner turns it on, never the assistant" }
 [[capability]]
 id = "records.progress"
 domain = "insights"
-title = "Your declared records: progress to a full year, the fixed reports and whether one is public"
+title = "Your declared records: progress to a full year, each month against the broker's statement, the fixed reports and whether one is public"
 routes = ["GET /api/portfolios/{portfolio_id}/records"]
 console = "listRecords"
 cli = ["stonks record progress", "stonks record reports"]
@@ -1879,9 +1888,18 @@ id = "reconcile.months"
 domain = "risk"
 title = "See each ended month of a live portfolio checked against the broker's statement"
 routes = []
-console = { limited = "read from the shell until a record page shows it (REQ-LEAD-SEAL-7), the end-of-day check writes it" }
+console = { limited = "shown on the sealed record of the portfolio (records.progress), the end-of-day check writes it" }
 cli = "stonks reconcile months"
-mcp = { limited = "read from the shell until a record page shows it (REQ-LEAD-SEAL-7), the end-of-day check writes it" }
+mcp = { limited = "read in the console and from the shell, the end-of-day check writes it" }
+
+[[capability]]
+id = "reconcile.not_mine"
+domain = "risk"
+title = "Say that a deposit or withdrawal on the broker's statement is not this portfolio's money (REQ-LEAD-SEAL-7)"
+routes = ["POST /api/records/{record_id}/broker-months/not-mine"]
+console = "answerRecordFlow"
+cli = "stonks reconcile not-mine"
+mcp = { limited = "only the portfolio's owner knows whose money it is, never the assistant" }
 
 [[capability]]
 id = "reconcile.settle_stop"
@@ -4478,3 +4496,32 @@ routes = ["GET /api/retirement-choices", "POST /api/retirement-choices/{choice_i
 console = ["listRetirementChoices", "answerRetirementChoice"]
 cli = { limited = "the owner answers on the console Today card, reminded after 3 days" }
 mcp = { limited = "a choice about real positions stays with the owner in the console" }
+
+# ---- paper futures ---------------------------------------------------------------
+
+[[capability]]
+id = "futures.contracts"
+domain = "data"
+title = "The stored futures contracts, and store their terms and daily prices from a file (REQ-LEAD-FUT-4)"
+routes = ["GET /api/futures/contracts", "POST /api/futures/contracts", "POST /api/futures/prices"]
+console = { limited = "an operator stores this from a file of their own, in the CLI or the API" }
+cli = ["stonks futures contracts", "stonks futures import-contracts", "stonks futures import-prices"]
+mcp = { limited = "an operator stores this from a file of their own, in the CLI or the API" }
+
+[[capability]]
+id = "futures.book"
+domain = "portfolio"
+title = "A paper futures book on a simulated portfolio: open it, hold a contract and see its rolls (REQ-LEAD-FUT-4)"
+routes = ["GET /api/futures/books/{portfolio_id}", "POST /api/futures/books/{portfolio_id}", "PUT /api/futures/books/{portfolio_id}/position"]
+console = { limited = "not in the console yet: research on paper from the API and the CLI" }
+cli = ["stonks futures open", "stonks futures hold", "stonks futures show"]
+mcp = { limited = "paper futures stay with the person in the API and the CLI, no assistant tool opens a position" }
+
+[[capability]]
+id = "futures.run"
+domain = "ops"
+title = "Mark every paper futures book on the day's prices and roll what is due (REQ-LEAD-FUT-4)"
+routes = ["POST /api/futures/run"]
+console = { limited = "run by the scheduler after each session" }
+cli = "stonks futures run"
+mcp = { limited = "run by the scheduler after each session" }

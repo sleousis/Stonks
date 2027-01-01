@@ -1,22 +1,17 @@
-"""The data plan's end date and licence (REQ-DATA-LOSS-5, REQ-DATA-GOV-4).
+"""The data plan's end date (REQ-DATA-LOSS-5).
 
-- :func:`plan_reminders` and :func:`send_plan_reminders`: an admin records
-  the day each source's plan ends (``[ensure] plan_ends``, a console
-  setting). The ``data_plan_reminders`` job tells every admin 30, 7 and 1
-  days before, once per mark (the notification's dedupe key). A day missed
-  while the PC was off still sends the mark it is in.
-- :func:`licence_warning`: the sources the Settings page warns an admin about while
-  sign-up is not closed, a source is recorded as a personal licence
-  (``[sources.<id>] licence``, REQ-DATA-SRC-11) and the install is reachable from the internet
-  (:func:`reachable_from_internet`). A personal plan serves the family
-  install only (Owner S4).
+:func:`plan_reminders` and :func:`send_plan_reminders`: an admin records
+the day each source's plan ends (``[ensure] plan_ends``, a console
+setting). The ``data_plan_reminders`` job tells every admin 30, 7 and 1
+days before, once per mark (the notification's dedupe key). A day missed
+while the PC was off still sends the mark it is in.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import date
 from typing import Any
 
 from stonks.core.progress import counted
@@ -27,9 +22,6 @@ _log = get_logger("stonks.ingest.data_plan")
 
 #: Days before the end a reminder goes out, largest first.
 MARKS: tuple[int, ...] = (30, 7, 1)
-#: How far back a session from the internet still says the install is
-#: reachable from outside the tailnet.
-REACH_WINDOW_DAYS = 30
 #: Source ids in words.
 SOURCE_NAMES: dict[str, str] = {"eodhd": "EODHD", "yahoo": "Yahoo"}
 
@@ -94,9 +86,8 @@ def send_plan_reminders(
             level="warning" if r.mark > 1 else "error",
             title=title,
             body=(
-                f"The {name} plan ends on {r.ends.isoformat()} ({counted(r.days_left, 'day')} left). "
-                "Renew it, or plan which data Stonks keeps after it ends. Prices and fundamentals "
-                f"from {name} stop updating when it ends."
+                f"The {name} plan ends on {r.ends.isoformat()} ({counted(r.days_left, 'day')} left) "
+                "and its data stops updating then. Renew it, or plan which data Stonks keeps."
             ),
             audience=Audience.admins(),
             dedupe_key=r.dedupe_key,
@@ -109,45 +100,3 @@ def send_plan_reminders(
             continue
         sent += 1
     return sent
-
-
-def reachable_from_internet(
-    state: SqliteState, now: datetime, *, request_ip: str | None = None
-) -> bool:
-    """Whether the install answered someone outside the tailnet and the home
-    network: this request, or a session started in the last
-    :data:`REACH_WINDOW_DAYS` days from a public address."""
-    from stonks.auth.notices import describe_place
-
-    if request_ip and describe_place(request_ip) == "Internet":
-        return True
-    since = (now - timedelta(days=REACH_WINDOW_DAYS)).astimezone(UTC).isoformat(timespec="seconds")
-    try:
-        rows = state.sql(
-            "SELECT DISTINCT ip FROM sessions WHERE ip IS NOT NULL AND created_at >= ?", [since]
-        )
-    except Exception as exc:  # an old state without sessions
-        _log.warning("data_plan.sessions_unreadable", error=str(exc))
-        return False
-    return any(describe_place(r["ip"]) == "Internet" for r in rows)
-
-
-def plan_licences(settings: Any) -> dict[str, str | None]:
-    """The licence class of every source with a data plan (``[ensure.plans]``),
-    as ``[sources.<id>] licence`` records it: the one place a licence is kept."""
-    return {
-        source: getattr(getattr(settings.sources, source, None), "licence", None)
-        for source in settings.ensure.plans
-    }
-
-
-def licence_warning(
-    signup_mode: str | None, licences: Mapping[str, str | None], *, reachable: bool
-) -> list[str]:
-    """The sources (in words) the Settings page warns about, or ``[]``: sign-up
-    is not closed, the install is reachable from the internet and the source
-    is recorded as a personal licence. Unset sign-up is not closed. The
-    console says the sentence, so it can be translated."""
-    if signup_mode == "closed" or not reachable:
-        return []
-    return sorted(_name(s) for s, kind in licences.items() if kind == "personal")

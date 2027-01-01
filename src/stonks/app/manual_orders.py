@@ -49,6 +49,7 @@ from stonks.app.tick_summary import RiskAdjustmentView
 from stonks.auth.errors import PermissionDenied
 from stonks.auth.policy import Permission, require, require_consent
 from stonks.auth.principal import Principal
+from stonks.config import Settings
 from stonks.core.protocols import Broker
 from stonks.execution.brokers.base import BrokerUnavailableError, close_broker
 from stonks.execution.cost_estimate import OrderCostEstimate
@@ -69,6 +70,7 @@ from stonks.production.manual import (
     ManualTimeInForce,
     cancel_order,
     change_manual_order,
+    instrument_refusal,
     place_manual_order,
     plan_manual_order,
 )
@@ -784,33 +786,30 @@ class ManualOrdersService:
         the portfolio's own."""
         return effective_risk(state, account.id, self._ctx.settings.production.risk)
 
-    def scope_refusal(
+    def instrument_refusal(
         self, who: Who, portfolio_id: str | None, ticker: str, side: str, quantity: float
     ) -> str | None:
-        """Why the book's tradable scope (its asset classes and markets)
-        refuses ``ticker``, or None: the check a manual order runs first
-        (REQ-EXEC-MAN-16), with no broker call, so a chat turn can run it
-        before it suggests an order (CHAT-SAFE-11). An order that only
-        closes a position passes, as in a manual order."""
-        from stonks.production.rules._common import settings_of
-        from stonks.production.rules.tradable_scope import outside_scope
-
+        """Why the portfolio may not open ``ticker``, or None: its tradable
+        scope, its broker route and the exchange's hours, the check a manual
+        order runs first (REQ-EXEC-MAN-16). It makes no broker call, so a
+        chat turn can run it before it suggests an order (CHAT-SAFE-11). An
+        order that only closes a position passes, as in a manual order."""
         ticker = ticker.upper()
         with self._ctx.state() as state:
             account = self._portfolio(state, who, portfolio_id)
             if self._closes(state, account, ticker, side, quantity):
                 return None
-            scope = settings_of(self._risk(state, account), "tradable_scope")
-        if scope is None or not scope.active:
-            return None
+            risk = self._risk(state, account)
+            route = book_route(state, self._ctx.settings, account)
         with self._ctx.lake() as lake:
             classes = lake.get_asset_classes([ticker])
-        return outside_scope(ticker, classes, scope)
+        return instrument_refusal(risk, ticker, classes, route, route_pins(route))
 
     def _book(self, state: SqliteState, account: AccountPortfolio) -> ManualBook:
         row = state.sql("SELECT paper_of FROM portfolios WHERE id = ?", [account.id])[0]
         settings = self._ctx.settings
         risk = self._risk(state, account)
+        route = book_route(state, settings, account)
         return ManualBook(
             portfolio_id=account.id,
             owner_id=account.owner_id,
@@ -826,6 +825,8 @@ class ManualOrdersService:
             live=self._live(state, account),
             currency=account.base_currency if self._at_broker(account) else None,
             fat_finger=settings.production.fat_finger,
+            route=route,
+            route_pins=route_pins(route),
         )
 
     def _at_broker(self, account: AccountPortfolio) -> bool:
@@ -943,6 +944,30 @@ def closing_broker(broker: object | None) -> Iterator[None]:
         yield
     finally:
         close_broker(broker)
+
+
+def book_route(state: SqliteState, settings: Settings, account: AccountPortfolio) -> str | None:
+    """The broker kind or provider ``account`` trades through, read without
+    opening it, or ``None`` for simulated money."""
+    if is_system_book(settings, account.id):
+        return settings.brokers.kind
+    if account.kind != "broker":
+        return None
+    rows = state.sql(
+        "SELECT c.provider FROM portfolios p"
+        " JOIN broker_connections c ON c.id = p.broker_connection_id WHERE p.id = ?",
+        [account.id],
+    )
+    return str(rows[0]["provider"]) if rows else None
+
+
+def route_pins(route: str | None) -> frozenset[str]:
+    """The tickers the owner pinned to an instrument id (eToro only)."""
+    if route != "etoro":
+        return frozenset()
+    from stonks.connections.settings import ConnectionsConfig
+
+    return frozenset(ConnectionsConfig.load().etoro.instrument_overrides)
 
 
 class BrokerClosedError(ConflictError):

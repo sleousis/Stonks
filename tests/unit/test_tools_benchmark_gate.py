@@ -59,6 +59,20 @@ def test_the_limits_match_the_requirements():
     assert pricing.budget == 2.0 and not pricing.blocks and pricing.home_budget
 
 
+def test_the_swing_ratio_is_a_case(monkeypatch):
+    """REQ-STRAT-CAT-20: the playbook takes at most 1.5 times the classic time."""
+    from tools import benchmark
+
+    case = {c.name: c for c in gate.CASES}["swing_ratio"]
+    assert case.budget == 1.5 and not case.blocks and case.unit == "x"
+    out = {"ratio": 1.4, "classic_fills": 3, "playbook_fills": 0}
+    monkeypatch.setattr(benchmark, "bench_swing", lambda *a, **k: out)
+    with pytest.raises(RuntimeError, match="traded nothing"):
+        case.measure()
+    out["playbook_fills"] = 2
+    assert case.measure() == 1.4
+
+
 def test_the_latency_and_tick_targets_are_cases():
     by_name = {c.name: c for c in gate.CASES}
     for name in ("tick_20_strategies", "tick_20_portfolios"):  # REQ-OPS-PERF-2

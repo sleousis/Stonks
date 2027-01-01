@@ -220,6 +220,14 @@ def test_follow_up_chips_fill_the_composer(browse, stack, viewport):
     expect(box(page)).to_have_value("Show the data behind this.")
     page.wait_for_timeout(300)
     expect(page.locator("app-user-message")).to_have_count(asked)
+    # CHAT-KEY-8: Tab in an empty box takes the same chip, unsent. The next Tab
+    # moves on, so the box never keeps the keyboard.
+    box(page).fill("")
+    box(page).press("Tab")
+    expect(box(page)).to_have_value("Show the data behind this.")
+    expect(page.locator("app-user-message")).to_have_count(asked)
+    box(page).press("Tab")
+    expect(box(page)).not_to_be_focused()
     send(page, "Thanks [[scenario:plain]]")
     expect(page.locator("app-follow-up-chips")).to_have_count(0)
     wait_idle(page)

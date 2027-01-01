@@ -26,6 +26,7 @@ from stonks.backtest.delisting import DelistingSettings
 from stonks.backtest.fill_settings import ExecutionSettings
 from stonks.breadth.settings import BreadthSettings
 from stonks.calendars.push.settings import CalendarPushSettings
+from stonks.calendars.settings import CalendarsSettings
 from stonks.core.types import AssetClass
 from stonks.engine.settings import EngineSettings
 from stonks.execution.brokers.ibkr.settings import IbkrBrokerConfig
@@ -121,9 +122,8 @@ class ConfigFileMissing(FileNotFoundError):
 UNIVERSE_ID_PATTERN = r"^[a-z0-9][a-z0-9_.-]{0,63}$"
 
 
-#: What a source's licence allows (REQ-DATA-SRC-11). ``personal``: the
-#: person who holds it, here the people of this one install. ``commercial``:
-#: also other people and paid services.
+#: The kind of plan a source is on (REQ-DATA-SRC-11): a note for the admins
+#: that changes nothing.
 SourceLicence = Literal["personal", "commercial"]
 
 
@@ -1153,6 +1153,8 @@ class Settings(BaseSettings):
     # ``[raw_trades]``: raw trades and quotes of a few chosen tickers
     # (REQ-LEAD-TICK-1). Off by default.
     raw_trades: RawTradeSettings = Field(default_factory=RawTradeSettings)
+    # ``[calendars]``: who confirms report dates (REQ-UNIV-CAL-5).
+    calendars: CalendarsSettings = Field(default_factory=CalendarsSettings)
     # ``[screener]``: candidate cap, job threshold and result cache (roadmap 20.11).
     screener: ScreenerSettings = Field(default_factory=ScreenerSettings)
     # ``[records]``: outside timestamps of sealed records (REQ-LEAD-SEAL-4)

@@ -17,7 +17,8 @@ layers of every entry again from the ledger and names the first session
 that was changed, removed, added or reordered.
 
 The modules: :mod:`.seal` (declare, seal, correct), :mod:`.ledger` (what a
-session holds, read from the ledger) and :mod:`.verify`.
+session holds, read from the ledger), :mod:`.restores` (what a restore from
+a backup lost) and :mod:`.verify`.
 """
 
 from stonks.records.seal import (

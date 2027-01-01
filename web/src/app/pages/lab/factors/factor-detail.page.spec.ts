@@ -233,6 +233,10 @@ describe('FactorDetailPage', () => {
     const rows = [...values.querySelectorAll('tbody tr')].map((r) => r.textContent!);
     expect(rows[0]).toContain('AAA.US');
     expect(values.textContent).toContain('No value for 1 name: CCC.US');
+    // what the date means (REQ-UNIV-XC-12)
+    expect(values.querySelector('#fv-date-hint')!.textContent).toContain(
+      "Days are the exchange's own dates.",
+    );
   });
 
   it('reads the values through a job when the server asks for one', async () => {

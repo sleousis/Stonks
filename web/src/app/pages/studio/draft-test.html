@@ -24,6 +24,9 @@
         </app-job-progress>
       </div>
     }
+    @if (quick.shortHistory(); as s) {
+      <app-short-history-note class="panel-body" [short]="s" />
+    }
     @if (quick.result.value(); as r) {
       <div class="panel-body">
         @if (quickInfo(); as q) {
@@ -278,6 +281,9 @@
           <p class="hint">{{ 'Started {ago}' | t: { ago: (at | ago) } }}</p>
         }
       </div>
+    }
+    @if (backtest.shortHistory(); as s) {
+      <app-short-history-note class="panel-body" [short]="s" />
     }
     @if (backtest.result.value(); as r) {
       <div class="panel-body">

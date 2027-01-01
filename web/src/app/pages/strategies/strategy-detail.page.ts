@@ -21,6 +21,7 @@ import type {
   PnlRowView,
   QuitRuleView,
   ReturnLineView,
+  ReviewOutcome,
   StrategyReviewView,
   ShadowDecisionView,
   StatusChangeView,
@@ -77,6 +78,7 @@ import { HelpTip } from '../../shared/ui/help-tip';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { MonthlyReturns } from '../../shared/ui/monthly-returns';
 import { humanize } from '../../shared/ui/param-form/param-spec';
+import { AskAssistant } from '../../shared/ui/ask-assistant';
 import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { type PageTab, PageTabs } from '../../shared/ui/page-tabs';
@@ -84,7 +86,11 @@ import { SideTag } from '../../shared/ui/side-tag';
 import { StatTile } from '../../shared/ui/stat-tile';
 import { bookState } from '../../shared/ui/no-book';
 import { ErrorState, EmptyState, LoadingState } from '../../shared/ui/states';
-import { StatusChangeDialog, type TicketBook } from '../../shared/ui/status-change-dialog';
+import {
+  StatusChangeDialog,
+  type StatusChangeOptions,
+  type TicketBook,
+} from '../../shared/ui/status-change-dialog';
 import { ExportButton } from '../../shared/ui/export-button';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { WhyNotPanel } from '../../shared/ui/why-not-panel';
@@ -336,6 +342,7 @@ export function tierWords(r: StrategyReviewView | null | undefined): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     TradingViewScriptPanel,
+    AskAssistant,
     GuardedSection,
     DataUpdates,
     TranslatePipe,
@@ -542,12 +549,16 @@ export class StrategyDetailPage {
   /** Real money may move with it: the reader's own portfolios are worth reading. */
   private readonly realMoneyAround = computed(() => this.followersRealMoney() !== false);
   /**
-   * Your own follows and portfolios, read only while somebody trades it with
-   * real money. A failed read shows no stamp and no record, never an error:
-   * the strategy's own results stay on the page.
+   * Your own follows and portfolios, read while somebody trades it with real
+   * money, and for the Results tab, which draws each of your results next to
+   * its test, on paper too (REQ-LEAD-GAP-2). A failed read shows no stamp and
+   * no record, never an error: the strategy's own results stay on the page.
    */
+  private readonly ownWanted = computed(
+    () => this.realMoneyAround() || this.shownTab() === 'results',
+  );
   private readonly own = resource({
-    params: () => (this.realMoneyAround() ? { id: this.id() } : undefined),
+    params: () => (this.ownWanted() ? { id: this.id() } : undefined),
     loader: async () => {
       const [follows, books] = await Promise.all([
         this.subscriptionsApi.list(),
@@ -582,10 +593,10 @@ export class StrategyDetailPage {
 
   /** You followed it, or changed how: the stamp and the records read again. */
   protected followsChanged(): void {
-    if (this.realMoneyAround()) this.own.reload();
+    if (this.ownWanted()) this.own.reload();
   }
 
-  /** Your real-money portfolios that trade it, each with its record (REQ-LEAD-GAP-2). */
+  /** Your portfolios that trade it, real money first, each with its record (REQ-LEAD-GAP-2). */
   protected readonly records = computed(() => {
     if (!this.own.hasValue()) return [];
     const { follows, books } = this.own.value();
@@ -819,21 +830,37 @@ export class StrategyDetailPage {
       : r?.approved_at
         ? t('Approved on {date}, not reviewed since.', { date: r.approved_at })
         : t('Not reviewed yet.');
-    if (!r?.next_review_on) return `${last} ${t('Mark it reviewed to set the next date.')}`;
+    const watched = r?.last_outcome === 'watch' ? ` ${t('It is being watched closely.')}` : '';
+    if (!r?.next_review_on)
+      return `${last}${watched} ${t('Mark it reviewed to set the next date.')}`;
     return r.due
-      ? `${last} ${t('The review was due on {date}. Trading goes on while it waits.', { date: r.next_review_on })}`
-      : `${last} ${t('Next review by {date}.', { date: r.next_review_on })}`;
+      ? `${last}${watched} ${t('The review was due on {date}. Trading goes on while it waits.', { date: r.next_review_on })}`
+      : `${last}${watched} ${t('Next review by {date}.', { date: r.next_review_on })}`;
   });
 
-  /** Record the periodic review: the next one counts from today. */
-  protected async markReviewed(): Promise<void> {
+  /**
+   * Record what the periodic review found (REQ-STRAT-MON-5): the next one
+   * counts from today. Watching and retiring ask for a reason first.
+   */
+  protected async review(outcome: ReviewOutcome): Promise<void> {
     const s = this.detail();
     if (!s || this.busy() !== null) return;
+    const name = this.displayName();
+    let reason = '';
+    if (outcome !== 'passed') {
+      const body = await this.dialog().open(reviewOptions(outcome, name));
+      if (!body) return;
+      reason = body.reason;
+    }
     this.busy.set('review');
     try {
-      await this.strategiesApi.markReviewed(s.id);
-      this.toasts.success(t('Marked reviewed.'));
+      await this.strategiesApi.markReviewed(s.id, outcome, reason);
+      this.toasts.success(reviewDone(outcome, name));
       this.strategy.reload();
+      if (outcome === 'retire') {
+        this.history.reload();
+        this.sheet.reload();
+      }
     } catch {
       // The error interceptor already showed the API's message.
     } finally {
@@ -985,6 +1012,27 @@ export class StrategyDetailPage {
       this.busy.set(null);
     }
   }
+}
+
+/** The sheet that asks why a review ends in watching or retiring (REQ-STRAT-MON-5). */
+function reviewOptions(outcome: 'watch' | 'retire', name: string): StatusChangeOptions {
+  if (outcome === 'watch')
+    return {
+      title: t('Keep watching {name}?', { name }),
+      message: t(
+        'It keeps trading. The review is recorded with your reason, and the page says it is being watched.',
+      ),
+      confirmLabel: t('Keep watching'),
+      minReason: 1,
+      reasonHint: t('What should the next reviewer look at?'),
+    };
+  return { ...demoteOptions('stop', name), confirmLabel: t('Retire after review') };
+}
+
+function reviewDone(outcome: ReviewOutcome, name: string): string {
+  if (outcome === 'watch') return t('Review recorded. {name} is being watched.', { name });
+  if (outcome === 'retire') return t('Review recorded. {name} is retired.', { name });
+  return t('Marked reviewed.');
 }
 
 /** The success toast and who the change told (REQ-STRAT-STATE-9). */

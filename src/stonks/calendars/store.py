@@ -29,9 +29,15 @@ from stonks.calendars.models import (
     NewsItem,
     SentimentDay,
 )
-from stonks.ingest.calendar_schemas import DividendEventRow, EarningsEventRow, EconomicEventRow
+from stonks.ingest.calendar_schemas import (
+    DateStatus,
+    DividendEventRow,
+    EarningsDateRow,
+    EarningsEventRow,
+    EconomicEventRow,
+)
 from stonks.logging import get_logger
-from stonks.store.versions import upsert_versioned
+from stonks.store.versions import record_current, upsert_versioned
 
 if TYPE_CHECKING:  # pragma: no cover
     from stonks.store.lake import DuckDBLake
@@ -48,6 +54,9 @@ _WITHDRAWABLE: dict[str, tuple[str, str, str]] = {
 #: them, is taken for a cut answer: nothing is withdrawn.
 WITHDRAW_MAX_ROWS = 20
 WITHDRAW_MAX_SHARE = 0.2
+#: Two sources mean the same report when their days are at most this far
+#: apart. Reports of one company are about 90 days apart.
+SAME_REPORT_DAYS = 30
 
 _EARNINGS_COLS = (
     "ticker",
@@ -180,7 +189,9 @@ class CalendarStore:
     ) -> int:
         """Last write wins per ``(ticker, period_end)``: a moved report
         date replaces the old one, and the change is kept as a version
-        stamped ``known_at`` (default now, naive UTC)."""
+        stamped ``known_at`` (default now, naive UTC). A row that does not
+        say whether its date is confirmed keeps the stored answer while the
+        date stays the same."""
         stamp = known_at or _now()
         df = _frame(rows, source, _EARNINGS_COLS, stamp)
         if df.empty:
@@ -189,12 +200,88 @@ class CalendarStore:
         # and a report that moved has no time of day yet. What it said before
         # stays in the versions.
         with self._lake.transaction():
+            df = self._keep_date_status(df)
             count = upsert_versioned(
                 self._lake, df, table="earnings_calendar", cols=_EARNINGS_COLS, pk=_EARNINGS_PK,
                 known_at=stamp, unversioned=("updated_at",), nulls_overwrite=True,
             )  # fmt: skip
             self._relist(df, "earnings", stamp)
         return count
+
+    def _keep_date_status(self, df: pd.DataFrame) -> pd.DataFrame:
+        silent = sorted({r["ticker"] for r in _records(df) if r["date_status"] is None})
+        if not silent:
+            return df
+        stored = self._lake.sql(
+            "SELECT ticker, period_end, report_date, date_status FROM earnings_calendar"
+            " WHERE date_status IS NOT NULL AND ticker = ANY(?)",
+            [silent],
+        )
+        known = {
+            (r["ticker"], _as_date(r["period_end"]), _as_date(r["report_date"])): r["date_status"]
+            for r in _records(stored)
+        }
+        if not known:
+            return df
+        keys = zip(df["ticker"], df["period_end"], df["report_date"], strict=True)
+        kept = [
+            status if isinstance(status, str) else known.get((t, _as_date(p), _as_date(d)))
+            for status, (t, p, d) in zip(df["date_status"], keys, strict=True)
+        ]
+        return df.assign(date_status=pd.Series(kept, index=df.index, dtype=object))
+
+    def mark_date_status(
+        self, rows: Iterable[EarningsDateRow], today: date, *, known_at: datetime | None = None
+    ) -> int:
+        """Say on each company's next stored report (from ``today`` on)
+        whether its date is confirmed (REQ-UNIV-CAL-5). ``estimated`` holds
+        for the same report (:data:`SAME_REPORT_DAYS`) whatever day the row
+        names. ``confirmed`` counts only for the stored day, and an older
+        answer it contradicts is cleared. The date itself never changes.
+        Returns how many reports got an answer."""
+        said = {r.ticker: r for r in rows if r.date_status is not None}
+        if not said:
+            return 0
+        stamp = known_at or _now()
+        with self._lake.transaction():
+            stored = self._lake.sql(
+                "SELECT ticker, period_end, report_date FROM earnings_calendar e"
+                f" WHERE report_date >= ? AND ticker = ANY(?) AND {_listed_now('earnings', 'e')}"
+                " QUALIFY row_number() OVER (PARTITION BY ticker ORDER BY report_date) = 1",
+                [today, sorted(said)],
+            )
+            changed = []
+            marked = 0
+            for r in _records(stored):
+                row = said[r["ticker"]]
+                apart = abs((row.report_date - _as_date(r["report_date"])).days)
+                if apart > SAME_REPORT_DAYS:
+                    continue  # it speaks of another quarter
+                same = row.date_status == "estimated" or apart == 0
+                status: DateStatus | None = row.date_status if same else None
+                marked += status is not None
+                changed.append(
+                    {
+                        "ticker": r["ticker"],
+                        "period_end": _as_date(r["period_end"]),
+                        "status": status,
+                    }
+                )
+            if not changed:
+                return 0
+            for item in changed:
+                self._lake.con.execute(
+                    "UPDATE earnings_calendar SET date_status = ?, updated_at = ?"
+                    " WHERE ticker = ? AND period_end = ? AND date_status IS DISTINCT FROM ?",
+                    [item["status"], stamp, item["ticker"], item["period_end"], item["status"]],
+                )
+            keys = pd.DataFrame(changed, columns=pd.Index(_EARNINGS_PK))
+            record_current(
+                self._lake, keys, current="earnings_calendar", versions="earnings_calendar_versions",
+                cols=tuple(c for c in _EARNINGS_COLS if c != "updated_at"), pk=_EARNINGS_PK,
+                known_at=stamp,
+            )  # fmt: skip
+        return marked
 
     def upsert_dividends(
         self,

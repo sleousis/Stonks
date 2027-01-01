@@ -171,6 +171,7 @@ def show(
             "return_pct": e.public.get("return_pct", e.public.get("return_pct_new")),
             "stage": e.public.get("stage"),
             "reason": e.private.get("reason"),
+            "rebuilt_on": e.private.get("rebuilt_on"),
         }
         for e in entries
     ]
@@ -186,11 +187,15 @@ def show(
             row["session"],
             "-" if pct is None else f"{pct:+.4f}",
             str(row["stage"] or "-"),
-            str(row["reason"] or ""),
+            str(row["reason"] or "")
+            or (f"Rebuilt on {row['rebuilt_on']}" if row["rebuilt_on"] else ""),
         )
     console.print(table)
     for m in reversed(marks):
         console.print(f"{m.month}: {month_label(m)}")
+    for e in entries:
+        if missing := e.private.get("missing_before"):
+            console.print(f"no entry for {', '.join(missing)}, before {e.session}", markup=False)
 
 
 @app.command("seal")
@@ -343,6 +348,8 @@ def progress(
         return
     console.print(f"{record_id}: {'a full record' if p.full else 'not a full record yet'}")
     console.print(f"  sessions   {p.sessions} of {p.sessions_needed}, {len(p.gaps)} gaps")
+    for session, on in p.rebuilt:
+        console.print(f"  {session}  Rebuilt on {on} after a restore")
     share = "-" if p.reconciled_pct is None else f"{p.reconciled_pct:.1f}%"
     console.print(f"  reconciled {share} of the sessions, {p.reconciled_needed_pct:.0f}% needed")
     console.print(f"  months     {len(p.months_checked)} of {len(p.months)} checked")
@@ -398,6 +405,7 @@ def preview(
         files = cli_common.call(lambda: preview_files(state, record_id, label, settings))
     out.mkdir(parents=True, exist_ok=True)
     for f in files.files:
+        (out / f.name).parent.mkdir(exist_ok=True)
         (out / f.name).write_bytes(f.content)
         console.print(f"  {f.name}  {len(f.content):,} bytes  {f.sha256}", markup=False)
     console.print(f"wrote {len(files.files)} files to {out}. Nothing was published", markup=False)

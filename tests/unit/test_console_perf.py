@@ -5,10 +5,12 @@ only warns."""
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
 
+from stonks.store.state import SqliteState
 from tests.e2e.perf_check import (
     LOADS,
     MAIN_PAGES,
@@ -170,6 +172,24 @@ def test_the_pages_and_budgets_the_requirements_name():
     assert VITALS["Data"].link.name == "Fast 4G"
     for part in ("daily prices", "app-coverage-panel", "summary-strip"):
         assert part in (VITALS["Data"].filled or "")
+
+
+def test_the_strategies_page_is_measured_with_500_strategies(tmp_path):
+    """REQ-STRAT-LIM-7: usable in under 2 s on a mid-range phone over 4G."""
+    page = VITALS["500 strategies"]
+    assert (page.path, page.budgets, page.link.name) == (
+        "/strategies",
+        {"filled": 2000.0},
+        "Fast 4G",
+    )
+    path = tmp_path / "state.sqlite"
+    with SqliteState(path) as state:
+        state.migrate()
+    assert page.prepare is not None
+    page.prepare(SimpleNamespace(data_dir=tmp_path))
+    page.prepare(SimpleNamespace(data_dir=tmp_path))  # a second call adds nothing
+    with SqliteState(path) as state:
+        assert state.sql("SELECT COUNT(*) AS n FROM strategies")[0]["n"] == 500
 
 
 def test_one_slow_load_in_five_passes_and_two_warn():

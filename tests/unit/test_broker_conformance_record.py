@@ -151,7 +151,9 @@ def test_trading_212_never_trades_on_its_own():
     config = ConnectionsConfig()
     assert offered(Direct, config) == frozenset({Capability.READ_POSITIONS})  # type: ignore[arg-type]
     reason = read_only_reason(Direct, config)  # type: ignore[arg-type]
-    assert reason is not None and "4.2(a), 6.2 and 6.3" in reason and "in writing" in reason
+    assert (
+        reason is not None and "4.2(a), 6.2 and 6.3" in reason and "never places orders" in reason
+    )
 
 
 def test_every_read_only_reason_has_console_text_and_greek():

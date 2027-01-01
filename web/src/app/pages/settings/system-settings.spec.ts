@@ -603,16 +603,11 @@ describe('SystemSettings', () => {
       );
     });
 
-    it('shows no licence warning when the server sends none', async () => {
-      await renderAccounts(true);
-      expect(el.querySelector('.licence-warning')).toBeNull();
-    });
-
-    it('warns in sign-up and the data plan about a personal plan (REQ-DATA-GOV-4)', async () => {
-      const LICENCE = item({
+    it('records the kind of data plan and warns about nothing (REQ-DATA-SRC-11)', async () => {
+      const PLAN = item({
         key: 'sources.eodhd.licence',
         group: 'data' as SystemSettingView['group'],
-        label: 'EODHD licence',
+        label: 'EODHD plan',
         value: 'personal',
         default: 'personal',
         choices: ['personal', 'commercial'],
@@ -623,8 +618,7 @@ describe('SystemSettings', () => {
       el = fixture.nativeElement;
       fixture.detectChanges();
       (await nextRequest(http, '/api/settings/system')).flush({
-        items: [MODE, LAB, LICENCE],
-        licence_warning: ['EODHD'],
+        items: [MODE, LAB, PLAN],
       });
       await settle();
       (await nextRequest(http, '/api/auth/signup')).flush({
@@ -635,15 +629,13 @@ describe('SystemSettings', () => {
         password: { min: 12, max: 256 },
       });
       await settle();
-      const warnings = [...el.querySelectorAll('.licence-warning')];
-      expect(warnings.length).toBe(2);
-      expect(warnings[0].textContent).toContain('your EODHD plan is a personal plan');
+      expect(el.querySelector('.callout[data-tone="warn"]')).toBeNull();
       const titles = [...el.querySelectorAll('.group-title')].map((t) => t.textContent?.trim());
       expect(titles).toContain('Data plan and disk');
       const options = [...input('sources.eodhd.licence').querySelectorAll('option')].map((o) =>
         o.textContent?.trim(),
       );
-      expect(options).toEqual(['Personal: your family only', 'Commercial: may serve other people']);
+      expect(options).toEqual(['Personal plan', 'Commercial plan']);
     });
   });
 

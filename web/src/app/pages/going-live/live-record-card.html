@@ -2,9 +2,9 @@
   <div class="panel-head">
     <h2 [id]="titleId()">
       @if (bookName(); as name) {
-        {{ 'Real money record, {name}' | t: { name } }}
+        {{ (paper() ? 'Paper record, {name}' : 'Real money record, {name}') | t: { name } }}
       } @else {
-        {{ 'Real money record' | t }}
+        {{ (paper() ? 'Paper record' : 'Real money record') | t }}
       }
     </h2>
     @if (view.hasValue() && view.value().first_day) {
@@ -29,22 +29,30 @@
       @let v = view.value();
       @if (!v.first_day) {
         <p class="muted" data-testid="record-empty">
+          {{ 'No day is recorded yet. A strategy it follows on paper starts one here.' | t }}
           {{
-            'This portfolio has not traded real money yet. Its record starts on its first day at the real money stage, and nothing a change does later shortens it.'
+            'This portfolio has not traded real money yet. Its real money record starts on its first day at the real money stage, and no later change shortens it.'
               | t
           }}
         </p>
       } @else {
+        @if (paper()) {
+          <p class="muted" data-testid="record-paper">
+            {{ 'No real money moved. Its real money record starts on its own, later.' | t }}
+          </p>
+        }
         <p class="gap" data-testid="record-gap">{{ v.gap_sentence | t }}</p>
         <p class="why">
           <span class="phrase">{{ phraseWords[v.phrase] | t }}:</span> {{ v.phrase_reason | t }}
         </p>
-        <app-time-series-chart
-          [series]="series()"
-          [ariaLabel]="'Your real money next to its test' | t"
-          [summary]="chartSummary()"
-          [height]="260"
-        />
+        @if (v.points.length) {
+          <app-time-series-chart
+            [series]="series()"
+            [ariaLabel]="chartLabel()"
+            [summary]="chartSummary()"
+            [height]="260"
+          />
+        }
         @if (range(); as r) {
           <app-compare-with
             [start]="r.start"
@@ -90,10 +98,14 @@
           <section class="expected" aria-labelledby="record-expected-title">
             <h3 id="record-expected-title">{{ 'What its test expected' | t }}</h3>
             <p class="muted">
-              {{
-                'Stored on {day} at the move to real money. Nobody can change it.'
-                  | t: { day: (e.first_day | day) }
-              }}
+              @if (paper()) {
+                {{ 'From its newest tests. It is fixed at the move to real money.' | t }}
+              } @else {
+                {{
+                  'Stored on {day} at the move to real money. Nobody can change it.'
+                    | t: { day: (e.first_day | day) }
+                }}
+              }
             </p>
             <dl class="facts">
               <div>

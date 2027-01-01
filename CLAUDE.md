@@ -105,6 +105,7 @@ uv run stonks tca summary|quality|journal|order|note|edit-note|note-history|refr
 uv run stonks journal trades|show|review|calendar|breakdown|mistakes|playbooks|playbook-add|playbook-edit|labels   # round trips, R, P&L calendar (docs/journal.md)
 uv run stonks tca intraday [--by order|sleeve|...] | calibrate --interval 1m --end YYYY-MM-DD [--out F]   # intraday TCA, proposed cost block (never applied)
 uv run stonks options ingest|chain|iv-history|strategies|backtest [--validate]   # options research (Phase 17), nothing trades
+uv run stonks futures import-contracts|import-prices FILE | contracts | open|hold|show --portfolio ID | run   # paper futures only (docs/futures.md)
 uv run stonks orders place|preview|change|cancel|list [--user E]   # manual orders through every check
 uv run stonks algos list|show|set|clear|parents | plan preview|confirm   # execution algos and the rebalancing planner (docs/execution-algos.md)
 uv run stonks tickets list|show|approve|reject [--user E]   # order tickets; approve asks you to type APPROVE TICKETS
@@ -134,7 +135,7 @@ uv run stonks backup backup|verify|restore|undo-restore|list|prune   # undo-rest
 uv run stonks settings list|set KEY VALUE|reset KEY --reason "..."   # console-editable system settings (overrides on TOML)
 uv run stonks ops restart|drain --reason "..." [--deadline MIN --checkpoint-jobs] | status | cancel   # restart the running app, nothing killed (docs/deploy.md)
 uv run stonks starter install|list   # three simple strategies On trial and a small universe
-uv run stonks ideas list | check [--strict] | run --start ... --end ... [--lake COPY --ids ...]   # built-in ideas and their stored results (docs/strategies/ideas.md)
+uv run stonks ideas list [--user E|--jurisdiction eu] | check [--strict] | run --start ... --end ... [--lake COPY --ids ...]   # built-in ideas and their stored results (docs/strategies/ideas.md)
 
 # People (the shell is admin, and passwords come from a no-echo prompt)
 uv run stonks users bootstrap|reset-password|list   # bootstrap also installs the starter set (--no-starter)

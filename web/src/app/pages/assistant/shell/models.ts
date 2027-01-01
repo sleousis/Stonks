@@ -207,12 +207,22 @@ export interface AssistantMetrics {
     promptVersion: string;
     turns: number;
     medianTtftS: number | null;
+    /** First words with the model already loaded, against the goal (CHAT-PERF-14). */
+    warm?: WarmStart;
     tokensPerS: number | null;
     thumbsDownRate: number | null;
     unverifiedShare: number | null;
   }[];
   /** Use by person over 30 days, counts only (CHAT-PRIV-10). */
   people?: readonly PersonUsage[];
+}
+
+export interface WarmStart {
+  answers: number;
+  p50S: number | null;
+  p95S: number | null;
+  /** Null while there are too few answers to say. */
+  onGoal: boolean | null;
 }
 
 export interface PersonUsage {

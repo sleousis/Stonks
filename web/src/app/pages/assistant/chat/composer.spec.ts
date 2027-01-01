@@ -1,9 +1,11 @@
-import { signal } from '@angular/core';
+import { type WritableSignal, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
+import type { PageItem } from '../../../core/assistant/assistant-beside.service';
 import { SessionService } from '../../../core/auth/session.service';
 import { ConfirmService } from '../../../core/confirm/confirm.service';
 import { ANNOUNCER, ATTACHMENTS_PORT, SKILL_PORT, STATUS_PORT } from '../contracts';
+import { CHAT_PLACE } from '../shell/chat-place';
 import { ChatSession } from './chat-session';
 import { newMessage } from './chat-state';
 import { Composer, PASTE_TO_FILE_CHARS, STOP_GUARD_MS } from './composer';
@@ -12,7 +14,9 @@ import { COPY } from './copy';
 import { UserMessage } from './user-message';
 import { fakeAttachments, fakeSession, fakeStatus } from './testing';
 
-function setup(opts: { confirm?: boolean; liveClock?: boolean; role?: string } = {}) {
+function setup(
+  opts: { confirm?: boolean; liveClock?: boolean; role?: string; item?: PageItem } = {},
+) {
   localStorage.clear();
   const session = fakeSession();
   if (opts.liveClock) {
@@ -32,6 +36,7 @@ function setup(opts: { confirm?: boolean; liveClock?: boolean; role?: string } =
       { provide: SKILL_PORT, useValue: { openMenu } },
       { provide: ANNOUNCER, useValue: { announce: (t: string) => said.push(t) } },
       { provide: ConfirmService, useValue: { confirm } },
+      { provide: CHAT_PLACE, useValue: { beside: true, item: signal(opts.item ?? null) } },
       { provide: SessionService, useValue: { me: signal({ user_id: 'u1', role: opts.role }) } },
     ],
   });
@@ -661,6 +666,83 @@ describe('Composer', () => {
     f.detectChanges();
     expect(box.value).toBe('Thanks.\n\nShow the data behind this.');
     expect(session.send).not.toHaveBeenCalled();
+  });
+
+  describe('CHAT-CONV-13: the item of the page beside the chat', () => {
+    const aapl = { kind: 'ticker', id: 'AAPL.US', label: 'AAPL.US' } as const;
+    const place = () => TestBed.inject(CHAT_PLACE) as unknown as { item: WritableSignal<unknown> };
+    const labels = (el: HTMLElement) =>
+      Array.from(el.querySelectorAll('.ref-label')).map((r) => r.textContent);
+
+    it('starts as a removable reference, stays away once removed, and follows the page', () => {
+      const { f, el } = setup({ item: aapl });
+      expect(labels(el)).toEqual(['@AAPL.US']);
+      (el.querySelector('.ref-x') as HTMLElement).click();
+      f.detectChanges();
+      expect(labels(el)).toEqual([]);
+      place().item.set({ kind: 'strategy', id: 'momentum', label: 'Momentum' });
+      f.detectChanges();
+      expect(labels(el)).toEqual(['@Momentum']);
+      place().item.set(null);
+      f.detectChanges();
+      expect(labels(el)).toEqual([]);
+    });
+
+    it('goes with the message, is not added to the chat that message made, and is back in a new one', async () => {
+      const { f, el, type, session } = setup({ item: aapl });
+      f.componentRef.setInput('draftKey', 'new');
+      f.detectChanges();
+      type('Why did it fall?');
+      await f.componentInstance.submit();
+      expect(session.send).toHaveBeenCalledWith(
+        expect.objectContaining({ contextRefs: [expect.objectContaining(aapl)] }),
+      );
+      f.componentRef.setInput('draftKey', 'cnv_2');
+      f.detectChanges();
+      expect(labels(el)).toEqual([]);
+      f.componentRef.setInput('draftKey', 'new');
+      f.detectChanges();
+      expect(labels(el)).toEqual(['@AAPL.US']);
+    });
+  });
+
+  describe('CHAT-KEY-8: Tab takes the first follow-up chip', () => {
+    const answered = (over: object = {}) => ({
+      ...newMessage({ key: 'a:1', role: 'assistant' }),
+      ending: 'answered' as const,
+      followUps: [
+        { text: 'What are the main risks here?', kind: 'topic' as const },
+        { text: 'Show the data behind this.', kind: 'check' as const },
+      ],
+      ...over,
+    });
+    const tab = (box: HTMLTextAreaElement) => {
+      const e = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true, bubbles: true });
+      box.dispatchEvent(e);
+      return e;
+    };
+
+    it('fills the empty box with the first chip on screen and sends nothing', () => {
+      const { f, box, session } = setup();
+      session.state.update((s) => ({ ...s, messages: [answered()] }));
+      f.detectChanges();
+      expect(box.placeholder).toBe('Show the data behind this. (Tab)');
+      expect(tab(box).defaultPrevented).toBe(true);
+      f.detectChanges();
+      expect(box.value).toBe('Show the data behind this.');
+      expect(session.send).not.toHaveBeenCalled();
+      // Text in the box: Tab moves on again, so the box is never a keyboard trap.
+      expect(tab(box).defaultPrevented).toBe(false);
+    });
+
+    it('leaves Tab alone with no chip on screen', () => {
+      const { f, box, session } = setup();
+      expect(tab(box).defaultPrevented).toBe(false);
+      session.state.update((s) => ({ ...s, messages: [answered({ streaming: true })] }));
+      f.detectChanges();
+      expect(tab(box).defaultPrevented).toBe(false);
+      expect(box.placeholder).toBe(COPY['C-SEND-13']);
+    });
   });
 
   it('CHAT-CONV-23: "think off" from the header chip turns Thinking off and never on', () => {

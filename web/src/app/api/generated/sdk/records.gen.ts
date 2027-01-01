@@ -3,7 +3,7 @@
 import type { RequestResult } from '../client';
 import { client } from '../client.gen';
 import type { Options } from '../sdk.gen';
-import type { AddRecordPublishCheckData, AddRecordPublishCheckErrors, AddRecordPublishCheckResponses, GetRecordPublishingData, GetRecordPublishingErrors, GetRecordPublishingResponses, ListRecordsData, ListRecordsErrors, ListRecordsResponses, PreviewRecordFilesData, PreviewRecordFilesErrors, PreviewRecordFilesResponses, PublishRecordData, PublishRecordErrors, PublishRecordResponses, SetRecordPublishSwitchData, SetRecordPublishSwitchErrors, SetRecordPublishSwitchResponses, SetRecordTimestampsData, SetRecordTimestampsErrors, SetRecordTimestampsResponses, WithdrawRecordData, WithdrawRecordErrors, WithdrawRecordResponses } from '../types.gen';
+import type { AddRecordPublishCheckData, AddRecordPublishCheckErrors, AddRecordPublishCheckResponses, AnswerRecordFlowData, AnswerRecordFlowErrors, AnswerRecordFlowResponses, GetRecordPublishingData, GetRecordPublishingErrors, GetRecordPublishingResponses, ListRecordsData, ListRecordsErrors, ListRecordsResponses, PreviewRecordFilesData, PreviewRecordFilesErrors, PreviewRecordFilesResponses, PublishRecordData, PublishRecordErrors, PublishRecordResponses, SetRecordPublishSwitchData, SetRecordPublishSwitchErrors, SetRecordPublishSwitchResponses, SetRecordTimestampsData, SetRecordTimestampsErrors, SetRecordTimestampsResponses, WithdrawRecordData, WithdrawRecordErrors, WithdrawRecordResponses } from '../types.gen';
 
 /**
  * List Records
@@ -57,6 +57,23 @@ export const addRecordPublishCheck = <ThrowOnError extends boolean = false>(opti
 export const setRecordPublishSwitch = <ThrowOnError extends boolean = false>(options: Options<SetRecordPublishSwitchData, ThrowOnError>): RequestResult<SetRecordPublishSwitchResponses, SetRecordPublishSwitchErrors, ThrowOnError> => (options.client ?? client).put<SetRecordPublishSwitchResponses, SetRecordPublishSwitchErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/records/publishing/switch',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Answer Flow
+ *
+ * Say that a deposit or withdrawal on the broker's statement is not
+ * this portfolio's money, so the month no longer counts it as different.
+ * Kept for good. Refused (409) for any other item.
+ */
+export const answerRecordFlow = <ThrowOnError extends boolean = false>(options: Options<AnswerRecordFlowData, ThrowOnError>): RequestResult<AnswerRecordFlowResponses, AnswerRecordFlowErrors, ThrowOnError> => (options.client ?? client).post<AnswerRecordFlowResponses, AnswerRecordFlowErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/records/{record_id}/broker-months/not-mine',
     ...options,
     headers: {
         'Content-Type': 'application/json',

@@ -135,6 +135,53 @@ p.error {
   }
 }
 
+.months {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  > li {
+    display: grid;
+    grid-template-columns: 11rem minmax(0, 1fr);
+    gap: var(--space-1) var(--space-3);
+    padding-block: var(--space-2);
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .differs {
+    color: var(--warn);
+    font-weight: var(--weight-label);
+  }
+
+  ul {
+    grid-column: 1 / -1;
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  ul li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+  }
+
+  .item {
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  @include bp.phone {
+    > li {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}
+
 .label-form {
   display: grid;
   gap: var(--space-3);

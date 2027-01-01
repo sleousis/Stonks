@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING
 from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
 from stonks.core.instruments import market_of
 from stonks.production.ledger import ledger_filter
+from stonks.production.pnl_restate import has_restatements, snapshot_changes
 from stonks.scheduling.calendar import business_days_between
 from stonks.store.state import SqliteState
 
@@ -102,8 +103,9 @@ def _utc_day(now: datetime) -> date:
 
 @dataclass(frozen=True)
 class PnlCorrection:
-    """One change to a past day's snapshot value (REQ-PORT-PNL-19): the
-    newer snapshot now counts, so that day and the day after recompute."""
+    """One change to a past day's value (REQ-PORT-PNL-19): a newer snapshot
+    now counts, or a late split or dividend was added to the one there is.
+    That day and the day after recompute."""
 
     day: date
     previous_value: float
@@ -112,6 +114,11 @@ class PnlCorrection:
     source: str
     tick_id: str | None
     recorded_at: str
+    #: Why, when it is known: ``split`` or ``dividend``, with its ticker and
+    #: ex-date. ``None`` for a snapshot written again.
+    cause: str | None = None
+    ticker: str | None = None
+    event_date: date | None = None
 
     @property
     def change(self) -> float:
@@ -122,17 +129,36 @@ def load_corrections(
     state: SqliteState, portfolio_id: str, *, since: date | None = None
 ) -> list[PnlCorrection]:
     """The portfolio's recorded corrections, oldest first (none before
-    migration 109)."""
+    migration 109), with the restatements of late splits and dividends."""
     if not state.sql(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pnl_corrections'"
     ):
         return []
+    restated: list[PnlCorrection] = []
+    if has_restatements(state):
+        restated = [
+            PnlCorrection(
+                day=date.fromisoformat(r["as_of"]),
+                previous_value=float(r["previous_value"]),
+                new_value=float(r["new_value"]),
+                source="tick",
+                tick_id=r["tick_id"],
+                recorded_at=r["recorded_at"],
+                cause=r["cause"],
+                ticker=r["ticker"],
+                event_date=date.fromisoformat(r["event_date"]),
+            )
+            for r in state.sql(
+                "SELECT * FROM pnl_restatements WHERE portfolio_id = ? AND as_of >= ? ORDER BY id",
+                [portfolio_id, since.isoformat() if since else ""],
+            )
+        ]
     rows = state.sql(
         "SELECT as_of, previous_value, new_value, source, tick_id, recorded_at"
         " FROM pnl_corrections WHERE portfolio_id = ? AND as_of >= ? ORDER BY id",
         [portfolio_id, since.isoformat() if since else ""],
     )
-    return [
+    corrected = [
         PnlCorrection(
             day=date.fromisoformat(r["as_of"]),
             previous_value=float(r["previous_value"]),
@@ -143,6 +169,7 @@ def load_corrections(
         )
         for r in rows
     ]
+    return sorted([*corrected, *restated], key=lambda c: _utc(c.recorded_at))
 
 
 @dataclass(frozen=True)
@@ -270,13 +297,18 @@ def load_pnl(
 
     where, params = ledger_filter(state, "portfolio_snapshots", portfolio_id)
     rows = state.sql(
-        f"SELECT as_of, taken_at, total_value FROM portfolio_snapshots WHERE {where} ORDER BY id",
+        "SELECT id, as_of, taken_at, total_value FROM portfolio_snapshots"
+        f" WHERE {where} ORDER BY id",
         params,
     )
+    # what a late split or dividend adds to the days before it was booked
+    late = snapshot_changes(state, portfolio_id)
     by_day: dict[date, float] = {}
     for r in rows:
         # Later ids win: a same-as_of rerun supersedes the earlier run.
-        by_day[_snapshot_day(r["as_of"], r["taken_at"])] = float(r["total_value"])
+        by_day[_snapshot_day(r["as_of"], r["taken_at"])] = float(r["total_value"]) + late.get(
+            int(r["id"]), 0.0
+        )
     points = sorted(by_day.items())
     return daily_pnl(points, since=since)
 

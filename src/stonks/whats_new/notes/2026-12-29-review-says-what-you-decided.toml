@@ -1,0 +1,10 @@
+kind = "better"
+link = "/strategies"
+
+[title]
+en = "Say what a strategy review decided"
+el = "Πείτε τι έδειξε ο έλεγχος μιας στρατηγικής"
+
+[body]
+en = "When you review a strategy you can now mark it as fine, keep watching it or stop it, and write why. Before, the button could only say it was fine."
+el = "Όταν ελέγχετε μια στρατηγική, μπορείτε πλέον να τη σημειώσετε ως εντάξει, να συνεχίσετε να την παρακολουθείτε ή να τη σταματήσετε, και να γράψετε γιατί. Πριν, το κουμπί έλεγε μόνο ότι είναι εντάξει."

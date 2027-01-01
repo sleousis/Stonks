@@ -6,12 +6,14 @@ the lake (the quote would still be in the pre-event basis)."""
 from __future__ import annotations
 
 import json
+import sqlite3
 from dataclasses import replace
 from datetime import date
 
 import pandas as pd
 import pytest
 
+from stonks.production.pnl import load_corrections, load_pnl
 from stonks.production.tick import TickSettings, run_tick
 from stonks.registry.store import StrategyRegistry
 from stonks.store.state import SqliteState
@@ -588,3 +590,92 @@ def test_events_a_model_book_already_ran_past_are_not_replayed(env, model):
     _tick(env, date(2026, 3, 20))
 
     assert _model(state, model)[:2] == ({"FLAT.US": 20.0}, 0.0)
+
+
+# ---- the days before it was booked are restated (REQ-PORT-PNL-19) --------------------
+
+
+def _values(state):
+    return {r.day.isoformat(): r.total_value for r in load_pnl(state)}
+
+
+def _valued(state, as_of: str, positions: dict, cash: float, value: float) -> None:
+    _snapshot(state, as_of, positions, cash)
+    state.execute("UPDATE portfolio_snapshots SET total_value = ? WHERE as_of = ?", [value, as_of])
+
+
+def test_a_late_split_restates_the_days_since_its_ex_date(env):
+    lake, state, _, _ = env
+    _valued(state, "2026-03-17", {"FLAT.US": 10.0}, 0.0, 500.0)
+    _valued(state, "2026-03-18", {"FLAT.US": 10.0}, 0.0, 250.0)  # half the shares are missing
+    _valued(state, "2026-03-19", {"FLAT.US": 10.0}, 0.0, 250.0)
+    _split(lake, "FLAT.US", SPLIT_EX, 2.0)
+
+    for _ in range(2):  # a rerun of the day restates nothing twice
+        _tick(env, date(2026, 3, 20))
+        assert _values(state) == {
+            "2026-03-17": 500.0,
+            "2026-03-18": 500.0,
+            "2026-03-19": 500.0,
+            "2026-03-20": 500.0,
+        }
+
+    # _valued itself writes corrections with no cause
+    fixes = [f for f in load_corrections(state, "pf_default") if f.cause]
+    assert [(f.day.isoformat(), f.previous_value, f.new_value) for f in fixes] == [
+        ("2026-03-18", 250.0, 500.0),
+        ("2026-03-19", 250.0, 500.0),
+    ]
+    assert {(f.cause, f.ticker, f.event_date) for f in fixes} == {("split", "FLAT.US", SPLIT_EX)}
+    assert all(f.source == "tick" and f.tick_id and f.recorded_at for f in fixes)
+    # the snapshots the next run reads are as they were written
+    rows = state.sql("SELECT total_value FROM portfolio_snapshots WHERE as_of = '2026-03-19'")
+    assert [r["total_value"] for r in rows] == [250.0]
+
+
+def test_a_late_dividend_restates_the_days_by_its_cash(env):
+    lake, state, _, _ = env
+    _split(lake, "FLAT.US", SPLIT_EX, 2.0)
+    _valued(state, "2026-03-17", {"FLAT.US": 10.0}, 0.0, 500.0)
+    _tick(env, date(2026, 3, 20))
+    before = _values(state)
+    assert before["2026-03-20"] == 500.0
+    _dividend(lake, "FLAT.US", DIVIDEND_EX, 0.5)  # 20 shares, 10 of cash
+
+    _tick(env, date(2026, 3, 23))
+
+    after = _values(state)
+    late = [d for d in before if d >= DIVIDEND_EX.isoformat()]
+    assert late
+    assert all(after[d] == pytest.approx(before[d] + 10.0) for d in late)
+    assert all(after[d] == before[d] for d in before if d < DIVIDEND_EX.isoformat())
+    causes = {f.cause for f in load_corrections(state, "pf_default")} - {None}
+    assert causes == {"dividend"}
+
+
+def test_two_late_splits_add_up_to_what_the_book_then_holds(env):
+    lake, state, _, _ = env
+    _valued(state, "2026-03-17", {"FLAT.US": 10.0}, 0.0, 500.0)
+    _valued(state, "2026-03-19", {"FLAT.US": 10.0}, 0.0, 250.0)
+    _split(lake, "FLAT.US", SPLIT_EX, 2.0)
+    _split(lake, "FLAT.US", date(2026, 3, 19), 3.0)
+
+    _tick(env, date(2026, 3, 20))
+
+    held = _latest(state)[0]["FLAT.US"]
+    assert held == 60.0
+    assert _values(state)["2026-03-19"] == pytest.approx(held * 25.0)
+
+
+def test_restatements_are_append_only_and_count_for_their_snapshot(env):
+    lake, state, _, _ = env
+    _valued(state, "2026-03-17", {"FLAT.US": 10.0}, 0.0, 500.0)
+    _valued(state, "2026-03-19", {"FLAT.US": 10.0}, 0.0, 250.0)
+    _split(lake, "FLAT.US", SPLIT_EX, 2.0)
+    _tick(env, date(2026, 3, 20))
+    for sql in ("UPDATE pnl_restatements SET new_value = 0", "DELETE FROM pnl_restatements"):
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            state.execute(sql)
+    # a later snapshot of that day holds the event already: nothing is added to it
+    _snapshot(state, "2026-03-19", {"FLAT.US": 20.0})
+    assert _values(state)["2026-03-19"] == 0.0

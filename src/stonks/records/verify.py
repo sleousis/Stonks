@@ -10,7 +10,8 @@ The checks, entry by entry:
 3. The public payload is exactly :func:`stonks.records.seal.public_payload`
    of the private one, its hash is right, and it points at the public hash
    of the entry before it.
-4. Sessions come in order, each at most once, after the declaration.
+4. Sessions come in order, each at most once, after the declaration. Only
+   a session that a restore lost may come later, marked rebuilt.
 5. The declaration matches the ``records`` row. A correction's old facts
    are the facts that counted before it. The facts that count now for each
    session are what the ledger says today, and every session the ledger
@@ -30,12 +31,14 @@ from datetime import date
 from typing import Any, Literal
 
 from stonks.records.ledger import SessionLedger
+from stonks.records.restores import was_lost
 from stonks.records.seal import (
     GENESIS,
     PUBLIC_VERSION,
     Facts,
     canonical,
     declaration_payload,
+    facts_of,
     get_record,
     private_hash,
     public_payload,
@@ -193,11 +196,23 @@ def verify_record(state: SqliteState, record_id: str) -> VerifyResult:
         if kind == "session":
             if session in session_seq:
                 flag(session, "added", f"entry {seq} seals {session} a second time", seq)
+            elif payload.get("rebuilt_on"):
+                # only what a restore lost may come back, and never silently
+                if not was_lost(state, record, date.fromisoformat(session)):
+                    flag(
+                        session,
+                        "added",
+                        f"entry {seq} says it was rebuilt, but no restore lost {session}",
+                        seq,
+                    )
             elif last_session is not None and session < last_session:
                 flag(session, "reordered", f"entry {seq} comes after {last_session}", seq)
+            for day in payload.get("missing_before") or ():
+                if day in session_seq or day >= session:
+                    flag(session, "changed", f"entry {seq} calls {day} missing, and it is not", seq)
             session_seq.setdefault(session, seq)
             last_session = max(last_session or session, session)
-            effective[session] = {k: v for k, v in payload.items() if k != "kind"}
+            effective[session] = facts_of(payload)
         elif kind == "correction":
             corrects = payload.get("corrects")
             if session not in session_seq or session_seq[session] != corrects:

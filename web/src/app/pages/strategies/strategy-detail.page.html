@@ -59,6 +59,9 @@
       {{ copying() ? ('Copying…' | t) : ('Copy into a new draft' | t) }}
     </button>
   }
+  @if (detail(); as s) {
+    <app-ask-assistant actions kind="strategy" [itemId]="s.id" [label]="displayName()" />
+  }
   @if (!canLab()) {
     <span actions class="action-note"
       ><app-permission-note permission="lab.run" [action]="testAction"
@@ -218,7 +221,7 @@
               </div>
             </section>
 
-            <!-- Your real money next to its test, one record per portfolio (REQ-LEAD-GAP-2). -->
+            <!-- Your own result next to its test, one record per portfolio (REQ-LEAD-GAP-2). -->
             @for (b of records(); track b.id) {
               <app-live-record-card [portfolioId]="b.id" [bookName]="b.name" />
             }
@@ -353,13 +356,29 @@
                         class="btn"
                         [disabled]="busy() !== null"
                         [attr.aria-busy]="busy() === 'review'"
-                        (click)="markReviewed()"
+                        (click)="review('passed')"
                       >
                         @if (busy() === 'review') {
                           {{ 'Working…' | t }}
                         } @else {
                           {{ 'Mark reviewed' | t }}
                         }
+                      </button>
+                      <button
+                        type="button"
+                        class="btn"
+                        [disabled]="busy() !== null"
+                        (click)="review('watch')"
+                      >
+                        {{ 'Keep watching…' | t }}
+                      </button>
+                      <button
+                        type="button"
+                        class="btn"
+                        [disabled]="busy() !== null"
+                        (click)="review('retire')"
+                      >
+                        {{ 'Retire after review…' | t }}
                       </button>
                     </div>
                   } @else {

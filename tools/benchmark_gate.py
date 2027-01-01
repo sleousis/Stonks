@@ -19,8 +19,8 @@ machine: ``ci-linux`` for the GitHub runner, ``local-<system>`` for a PC.
 - ``screener`` (every screen metric on 5,000 synthetic tickers,
   ``tools/screener_bench.py``) fails it past 1.5 times its baseline and
   warns past 2 seconds (REQ-UNIV-SCR-12). Its CI baseline (about 36 s)
-  is far over that budget, mostly the ``setup_*`` metrics, so it warns
-  until they are made set based.
+  is from before the ``setup_*`` metrics shared one read, which took a home
+  PC from 27 s to 4.6 s: take the next CI figure as the new baseline.
 - ``risk``, ``tickets``, ``registry`` and the two ``preview`` cases only
   warn, past 1.5 times or past their own budget (REQ-PORT-RULE-23,
   REQ-EXEC-TKT-17, REQ-STRAT-LIM-10, REQ-EXEC-MAN-19, owner decision
@@ -41,6 +41,9 @@ machine: ``ci-linux`` for the GitHub runner, ``local-<system>`` for a PC.
   (REQ-QUAL-PERF-6, REQ-QUAL-PERF-9, REQ-OPS-PERF-11, owner decision QUAL11).
   Their time budgets are the owner's home PC's, so a GitHub runner compares
   them with its own baseline only. Memory is never calibrated.
+- ``swing_ratio``: one year of ``investments_swing`` with the playbook
+  defaults against the classic rules warns past 1.5 times
+  (REQ-STRAT-CAT-20).
 - ``option_pricing``: p95 seconds to solve one expiry's IV and Greeks
   (REQ-ADV-OPTPRICE-10) only warns too, past 2 seconds on the home PC
   (owner decision ADV12).
@@ -72,6 +75,7 @@ from typing import Any, Literal
 import numpy as np
 import pandas as pd
 
+from tools.benchmark import SWING_RATIO_BUDGET
 from tools.load_jobs import LAB_P95_MS, PEOPLE_RATIO, JobsReport, bench_load_jobs
 from tools.load_target import TARGET, LoadReport
 
@@ -85,6 +89,9 @@ NOISE_FLOOR_MB = 15.0
 
 #: Two years of daily bars, for the ``lab_quick`` case (REQ-LAB-PERF-2).
 QUICK_LAB_DAYS = 504
+
+#: Names of the ``swing_ratio`` case, enough to trade and quick on a runner.
+SWING_TICKERS = 60
 
 Level = Literal["ok", "warn", "fail", "new"]
 Unit = Literal["s", "MB", "x"]
@@ -244,6 +251,17 @@ def _lab_quick() -> float:
     return bench_lab(("quick",), days=QUICK_LAB_DAYS, budget=20)[0]["seconds"]
 
 
+def _swing_ratio() -> float:
+    """The playbook defaults of ``investments_swing`` against its classic
+    rules, on the same bars and the same machine (REQ-STRAT-CAT-20)."""
+    from tools.benchmark import bench_swing
+
+    out = bench_swing(SWING_TICKERS, repeats=2)
+    if not out["classic_fills"] or not out["playbook_fills"]:
+        raise RuntimeError(f"the swing benchmark traded nothing: {out}")
+    return out["ratio"]
+
+
 @functools.cache
 def _memory() -> dict[str, float]:
     from tools.benchmark import bench_memory
@@ -309,6 +327,15 @@ CASES: tuple[Case, ...] = (
     ),
     Case("lab", 1.5, blocks=False, budget=120.0, measure=_lab, home_budget=True),
     Case("lab_quick", 1.5, blocks=False, budget=120.0, measure=_lab_quick, home_budget=True),
+    # A ratio of two runs on one machine: no baseline, no calibration.
+    Case(
+        "swing_ratio",
+        math.inf,
+        blocks=False,
+        budget=SWING_RATIO_BUDGET,
+        measure=_swing_ratio,
+        unit="x",
+    ),
     Case(
         "option_pricing",
         1.5,

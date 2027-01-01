@@ -613,13 +613,14 @@ def stage_check_orders(
 def record(
     portfolio: str = typer.Argument(..., help="portfolio id"), as_json: bool = JSON_FLAG
 ) -> None:
-    """The real-money record: the three returns per session, the gap, one
+    """The real-money record, or the paper one before that: the three returns per session, the gap, one
     phrase, whether it is proof yet, the frozen expectation and the events."""
     view = _call(lambda: _service().record(_operator(), portfolio))
     if as_json:
         print_json(view)
         return
-    console.print(f"{view.portfolio_id}: {view.gap_sentence}", markup=False)
+    kind = "paper" if view.money == "paper" else "real money"
+    console.print(f"{view.portfolio_id} ({kind}): {view.gap_sentence}", markup=False)
     console.print(f"{view.phrase_words}: {view.phrase_reason}", markup=False)
     needed = view.proof.needed if view.proof.needed is not None else "more"
     console.print(

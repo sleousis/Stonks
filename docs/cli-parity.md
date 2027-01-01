@@ -32,6 +32,11 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks factors ranking-model save` | `POST /api/factors/ranking-models` |
 | `stonks factors ranking-model train` | `POST /api/factors/ranking-models/{model_id}/train` |
 | `stonks factors ranktest` | `POST /api/factors/rank-tests` |
+| `stonks futures hold` | `PUT /api/futures/books/{portfolio_id}/position` |
+| `stonks futures import-contracts` | `POST /api/futures/contracts` |
+| `stonks futures import-prices` | `POST /api/futures/prices` |
+| `stonks futures open` | `POST /api/futures/books/{portfolio_id}` |
+| `stonks futures run` | `POST /api/futures/run` |
 | `stonks halts clear` | `POST /api/halts/{halt_id}/clear` |
 | `stonks halts kill` | `POST /api/halts/kill` |
 | `stonks halts resume` | `POST /api/halts/{halt_id}/resume` |
@@ -92,6 +97,7 @@ The shell and the API are two ways to the same work. This page says which comman
 | `stonks price-alerts delete` | `DELETE /api/price-alerts/{alert_id}` |
 | `stonks price-alerts run` | `POST /api/price-alerts/evaluate` |
 | `stonks raw-trades fetch` | `POST /api/raw-trades/fetch` |
+| `stonks reconcile not-mine` | `POST /api/records/{record_id}/broker-months/not-mine` |
 | `stonks reconcile run` | `POST /api/schedule/{job}/run-now` |
 | `stonks record publishing data-agreement` | `POST /api/records/publishing/checks` |
 | `stonks record publishing legal-check` | `POST /api/records/publishing/checks` |
@@ -344,12 +350,18 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/factors/values/jobs` | - |
 | `POST /api/filing-review` | - |
 | `PUT /api/filing-review/figures/{figure_id}` | - |
+| `POST /api/futures/books/{portfolio_id}` | `stonks futures open` |
+| `PUT /api/futures/books/{portfolio_id}/position` | `stonks futures hold` |
+| `POST /api/futures/contracts` | `stonks futures import-contracts` |
+| `POST /api/futures/prices` | `stonks futures import-prices` |
+| `POST /api/futures/run` | `stonks futures run` |
 | `POST /api/halts/kill` | `stonks halts kill` |
 | `POST /api/halts/strategy-stops` | - |
 | `POST /api/halts/strategy-stops/{stop_id}/resume` | - |
 | `POST /api/halts/{halt_id}/clear` | `stonks halts clear` |
 | `POST /api/halts/{halt_id}/resume` | `stonks halts resume` |
 | `POST /api/health/price-check/run` | - |
+| `POST /api/health/public-records/run` | - |
 | `POST /api/health/real-money-records/run` | - |
 | `POST /api/health/run` | `stonks health` |
 | `POST /api/health/sample-check/run` | - |
@@ -487,6 +499,7 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/raw-trades/plan` | - |
 | `POST /api/records/publishing/checks` | `stonks record publishing legal-check`, `stonks record publishing data-agreement` |
 | `PUT /api/records/publishing/switch` | `stonks record publishing switch` |
+| `POST /api/records/{record_id}/broker-months/not-mine` | `stonks reconcile not-mine` |
 | `POST /api/records/{record_id}/publish` | - |
 | `PUT /api/records/{record_id}/timestamps` | `stonks record timestamps` |
 | `POST /api/records/{record_id}/withdraw` | - |

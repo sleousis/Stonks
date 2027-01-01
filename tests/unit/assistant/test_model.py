@@ -9,6 +9,7 @@ import anyio
 import httpx2
 import pytest
 
+from stonks.assistant.errors import ModelTimeout, classify
 from stonks.assistant.fake import FakeChatModel, Script, call
 from stonks.assistant.model import (
     ChatMessage,
@@ -287,3 +288,36 @@ def test_fake_model_ping():
     anyio.run(FakeChatModel().ping)
     with pytest.raises(ModelError, match="down"):
         anyio.run(FakeChatModel(offline="down").ping)
+
+
+def test_a_server_that_does_not_connect_has_its_own_bound_and_code():
+    """CHAT-FAIL-15: the connect timeout is its own short bound, not the read's."""
+    seen: dict[str, Any] = {}
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.update(request.extensions["timeout"])
+        raise httpx2.ConnectTimeout("no answer", request=request)
+
+    model = OpenAICompatibleModel(
+        "http://llm.local/v1",
+        "qwen",
+        timeout=300.0,
+        connect_timeout=2.5,
+        transport=httpx2.MockTransport(handler),
+    )
+    with pytest.raises(ModelTimeout) as caught:
+        _collect(model)
+    assert seen["connect"] == 2.5 and seen["read"] == 300.0
+    failure = classify(caught.value)
+    assert failure.code == "model_connect_timeout"
+    assert failure.message == "The model server did not answer."
+
+
+def test_the_configured_connect_timeout_reaches_the_client():
+    from stonks.app.assistant import default_model
+    from stonks.assistant.settings import AssistantConfig
+
+    config = AssistantConfig(base_url="http://llm.local/v1", connect_timeout_seconds=1.5)
+    model = default_model(config)
+    assert isinstance(model, OpenAICompatibleModel)
+    assert model._connect == 1.5

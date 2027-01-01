@@ -84,6 +84,14 @@ class _Ticker:
         self._reach()
         return dict(self._data.get("info", {}))
 
+    @property
+    def calendar(self) -> dict[str, Any]:
+        self._reach()
+        found = dict(self._data.get("calendar", {}))
+        if "Earnings Date" in found:
+            found["Earnings Date"] = [date.fromisoformat(d) for d in found["Earnings Date"]]
+        return found
+
 
 def make(mode: Mode) -> DataSource:
     return YahooDataSource(

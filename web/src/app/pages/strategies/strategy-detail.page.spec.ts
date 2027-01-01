@@ -353,6 +353,8 @@ describe('StrategyDetailPage', () => {
       .find((b) => b.textContent?.trim() === label)!
       .click();
     await settle();
+    // the Results tab asks which of your portfolios trade it
+    if (label === 'Results') await recordReads([], []);
   }
 
   it('shows a viewer everything but the link to test it again (REQ-STRAT-UI-8)', async () => {
@@ -746,7 +748,7 @@ describe('StrategyDetailPage', () => {
     const labels = [...el.querySelectorAll('app-page-header button')].map((b) =>
       b.textContent?.trim(),
     );
-    expect(labels).toEqual([LIFECYCLE.paper.label]);
+    expect(labels).toEqual([LIFECYCLE.paper.label, 'Ask the assistant']);
   });
 
   /** The reader's own follow of this strategy, and the portfolio it trades. */
@@ -810,9 +812,10 @@ describe('StrategyDetailPage', () => {
     expect(meta.textContent).not.toContain('Tested on its own paper book.');
   });
 
-  it('draws the record of each of your real-money portfolios that trade it (REQ-LEAD-GAP-2)', async () => {
-    const golive = { ...goLiveReport(DETAIL.id, true), real_money_books: 2 };
-    await load({ ...DETAIL, status: 'active' }, HISTORY, { golive });
+  it('draws the record of each of your portfolios that trade it, on paper too (REQ-LEAD-GAP-2)', async () => {
+    await load({ ...DETAIL, status: 'active' });
+    button('Results', 'app-page-tabs')!.click();
+    await settle();
     await recordReads(
       [
         { strategy_id: DETAIL.id, portfolio_id: 'pf_real', mode: 'auto' },
@@ -823,12 +826,10 @@ describe('StrategyDetailPage', () => {
         { id: 'pf_paper', name: 'Main', trading: 'paper', live_stage: 'sim_paper' },
       ],
     );
-    await openTab('Results');
-    const cards = [...el.querySelectorAll('app-live-record-card')];
-    expect(cards.length).toBe(1);
+    expect(el.querySelectorAll('app-live-record-card').length).toBe(2);
   });
 
-  it('reads no record while no follower trades real money (REQ-LEAD-GAP-2)', async () => {
+  it('shows no record when none of your portfolios trades it (REQ-LEAD-GAP-2)', async () => {
     await load({ ...DETAIL, status: 'active' });
     await openTab('Results');
     expect(el.querySelector('app-live-record-card')).toBeNull();
@@ -915,6 +916,58 @@ describe('StrategyDetailPage', () => {
     const scope = 'section[aria-labelledby="status-title"]';
     expect(button(LIFECYCLE.pause.label, scope)).toBeDefined();
     expect(button(LIFECYCLE.stop.label, scope)).toBeDefined();
+  });
+
+  it('records a review that ends in watching or retiring, with a reason (REQ-STRAT-MON-5)', async () => {
+    const success = vi.spyOn(toasts, 'success');
+    const active = {
+      ...DETAIL,
+      status: 'active' as const,
+      review: { due: true, tier: 'paper' as const, next_review_on: '2026-09-01' },
+    };
+    const url = '/api/strategies/momentum-v3/review';
+    const scope = 'section[aria-labelledby="periodic-title"]';
+    await load(active, HISTORY, { passed: true });
+    await openTab('Review');
+
+    button('Keep watching…', scope)!.click();
+    await settle();
+    expect(dialogForm(el)!.textContent).toContain('It keeps trading.');
+    expect(fillDialog(fixture, { reason: '  ' }).disabled).toBe(true);
+    answerDialog(fixture, { reason: 'Costs went up' });
+    const watch = await nextRequest(controller, url, 'POST');
+    expect(watch.request.body).toEqual({ outcome: 'watch', notes: 'Costs went up' });
+    const watched = {
+      ...active,
+      review: { ...active.review, due: false, last_outcome: 'watch' as const },
+    };
+    watch.flush(watched);
+    (await nextRequest(controller, '/api/strategies/momentum-v3')).flush(watched);
+    await settle();
+    expect(success).toHaveBeenCalledWith('Review recorded. momentum-v3 is being watched.');
+    expect(el.querySelector(scope)!.textContent).toContain('It is being watched closely.');
+
+    button('Retire after review…', scope)!.click();
+    await settle();
+    answerDialog(fixture, { reason: 'Edge is gone' });
+    const retire = await nextRequest(controller, url, 'POST');
+    expect(retire.request.body).toEqual({ outcome: 'retire', notes: 'Edge is gone' });
+    retire.flush({ ...DETAIL, status: 'retired' });
+    await reloaded('retired');
+  });
+
+  it('marks a review as passed without asking for a reason (REQ-STRAT-MON-5)', async () => {
+    await load({ ...DETAIL, status: 'active' }, HISTORY, { passed: true });
+    await openTab('Review');
+    button('Mark reviewed', 'section[aria-labelledby="periodic-title"]')!.click();
+    const post = await nextRequest(controller, '/api/strategies/momentum-v3/review', 'POST');
+    expect(post.request.body).toEqual({ outcome: 'passed', notes: '' });
+    post.flush({ ...DETAIL, status: 'active' });
+    (await nextRequest(controller, '/api/strategies/momentum-v3')).flush({
+      ...DETAIL,
+      status: 'active',
+    });
+    await settle();
   });
 
   it('says No access when the strategy is missing (REQ-UX-NAV-13)', async () => {

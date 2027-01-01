@@ -3,7 +3,7 @@
 import type { RequestResult } from '../client';
 import { client } from '../client.gen';
 import type { Options } from '../sdk.gen';
-import type { GetHealthData, GetHealthReportData, GetHealthReportErrors, GetHealthReportResponses, GetHealthResponses, GetLivenessData, GetLivenessErrors, GetLivenessResponses, GetPriceCheckData, GetPriceCheckErrors, GetPriceCheckResponses, GetReadinessData, GetReadinessErrors, GetReadinessResponses, GetSampleCheckData, GetSampleCheckErrors, GetSampleCheckResponses, RunHealthChecksData, RunHealthChecksErrors, RunHealthChecksResponses, RunPriceCheckData, RunPriceCheckErrors, RunPriceCheckResponses, RunRealMoneyRecordsData, RunRealMoneyRecordsErrors, RunRealMoneyRecordsResponses, RunSampleCheckData, RunSampleCheckErrors, RunSampleCheckResponses, RunTrialRerunsData, RunTrialRerunsErrors, RunTrialRerunsResponses } from '../types.gen';
+import type { GetHealthData, GetHealthReportData, GetHealthReportErrors, GetHealthReportResponses, GetHealthResponses, GetLivenessData, GetLivenessErrors, GetLivenessResponses, GetPriceCheckData, GetPriceCheckErrors, GetPriceCheckResponses, GetReadinessData, GetReadinessErrors, GetReadinessResponses, GetSampleCheckData, GetSampleCheckErrors, GetSampleCheckResponses, RunHealthChecksData, RunHealthChecksErrors, RunHealthChecksResponses, RunPriceCheckData, RunPriceCheckErrors, RunPriceCheckResponses, RunRealMoneyRecordsData, RunRealMoneyRecordsErrors, RunRealMoneyRecordsResponses, RunRecordUpdatesData, RunRecordUpdatesErrors, RunRecordUpdatesResponses, RunSampleCheckData, RunSampleCheckErrors, RunSampleCheckResponses, RunTrialRerunsData, RunTrialRerunsErrors, RunTrialRerunsResponses } from '../types.gen';
 
 /**
  * Liveness probe
@@ -44,6 +44,19 @@ export const runPriceCheck = <ThrowOnError extends boolean = false>(options: Opt
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * Run Record Updates
+ *
+ * The daily job of public records: each is written again once after
+ * each month end, whatever its result, and the files of people who are
+ * leaving go. It makes no record public (REQ-LEAD-PUB-7).
+ */
+export const runRecordUpdates = <ThrowOnError extends boolean = false>(options?: Options<RunRecordUpdatesData, ThrowOnError>): RequestResult<RunRecordUpdatesResponses, RunRecordUpdatesErrors, ThrowOnError> => (options?.client ?? client).post<RunRecordUpdatesResponses, RunRecordUpdatesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/health/public-records/run',
+    ...options
 });
 
 /**

@@ -10,6 +10,7 @@ import { provideRouter } from '@angular/router';
 import { provideApi } from '../../api/provide-api';
 import { auditTable } from '../../shared/ui/data-table/table-audit';
 import { SessionService } from '../../core/auth/session.service';
+import { FeatureFlagsService } from '../../core/features/feature-flags.service';
 import { formatDate } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { nextRequest, tick } from '../../../testing/http';
@@ -80,6 +81,7 @@ describe('InsightsPage', () => {
           },
         },
         { provide: SessionService, useValue: { can: () => admin } },
+        { provide: FeatureFlagsService, useValue: { on: () => true } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -468,12 +470,25 @@ describe('InsightsPage', () => {
           tick_id: null,
           recorded_at: '2026-12-04T09:00:00Z',
         },
+        {
+          day: '2026-12-04',
+          previous_value: 95_000,
+          new_value: 99_000,
+          change: 4_000,
+          source: 'tick',
+          tick_id: 't9',
+          recorded_at: '2026-12-07T21:00:00Z',
+          cause: 'split',
+          ticker: 'NVDA.US',
+          event_date: '2026-12-04',
+        },
       ],
     };
     setup();
     await flushAll();
     const text = el.querySelector('.corrections')?.textContent ?? '';
     expect(text).toContain('$100,000.00 became $99,500.00 (a broker sync)');
+    expect(text).toContain('$95,000.00 became $99,000.00 (a split of NVDA.US on');
   });
 
   it('says No P&L yet with the first run and no figures before a snapshot (REQ-PORT-PNL-17)', async () => {

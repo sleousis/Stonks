@@ -110,3 +110,18 @@ def test_it_counts_no_look_and_writes_nothing_else(state, registry):
     after = counts()
     changed = {t for t in after if after[t] != before[t]}
     assert changed <= {"trial_reruns", "trial_rerun_moves", "sqlite_sequence"}
+
+
+def test_an_approved_strategy_followed_on_paper_is_rerun_too(state, registry):
+    """REQ-LEAD-GAP-2: its followers see their result next to the replay."""
+    registry.set_status(
+        "mom", "active", actor="user:o", reason="its trial went well enough", override=True
+    )
+    through = SINCE + timedelta(days=2)
+    assert _rerun(state, registry, Runner([0.01, 0.02]), through).ran == []
+    state.execute(
+        "INSERT INTO subscriptions (id, user_id, strategy_id, portfolio_id, mode, created_at,"
+        " updated_at) SELECT 'sub_1', owner_id, 'mom', id, 'paper', 'x', 'x' FROM portfolios"
+        " WHERE id = 'pf_default'"
+    )
+    assert _rerun(state, registry, Runner([0.01, 0.02]), through).ran == ["mom"]

@@ -16,6 +16,7 @@ from typing import Any
 import typer
 from rich.table import Table
 
+from stonks import cli_common
 from stonks.cli_common import JSON_FLAG, console, err_console, print_json
 from stonks.core.progress import counted
 from stonks.execution.drift import DriftItem
@@ -254,7 +255,7 @@ def months_cmd(
     """Each ended month checked against the broker's statement
     (REQ-LEAD-SEAL-7): Checked against the broker, or how many items
     differ. The end-of-day check writes them."""
-    from stonks.production.live.broker_month import month_label, month_marks
+    from stonks.production.live.broker_month import can_answer, month_label, month_marks
 
     _, state = _state()
     try:
@@ -292,13 +293,37 @@ def months_cmd(
         )
     console.print(table)
     for m in marks:
+        open_items = sum(1 for d in m.differences if can_answer(d))
+        if (n := m.unclaimed_flows - open_items) > 0:
+            what = "1 deposit or withdrawal" if n == 1 else f"{n} deposits or withdrawals"
+            console.print(f"{m.month}: {what} on the statement, not this portfolio's by its owner.")
         if m.differences:
             console.print(f"{m.month}:")
             for d in m.differences:
                 console.print(f"  {d.kind} {d.key}: {d.detail}", markup=False)
-        if n := m.unclaimed_flows:
-            console.print(
-                f"{m.month}: {n} deposit{'' if n == 1 else 's'} or withdrawal{'' if n == 1 else 's'} "
-                "on the statement that this portfolio never recorded. If the money is the "
-                "portfolio's, record it with `stonks cash-flows record`."
-            )
+            if any(can_answer(d) for d in m.differences):
+                console.print(
+                    "  If a deposit or withdrawal is the portfolio's, record it with `stonks"
+                    " cash-flows record`. If it is not, say so with `stonks reconcile not-mine`."
+                )
+
+
+@app.command("not-mine")
+def not_mine_cmd(
+    month: str = typer.Argument(..., help="the month, YYYY-MM"),
+    key: str = typer.Argument(..., help="the item, as `stonks reconcile months` prints it"),
+    portfolio: str = typer.Option(..., "--portfolio", help="a portfolio id"),
+) -> None:
+    """Say that a deposit or withdrawal on the broker's statement is not this
+    portfolio's money (REQ-LEAD-SEAL-7). The answer is kept for good."""
+    from stonks.production.live.broker_month import answer_flow, month_label
+
+    _, state = _state()
+    try:
+        done = answer_flow(state, portfolio, month, key, actor=cli_common.shell_actor_name())
+    except ValueError as exc:
+        err_console.print(str(exc), markup=False)
+        raise typer.Exit(1) from exc
+    finally:
+        state.close()
+    console.print(f"{done.month}: {month_label(done)}")

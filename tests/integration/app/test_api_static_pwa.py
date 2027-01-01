@@ -18,6 +18,7 @@ def _app(settings, tmp_path):
     (dist / "assets").mkdir(parents=True)
     (dist / "index.html").write_text("<html>app</html>")
     (dist / "ngsw-worker.js").write_text("self.addEventListener('fetch', () => {});")
+    (dist / "stonks-worker.js").write_text("importScripts('./ngsw-worker.js');")
     (dist / "ngsw.json").write_text('{"configVersion": 1}')
     (dist / "manifest.webmanifest").write_text('{"name": "Stonks"}')
     (dist / "assets" / "main.js").write_text("console.log(1)")
@@ -28,7 +29,7 @@ def _app(settings, tmp_path):
 
 def test_service_worker_files_are_not_cached(settings, seeded, tmp_path):
     with TestClient(_app(settings, tmp_path), client=LOOPBACK) as c:
-        for path in ("/ngsw-worker.js", "/ngsw.json"):
+        for path in ("/stonks-worker.js", "/ngsw-worker.js", "/ngsw.json"):
             resp = c.get(path)
             assert resp.status_code == 200, path
             assert resp.headers["cache-control"] == "no-cache", path
@@ -116,6 +117,18 @@ def test_a_bundle_of_an_older_build_is_missing_not_the_console_page(settings, se
             assert c.get(path).status_code == 404, path
         # every other unknown path is a page of the console
         assert c.get("/chunky").status_code == 200
+
+
+def test_a_share_no_worker_took_opens_the_assistant(settings, seeded, tmp_path):
+    """CHAT-PHONE-12: the phone's share lands in the chat with a plain word, not on a 405."""
+    with TestClient(_app(settings, tmp_path), client=LOOPBACK) as c:
+        resp = c.post(
+            "/share-target",
+            files={"share_files": ("shot.png", b"png", "image/png")},
+            follow_redirects=False,
+        )
+    assert resp.status_code == 303
+    assert resp.headers["location"] == "/assistant?share_id=lost"
 
 
 BUNDLE = "chunk-AB12cd_-.js"

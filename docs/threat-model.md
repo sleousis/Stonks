@@ -172,6 +172,7 @@ Anyone who reaches Stonks can register, and a new account is a trader with paper
 | Approving your own strategy starts nobody else's trading | order | `tests/integration/app/multiuser/test_approve_alone_api.py::test_a_trader_approves_with_an_override_and_nobody_else_is_touched` |
 | Another person's plan and intraday set-up read as missing | order, data | `tests/integration/app/multiuser/test_plans_api.py::test_another_persons_plan_is_missing_on_every_route`, `tests/integration/app/multiuser/test_intraday_setup_api.py::test_another_person_s_portfolio_reads_as_missing` |
 | Trading during the day can be set up on paper portfolios only | order | `tests/integration/app/multiuser/test_intraday_setup_api.py::test_only_a_paper_portfolio_can_trade_during_the_day` |
+| Paper futures stay on simulated portfolios, and another person's book reads as missing | order, data | `tests/integration/app/multiuser/test_futures_api.py::test_refusals`, `tests/integration/app/multiuser/test_futures_api.py::test_books_are_private_and_the_data_is_the_operators` |
 | A public record names no person, amount, ticker or strategy, and opens nothing in Stonks | data | `tests/unit/test_records_publish.py::test_no_file_holds_anything_private`, `tests/integration/app/multiuser/test_records_api.py::test_a_public_record_opens_nothing_in_stonks` |
 | Traders cannot call admin routes | limit | `tests/integration/app/test_api_permissions.py::test_traders_cannot_call_admin_routes` |
 | A code strategy sees no secrets | secret | `tests/integration/test_sandbox_escapes.py::test_no_secrets_in_the_environment` |
@@ -181,6 +182,8 @@ Anyone who reaches Stonks can register, and a new account is a trader with paper
 | A stranger gets nothing of another person from any route | data | `tests/integration/app/multiuser/test_two_strangers.py::test_a_stranger_gets_nothing_of_hers_from_any_route` |
 
 **Risk left:** A person may share a bad strategy, and may later swap in a new model version of it. Followers who trade it with real money are protected by their own choice, the author's name on it and the caps. The sandbox is strong but is not a separate machine.
+
+The answer that a deposit on a broker statement is not a portfolio's money (`POST /api/records/{id}/broker-months/not-mine`) needs the right to trade, but it places no order and changes no threat. Only the owner of the record gives it, and it is kept for good.
 
 ### T7. Another device on the tailnet
 

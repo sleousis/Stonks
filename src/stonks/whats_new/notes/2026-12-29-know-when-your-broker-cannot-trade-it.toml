@@ -1,0 +1,10 @@
+kind = "better"
+link = "/orders"
+
+[title]
+en = "Know early when your broker cannot trade it"
+el = "Μάθετε νωρίς όταν ο χρηματιστής σας δεν το υποστηρίζει"
+
+[body]
+en = "When you place an order, or the assistant suggests one, for something your portfolio's broker cannot trade, Stonks now says so at once instead of letting the order fail later."
+el = "Όταν βάζετε μια εντολή, ή ο βοηθός προτείνει μία, για κάτι που ο χρηματιστής του χαρτοφυλακίου σας δεν μπορεί να διαπραγματευτεί, το Stonks το λέει πλέον αμέσως, αντί να αποτύχει η εντολή αργότερα."

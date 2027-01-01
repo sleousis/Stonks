@@ -145,7 +145,7 @@ Run `uv run stonks db init` after every upgrade, before the first tick. It appli
 - **Timings.** The tick summary holds `timings`: seconds per phase (signals, portfolios, models, hooks) and per book. A real tick that runs longer than `[production] tick_budget_minutes` (10) sends one warning to the admin alerts. It never stops the tick.
 - **Settings.** Each `tick_runs` row stores `settings_hash`, the SHA-256 of the effective settings (TOML plus console overrides, secrets masked), and `settings_overrides_json`, the overrides in force. Two ticks with the same hash ran with the same settings.
 - **Construction.** Each `portfolio_runs` row stores the book's constructor and knob values. Portfolio > Portfolios shows the latest run's knobs and the ones that changed since the run before.
-- **P&L corrections.** When a later snapshot changes a past day's value (such as a rerun of that day), a `pnl_corrections` row records the old and new value, the writer and the time. The P&L reads the newest snapshot per day, so that day and the next recompute. Portfolio overview lists the corrected days. A fill that arrives late does not restate the days before it was booked yet: it shows on the day it is booked.
+- **P&L corrections.** When a later snapshot changes a past day's value (such as a rerun of that day), a `pnl_corrections` row records the old and new value, the writer and the time. The P&L reads the newest snapshot per day, so that day and the next recompute. Portfolio overview lists the corrected days. A split or dividend that reaches the lake after its ex-date also corrects a simulated book: each day from the ex-date to the night it is booked gets a `pnl_restatements` row with the old and new value, the cause, the ticker and the ex-date. The snapshots stay as they were, because the next run reads the book from them. A fill the broker reports late does not restate the day before it is booked.
 
 ### First run: the starter set
 
@@ -220,6 +220,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `plans`: the [regular investing](regular-investing.md) plans of the day: the deposit and the buys on a simulated portfolio, the list to buy by hand, or the order tickets at a broker. A date that has to wait for a running trading run stays open for the next one | close + 43 min | none |
 | `price_check`: held and signalled tickers against a second source (see Second-source price check) | close + 42 min | none |
 | `tick` | close + 45 min | 60 min |
+| `futures_roll`: marks each paper futures book on the day's closes and rolls or closes what is due (see [Futures](futures.md)). It skips while no portfolio has one | close + 50 min | none |
 | `report`: `reports/latest.html` next to the state DB | close + 90 min | none |
 | `health`: checks, and opens or clears the operational halt | every 4 hours | none |
 | `backup`: `[backup]` target and retention | 05:00 UTC daily | 120 min |
@@ -227,9 +228,10 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `restore_drill`: restore the newest copy from the bucket, or the newest local backup while off-machine backup is off, into a scratch folder, timed against the RTO. It runs when the last drill is 30 days old | Sunday 06:30 UTC | none |
 | `connections_sync`: broker connections whose sync is due | every 5 minutes | none |
 | `sample_check`: a random sample of stored prices, splits, dividends and statement values against a second source, both match rates stored, an alert to the admins under 99% or 97% (see [EDGAR](edgar.md#sample-check-against-a-second-source)). It runs when the last run is 28 days old and skips while `[production.sample_check]` is off | Sunday 07:30 UTC | none |
-| `trial_reruns`: every strategy on trial runs again over its days on trial with today's data. It counts no look, and a past day that revised data moved is kept with its old and new value (see [Strategies](strategies/README.md#checked-again-every-week)) | Saturday 09:00 UTC | none |
+| `trial_reruns`: every strategy on trial, and each approved one somebody follows on paper, runs again over its days since it went on trial with today's data. It counts no look, and a past day that revised data moved is kept with its old and new value (see [Strategies](strategies/README.md#checked-again-every-week)) | Saturday 09:00 UTC | none |
 | `record_timestamps`: an outside timestamp for the newest sealed entry of each record whose owner turned them on (see Declared and sealed records); skips while none has | every hour | none |
 | `exchange_checks`: ask each crypto exchange what its connected keys may do and read the EU register of crypto firms again, stop orders where needed and alert the owner ([crypto exchanges](design/crypto-exchanges.md)); skips with no exchange connection | every 6 hours | none |
+| `record_updates`: writes each public record again once after each month end, whatever its result (see [Public records](public-records.md)); skips while none is public | 06:00 UTC daily | none |
 | `broker_health`: probes each IB Gateway (see Live trading) | every 5 minutes | none |
 | `ibkr_reauth_reminder`: push to approve the weekly IBKR login | Sunday 18:00 New York | none |
 | `live_sod_check`: reconcile each live portfolio with its broker (see Live trading) | open - 60 min | none |
@@ -250,7 +252,7 @@ Run exactly one, as a long-lived process (systemd unit, Windows service, or the 
 | `controls_review`: remind the admins of the quarterly controls review until it is signed off (see [Controls review](#controls-review)) | Monday 08:00 UTC | none |
 | `lab_stalls`: alert the owner and the admins, once, of a lab job with no progress for 30 minutes (see [Lab governance](#lab-governance)) | every 10 minutes | none |
 | `platform_alerts`: send the platform monitor's warnings and a stale-backup warning to the admins, once per episode; skips with no monitor token or during a deploy ([monitoring.md](monitoring.md#alerts)) | every 5 minutes | none |
-| `data_plan_reminders`: tell the admins 30, 7 and 1 days before a data plan's recorded end date, once per mark (see [Data plan](#data-plan-end-date-and-licence)). It skips while no end date is set | 08:20 UTC | none |
+| `data_plan_reminders`: tell the admins 30, 7 and 1 days before a data plan's recorded end date, once per mark (see [Data plan](#data-plan-end-date)). It skips while no end date is set | 08:20 UTC | none |
 | `strategy_reviews`: alert the admins, once per due date, of an approved strategy due for its periodic review (see [Lab governance](#lab-governance)), and record the hash of artifacts stored before hashes were kept | 08:15 UTC | none |
 | `ingest_funds`: the holdings list of every fund held in any portfolio into `fund_holdings` (see [look-through](look-through.md)). Skips on the free EODHD plan and when no fund is held | Saturday 04:30 UTC | none |
 | `ingest_fx`: the exchange rates the portfolios need into `fx_rates` (see [tax](tax.md#fx-rates)). Skips while every holding is in its portfolio's base currency | 02:30 UTC | none |
@@ -863,12 +865,12 @@ systematic_share = 0.5
 min_systematic_tickers = 3
 ```
 
-### Data plan end date and licence
+### Data plan end date
 
-An admin records two things about each data plan under System, Settings, Data plan and disk (REQ-DATA-LOSS-5, REQ-DATA-GOV-4):
+An admin records two things about each data plan under System, Settings, Data plan and disk (REQ-DATA-LOSS-5, REQ-DATA-SRC-11):
 
 - **The day the plan ends** (`[ensure.plan_ends] eodhd = 2027-03-31`). The `data_plan_reminders` job tells every admin 30, 7 and 1 days before. A day missed while the PC was off still sends the reminder it falls under. Blank means the plan does not end.
-- **The licence class**, `personal` or `commercial` (`[sources.eodhd] licence`, shipped as `personal`, the same record the data sources list shows). The owner's personal EODHD plan serves the family install only (decision S4). The Settings page warns an admin, in the sign-up and data plan groups, while sign-up is not Closed, a source with a data plan is recorded as personal and someone signed in from a public internet address in the last 30 days. Sign-ins over Tailscale or the home network never count. Behind a proxy that hides the real address, the warning cannot see outside visitors.
+- **The kind of plan**, `personal` or `commercial` (`[sources.eodhd] licence`, shipped as `personal`, the same record the data sources list shows). It is a note for the admins and changes nothing. Stonks is for personal use only (decision LEAD37).
 
 ### Data that stops updating
 
@@ -1706,6 +1708,10 @@ uv run stonks record progress ID [--json] | reports ID   # the way to a full yea
 **Reports.** Declaring a record also seals when its reports come (after sessions 20, 60, 120 and 252), its quit rule and what its tests expect. The quit rule is `--stop-at-drop`, or the tightest limit its strategies' tests give. Each report compares the result with that expectation once, says keep, watch or stop, and is never changed. The trading run writes it, and the Going live page shows all four.
 
 **A full year.** `progress` counts the real-money sessions towards 252, names every session that was not sealed, and gives the share the broker check matched (99% needed) and the months checked against a statement. Paper sessions do not count.
+
+**After a restore.** A backup can be a day old, so a restore can lose sealed sessions. Each restore is noted once per record. The lost sessions count as missing, the next entry names them, and a lost session sealed again later carries "Rebuilt on" with the date for good.
+
+**Each month against the broker.** `stonks reconcile months --portfolio ID` and the Going live page say for each ended month: Checked against the broker, how many items differ, or that it waits for a statement. A deposit or withdrawal the portfolio never recorded differs too. If the money is the portfolio's, record it with `stonks cash-flows record`. If it is not, say so on the page or with `stonks reconcile not-mine MONTH KEY --portfolio ID`. That answer is kept for good.
 
 `verify` works out both layers of every entry again from the ledger and names the first session that was changed, removed, added or reordered. It cannot catch a chain the PC's owner rebuilt in full from an edited ledger. Outside timestamps close that gap.
 

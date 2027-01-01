@@ -27,6 +27,12 @@ an order: at most it suggests one, and you approve it in Approvals.
   saves a note by itself. Edit or delete notes in Assistant settings.
 - Know the date in your time zone, whether the main markets are open, and
   the base currency and tax region of the chat's portfolio.
+- Open beside a chart, a strategy, a lab run or a portfolio with Ask the
+  assistant. What the page is about goes along as a reference you can
+  remove. On a phone the assistant's own page opens instead.
+- Take a picture, a file or text another app shares, once Stonks is
+  installed on an Android phone or a Chromebook. It waits in a new chat
+  until you press Send. A share holds up to 10 files.
 - Read files you attach: text, CSV, Markdown, JSON, PDF and images, up to
   50 MB a file. A PDF is read as text; a scanned PDF is read with OCR when
   Tesseract is installed, and otherwise the chat says it could not read it.

@@ -1,7 +1,7 @@
 """The ``folder`` host: public files in a folder that a static web host
 serves (a mounted bucket, a synced folder, a web server's own directory).
 
-Each record has its own folder inside it. Every file is written beside the
+Each record and each person's count has its own folder inside it. Every file is written beside the
 old one first and then moved over it, so a reader never meets half a page.
 When a step fails the folder gets back what it held before: a publish that
 was refused leaves nothing public.
@@ -37,27 +37,26 @@ class FolderHost(PublicHost):
             raise PublicHostError("no folder for public files is set ([records.publish] folder)")
         return cls(Path(settings.folder).expanduser())
 
-    def put(self, slug: str, files: Mapping[str, bytes]) -> None:
-        for name in (slug, *files):
+    def put(self, folders: Mapping[str, Mapping[str, bytes]]) -> None:
+        for name in (*folders, *(n for files in folders.values() for n in files)):
             if not _SAFE.fullmatch(name):
                 raise PublicHostError(f"{name!r} is not a safe file name")
         if not self._root.is_dir():
             # never made here: a missing folder is an unmounted disk or a typo
             raise PublicHostError("the folder for public files does not exist")
-        target = self._root / slug
-        before: dict[str, bytes] = {}
+        before: dict[Path, dict[str, bytes]] = {}
         try:
-            target.mkdir(exist_ok=True)
-            before = {f.name: f.read_bytes() for f in target.iterdir() if f.is_file()}
-            for name, content in files.items():
-                (target / f"{name}.part").write_bytes(content)
-            for name in files:
-                os.replace(target / f"{name}.part", target / name)
-            for old in target.iterdir():
-                if old.is_file() and old.name not in files:
-                    old.unlink()
+            for slug, files in folders.items():
+                target = self._root / slug
+                before[target] = (
+                    {f.name: f.read_bytes() for f in target.iterdir() if f.is_file()}
+                    if target.is_dir()
+                    else {}
+                )
+                _write(target, files)
         except OSError as exc:
-            _put_back(target, before)
+            for target, held in before.items():
+                _put_back(target, held)
             # the raw error names a path on the server: for its log only
             _log.warning("records.publish_folder_failed", error=str(exc))
             raise PublicHostError(
@@ -65,11 +64,28 @@ class FolderHost(PublicHost):
             ) from exc
 
 
+def _write(target: Path, files: Mapping[str, bytes]) -> None:
+    if not files and not target.is_dir():
+        return
+    target.mkdir(exist_ok=True)
+    for name, content in files.items():
+        (target / f"{name}.part").write_bytes(content)
+    for name in files:
+        os.replace(target / f"{name}.part", target / name)
+    for old in target.iterdir():
+        if old.is_file() and old.name not in files:
+            old.unlink()
+    if not files:
+        target.rmdir()
+
+
 def _put_back(target: Path, before: Mapping[str, bytes]) -> None:
     """Give ``target`` the files it held, and take away what is new."""
     try:
         if not target.is_dir():
-            return
+            if not before:
+                return
+            target.mkdir()
         for f in target.iterdir():
             if f.is_file() and f.name not in before:
                 f.unlink()

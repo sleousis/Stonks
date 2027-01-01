@@ -118,3 +118,13 @@ def test_the_live_small_gate_carries_both(state):
     checks = {c.name: c for c in report.checks}
     assert checks["amount_yearly_cost"].passed is None
     assert checks["amount_whole_shares"].passed is None
+
+
+def test_a_separate_account_is_advised_and_never_blocks():
+    """REQ-LEAD-START-6: the account stays the trader's own choice."""
+    from stonks.production.live.amount_costs import separate_account_check
+
+    check = separate_account_check()
+    assert check.passed is None
+    assert "a broker account that only Stonks uses" in check.detail
+    assert "your choice" in check.detail

@@ -109,6 +109,21 @@ def _paper_value(state: SqliteState, portfolio_id: str) -> float | None:
     return float(rows[0]["total_value"]) if rows else None
 
 
+#: What the report advises about the account itself (REQ-LEAD-START-6,
+#: decision LEAD1). Stonks cannot see whether other money is in there.
+SEPARATE_ACCOUNT_ADVICE = (
+    "advice: use a broker account that only Stonks uses, so your own trades, deposits and"
+    " dividends never mix with this result. The account stays your choice"
+)
+
+
+def separate_account_check() -> GateCheck:
+    """The advice, shown at every move to ``live_small`` and never blocking."""
+    from stonks.production.live.gates import GateCheck
+
+    return GateCheck("separate_account", None, SEPARATE_ACCOUNT_ADVICE)
+
+
 def amount_checks(
     state: SqliteState,
     portfolio_id: str,

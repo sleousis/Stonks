@@ -14,6 +14,7 @@ from stonks.api.slow_reads import bounded
 from stonks.app.operations import HealthReportView
 from stonks.app.ownership import sees_all
 from stonks.app.price_checks import PriceCheckRunBody, PriceCheckRunView, PriceCheckView
+from stonks.app.records import RecordUpdatesView
 from stonks.app.reruns import RealMoneyRecordsView, RerunBody, TrialRerunsView
 from stonks.app.sample_checks import SampleCheckRunBody, SampleCheckRunView, SampleCheckView
 from stonks.auth import Permission
@@ -195,6 +196,19 @@ def run_trial_reruns(body: RerunBody, services: ServicesDep) -> TrialRerunsView:
     """The weekly rerun of each strategy on trial over its days on trial
     (REQ-LEAD-GAP-9). It counts no look and changes no strategy."""
     return services.reruns.trial_reruns(body.as_of)
+
+
+@report_router.post(
+    "/public-records/run",
+    response_model=RecordUpdatesView,
+    operation_id="runRecordUpdates",
+    dependencies=needs(Permission.OPERATIONS_RUN),
+)
+def run_record_updates(services: ServicesDep) -> RecordUpdatesView:
+    """The daily job of public records: each is written again once after
+    each month end, whatever its result, and the files of people who are
+    leaving go. It makes no record public (REQ-LEAD-PUB-7)."""
+    return services.records.update_published()
 
 
 #: The routers this module adds and their auth group (stonks.api.mounts).

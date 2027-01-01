@@ -17,7 +17,7 @@ session cookie (plus `X-CSRF-Token` on writes) or `Authorization: Bearer stk_...
 The Auth column names the permission a route checks (see `docs/security.md`).
 "sign-in" means any signed-in user.
 
-Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [console](#console-endpoints) · [controls review](#controls-review-endpoints) · [data rules](#data-rules-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [key locations](#key-locations-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [live-prices](#live-prices-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [operations](#operations-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [people](#people-endpoints) · [plans](#plans-endpoints) · [platform](#platform-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [raw trades](#raw-trades-endpoints) · [reconcile](#reconcile-endpoints) · [records](#records-endpoints) · [requests](#requests-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [today](#today-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints) · [whats-new](#whats-new-endpoints)
+Tags: [account](#account-endpoints) · [alerts](#alerts-endpoints) · [assistant](#assistant-endpoints) · [audit](#audit-endpoints) · [auth](#auth-endpoints) · [backups](#backups-endpoints) · [brokers](#brokers-endpoints) · [calendars](#calendars-endpoints) · [catalog](#catalog-endpoints) · [charts](#charts-endpoints) · [connections](#connections-endpoints) · [console](#console-endpoints) · [controls review](#controls-review-endpoints) · [data rules](#data-rules-endpoints) · [demo](#demo-endpoints) · [deploys](#deploys-endpoints) · [execution](#execution-endpoints) · [exports](#exports-endpoints) · [factors](#factors-endpoints) · [futures](#futures-endpoints) · [fx](#fx-endpoints) · [halts](#halts-endpoints) · [health](#health-endpoints) · [ingest](#ingest-endpoints) · [insights](#insights-endpoints) · [jobs](#jobs-endpoints) · [journal](#journal-endpoints) · [key locations](#key-locations-endpoints) · [lab](#lab-endpoints) · [lab-worker](#lab-worker-endpoints) · [live](#live-endpoints) · [live-prices](#live-prices-endpoints) · [market](#market-endpoints) · [model-versions](#model-versions-endpoints) · [notifications](#notifications-endpoints) · [onboarding](#onboarding-endpoints) · [operations](#operations-endpoints) · [options](#options-endpoints) · [orders](#orders-endpoints) · [people](#people-endpoints) · [plans](#plans-endpoints) · [platform](#platform-endpoints) · [pnl](#pnl-endpoints) · [portfolio](#portfolio-endpoints) · [price-alerts](#price-alerts-endpoints) · [push](#push-endpoints) · [raw trades](#raw-trades-endpoints) · [reconcile](#reconcile-endpoints) · [records](#records-endpoints) · [requests](#requests-endpoints) · [retirement-choices](#retirement-choices-endpoints) · [risk](#risk-endpoints) · [schedule](#schedule-endpoints) · [screener](#screener-endpoints) · [shadow](#shadow-endpoints) · [sources](#sources-endpoints) · [starter](#starter-endpoints) · [statement-imports](#statement-imports-endpoints) · [statements](#statements-endpoints) · [status](#status-endpoints) · [strategies](#strategies-endpoints) · [stream](#stream-endpoints) · [studio](#studio-endpoints) · [subscriptions](#subscriptions-endpoints) · [system-settings](#system-settings-endpoints) · [tax](#tax-endpoints) · [tca](#tca-endpoints) · [telegram](#telegram-endpoints) · [ticks](#ticks-endpoints) · [today](#today-endpoints) · [universes](#universes-endpoints) · [watchlists](#watchlists-endpoints) · [whats-new](#whats-new-endpoints)
 
 ## Conventions
 
@@ -488,6 +488,20 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/factors/values/jobs/{job_id}/result` | Get Factor Values Result | `data.read` |  | [FactorValuesView](#factorvaluesview) |
 | GET | `/api/factors/{factor_id}` | Get Factor | sign-in |  | [FactorView](#factorview) |
 
+## futures endpoints
+
+[Example with curl](https://sleousis.github.io/Stonks/examples.html#futures)
+
+| Method | Path | Summary | Auth | Request | Response |
+|--------|------|---------|------|---------|----------|
+| GET | `/api/futures/books/{portfolio_id}` | Get Book | sign-in |  | [FuturesBookView](#futuresbookview) |
+| POST | `/api/futures/books/{portfolio_id}` | Open Book | `portfolio.manage` | [FuturesBookOpen](#futuresbookopen) | [FuturesBookView](#futuresbookview) |
+| PUT | `/api/futures/books/{portfolio_id}/position` | Hold Future | `portfolio.manage` | [FuturesHold](#futureshold) | [FuturesBookView](#futuresbookview) |
+| GET | `/api/futures/contracts` | List Contracts | sign-in |  | [Page_FuturesContractView_](#page_futurescontractview_) |
+| POST | `/api/futures/contracts` | Store Contracts | `operations.run` | [FuturesContractsImport](#futurescontractsimport) | [FuturesStored](#futuresstored) |
+| POST | `/api/futures/prices` | Store Prices | `operations.run` | [FuturesPricesImport](#futurespricesimport) | [FuturesStored](#futuresstored) |
+| POST | `/api/futures/run` | Run Books | `operations.run` | [FuturesRunRequest](#futuresrunrequest) \| null | [FuturesRunView](#futuresrunview) |
+
 ## fx endpoints
 
 [Example with curl](https://sleousis.github.io/Stonks/examples.html#fx)
@@ -529,6 +543,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/health/live` | Liveness probe (process and hosted scheduler) | none |  | [ProbeView](#probeview) |
 | GET | `/api/health/price-check` | Latest Price Check | sign-in |  | [PriceCheckView](#pricecheckview) \| null |
 | POST | `/api/health/price-check/run` | Run Price Check | `operations.run` | [PriceCheckRunBody](#pricecheckrunbody) | [PriceCheckRunView](#pricecheckrunview) |
+| POST | `/api/health/public-records/run` | Run Record Updates | `operations.run` |  | [RecordUpdatesView](#recordupdatesview) |
 | GET | `/api/health/ready` | Readiness probe (state migrated, lake present) | none |  | [ProbeView](#probeview) |
 | POST | `/api/health/real-money-records/run` | Run Real Money Records | `operations.run` | [RerunBody](#rerunbody) | [RealMoneyRecordsView](#realmoneyrecordsview) |
 | GET | `/api/health/report` | Health Report | sign-in |  | [HealthReportView](#healthreportview) |
@@ -1020,6 +1035,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/records/publishing` | Get Publishing | `data.read` |  | [PublishingView](#publishingview) |
 | POST | `/api/records/publishing/checks` | Add Publish Check | `settings.manage` | [PublishCheckBody](#publishcheckbody) | [PublishingView](#publishingview) |
 | PUT | `/api/records/publishing/switch` | Set Publish Switch | `settings.manage` | [PublishSwitchBody](#publishswitchbody) | [PublishingView](#publishingview) |
+| POST | `/api/records/{record_id}/broker-months/not-mine` | Answer Flow | `portfolio.trade` | [NotMineBody](#notminebody) | [RecordView](#recordview) |
 | GET | `/api/records/{record_id}/public-files` | Preview Files | `data.read` |  | [PublicFilesView](#publicfilesview) |
 | POST | `/api/records/{record_id}/publish` | Publish Record | `records.publish` | [PublishBody](#publishbody) | [RecordView](#recordview) |
 | PUT | `/api/records/{record_id}/timestamps` | Set Timestamps | `portfolio.trade` | [RecordTimestampsBody](#recordtimestampsbody) | [RecordView](#recordview) |
@@ -2804,6 +2820,29 @@ One broker capability the portfolio needs (REQ-EXEC-BRK-18).
 | `real_money_books` | integer \| null | yes |  |
 | `trades_real_money` | boolean \| null | yes | Whether a trading run now sends real-money orders, through this broker or a portfolio's own. Null when that could not be read: treat it as real money. |
 
+### BrokerItemView
+
+One item of a month that does not match the broker's statement.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `broker` | number \| null | yes |  |
+| `can_answer` | boolean | yes |  |
+| `detail` | string | yes |  |
+| `key` | string | yes |  |
+| `kind` | "fill" \| "fee" \| "dividend" \| "cash_flow" | yes |  |
+| `ours` | number \| null | yes |  |
+
+### BrokerMonthView
+
+An ended month of a record against the broker's own statement.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `differences` | list[[BrokerItemView](#brokeritemview)] | yes |  |
+| `month` | string | yes |  |
+| `status` | "checked" \| "differs" \| "waiting" \| "no_statement" | yes |  |
+
 ### BrokerPreviewView
 
 What the broker says about the order. Nothing was sent.
@@ -2968,6 +3007,7 @@ Whether your account may buy the instruments with real money.
 | `end` | date | yes |  |
 | `filings` | list[[FilingEvent](#filingevent)] | no |  |
 | `held_in` | dict[str, list[[HeldIn](#heldin)]] | no |  |
+| `not_refreshed` | list["earnings" \| "dividends" \| "economic"] | no |  |
 | `refreshed_at` | date-time \| null | no |  |
 | `scope` | "all" \| "holdings" \| "watchlists" \| "tickers" | yes |  |
 | `stale` | boolean | no |  |
@@ -5340,11 +5380,11 @@ One month of a portfolio's orders by order type (REQ-EXEC-TCA-3).
 
 ### ExpectationView
 
-What the tests expected at the move to real money, frozen then.
+What the tests expected at the move to real money, frozen then. For a paper record, what the newest tests expect, not frozen.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `created_at` | string | yes |  |
+| `created_at` | string \| null | yes |  |
 | `drag_annual` | number \| null | yes |  |
 | `first_day` | date | yes |  |
 | `missing` | list[string] | no |  |
@@ -6187,6 +6227,143 @@ A held fund that was split into what it holds.
 | `listed` | number | yes | Share of the fund its list explains. |
 | `measured` | number | yes | Share of the fund in companies with prices here. |
 | `stale` | boolean | yes | The list is more than 120 days old. |
+
+### FuturesAlertView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `day` | date | yes |  |
+| `detail` | string | yes |  |
+| `symbol` | string | yes |  |
+
+### FuturesBookOpen
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `cash` | number | yes | Paper money, in the portfolio's base currency. |
+
+### FuturesBookView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `alerts` | list[[FuturesAlertView](#futuresalertview)] | yes | Rolls that did not finish, newest first. |
+| `currency` | string | yes |  |
+| `fills` | list[[FuturesFillView](#futuresfillview)] | yes | Newest first, at most 50. |
+| `last_day` | date \| null | yes |  |
+| `notes` | list[string] | no | What the sizing changed. |
+| `portfolio_id` | string | yes |  |
+| `positions` | list[[FuturesPositionView](#futurespositionview)] | yes |  |
+| `roll_cost` | number | yes |  |
+| `start_cash` | number | yes |  |
+| `trade_cost` | number | yes |  |
+| `value` | number | yes | Paper money after the last mark, apart from the portfolio. |
+
+### FuturesContractBody
+
+One dated contract. What is left out stays as stored, and a contract with a missing field other than the margin gets no price.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `asset_class` | "equity" \| "crypto" \| "commodity" \| "bond" | no |  |
+| `currency` | string \| null | no |  |
+| `exchange` | string \| null | no |  |
+| `first_notice` | date \| null | no |  |
+| `initial_margin` | number \| null | no |  |
+| `last_trade` | date \| null | no |  |
+| `multiplier` | number \| null | no |  |
+| `root` | string | yes |  |
+| `session` | string \| null | no | Its exchange calendar, for example CMES. |
+| `settlement` | "cash" \| "physical" \| null | no |  |
+| `symbol` | string | yes |  |
+| `tick_size` | number \| null | no |  |
+
+### FuturesContractView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `asset_class` | "equity" \| "crypto" \| "commodity" \| "bond" | no |  |
+| `currency` | string \| null | no |  |
+| `exchange` | string \| null | no |  |
+| `first_notice` | date \| null | no |  |
+| `initial_margin` | number \| null | no |  |
+| `last_trade` | date \| null | no |  |
+| `missing` | list[string] | yes | What must be known before it gets a price. |
+| `multiplier` | number \| null | no |  |
+| `root` | string | yes |  |
+| `session` | string \| null | no | Its exchange calendar, for example CMES. |
+| `settlement` | "cash" \| "physical" \| null | no |  |
+| `symbol` | string | yes |  |
+| `tick_size` | number \| null | no |  |
+
+### FuturesContractsImport
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `contracts` | list[[FuturesContractBody](#futurescontractbody)] | yes |  |
+
+### FuturesFillView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `cost` | number | yes | In the book's currency. |
+| `day` | date | yes |  |
+| `kind` | "trade" \| "roll" | yes |  |
+| `price` | number | yes |  |
+| `quantity` | integer | yes |  |
+| `symbol` | string | yes |  |
+
+### FuturesHold
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `symbol` | string | yes |  |
+| `weight` | number | yes | Share of the book as full contract value. 0 closes, below 0 is short. |
+
+### FuturesPositionView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `last_price` | number | yes |  |
+| `quantity` | integer | yes |  |
+| `symbol` | string | yes |  |
+
+### FuturesPrice
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `close` | number | yes |  |
+| `day` | date | yes |  |
+| `symbol` | string | yes |  |
+
+### FuturesPricesImport
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `prices` | list[[FuturesPrice](#futuresprice)] | yes |  |
+
+### FuturesRunRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date \| null | no |  |
+
+### FuturesRunView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `alerts_sent` | integer | yes |  |
+| `as_of` | date | yes |  |
+| `books` | integer | yes |  |
+| `broken` | integer | yes |  |
+| `closed` | integer | yes |  |
+| `failed` | integer | yes |  |
+| `rolled` | integer | yes |  |
+
+### FuturesStored
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `stored` | integer | yes |  |
 
 ### FxConversionSettings
 
@@ -8165,6 +8342,7 @@ Who sees the install's live prices (REQ-LEAD-LIVE-9).
 | `first_day` | date \| null | yes |  |
 | `gap_months` | list[[GapMonthView](#gapmonthview)] | no |  |
 | `gap_sentence` | string | yes |  |
+| `money` | "real_money" \| "paper" | no |  |
 | `phrase` | "on_track" \| "below_test" \| "too_early" | yes |  |
 | `phrase_reason` | string | yes |  |
 | `phrase_words` | string | yes |  |
@@ -8957,6 +9135,10 @@ Which metrics to measure over the candidates of ``spec``.
 | `ttftP50Ms` | number \| null | no |  |
 | `turns` | integer | yes |  |
 | `unverifiedShare` | number \| null | no |  |
+| `warmAnswers` | integer | no |  |
+| `warmOnGoal` | boolean \| null | no |  |
+| `warmTtftP50Ms` | number \| null | no |  |
+| `warmTtftP95Ms` | number \| null | no |  |
 
 ### MfaCodeRequest
 
@@ -9278,6 +9460,13 @@ A holding no ticker maps to (a synced account's fund Stonks does not know), coun
 |-------|------|----------|-------------|
 | `symbol` | string | yes | The broker's symbol. |
 | `value` | number | yes | Market value, in the `currency` of the answer. |
+
+### NotMineBody
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `key` | string | yes |  |
+| `month` | string | yes |  |
 
 ### NoteRequest
 
@@ -10163,6 +10352,15 @@ A step Stonks cannot see, ticked by the portfolio's owner (REQ-LEAD-START-2).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[FailedDeliveryView](#faileddeliveryview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_FuturesContractView_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[FuturesContractView](#futurescontractview)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
@@ -11815,13 +12013,16 @@ A past day whose value changed after it was first recorded: that day and the nex
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `cause` | "split" \| "dividend" \| null | no |  |
 | `change` | number | yes |  |
 | `day` | date | yes |  |
+| `event_date` | date \| null | no |  |
 | `new_value` | number | yes | In the `currency` of the series. |
 | `previous_value` | number | yes | In the `currency` of the series. |
 | `recorded_at` | date-time | yes |  |
 | `source` | string | yes |  |
 | `tick_id` | string \| null | no |  |
+| `ticker` | string \| null | no |  |
 
 ### PnlCostSplitView
 
@@ -12704,6 +12905,7 @@ The exact files that would be public. Nothing is public yet.
 | `changed_at` | string | yes |  |
 | `label` | string | yes |  |
 | `public` | boolean | yes |  |
+| `updated_at` | string | yes |  |
 
 ### PublishBlockerView
 
@@ -13393,6 +13595,13 @@ Where one person stands on the way to real money.
 | `total_cost` | number | yes |  |
 | `turnover` | number | yes | Traded value over the book's value. |
 
+### RebuiltSessionView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `rebuilt_on` | date | yes |  |
+| `session` | date | yes |  |
+
 ### RecheckRequest
 
 | Field | Type | Required | Description |
@@ -13474,6 +13683,7 @@ How far the record is from a full year (REQ-LEAD-PROOF-1).
 | `gaps` | list[string] | yes |  |
 | `months` | integer | yes |  |
 | `months_checked` | integer | yes |  |
+| `rebuilt` | list[[RebuiltSessionView](#rebuiltsessionview)] | yes |  |
 | `reconciled` | integer | yes |  |
 | `reconciled_needed_pct` | number | yes |  |
 | `reconciled_pct` | number \| null | yes |  |
@@ -13516,10 +13726,23 @@ How far the record is from a full year (REQ-LEAD-PROOF-1).
 | `stamped_at` | string \| null | yes |  |
 | `stamped_seq` | integer \| null | yes |  |
 
+### RecordUpdatesView
+
+One run of the monthly update of public records.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `failed` | integer | yes |  |
+| `reason` | string \| null | yes |  |
+| `taken_down` | integer | yes |  |
+| `updated` | integer | yes |  |
+| `waiting` | integer | yes |  |
+
 ### RecordView
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `broker_months` | list[[BrokerMonthView](#brokermonthview)] | yes |  |
 | `declared_on` | date | yes |  |
 | `id` | string | yes |  |
 | `name` | string | yes |  |
@@ -16440,7 +16663,6 @@ Every connection of the caller synced at once (REQ-API-ERR-10): ``ok`` holds eac
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[SystemSettingView](#systemsettingview)] | yes |  |
-| `licence_warning` | list[string] | no | REQ-DATA-GOV-4: the data sources, in words, recorded as a personal licence while sign-up is not closed and people reach the install from the internet. Empty: no warning. |
 
 ### TaskRunView
 

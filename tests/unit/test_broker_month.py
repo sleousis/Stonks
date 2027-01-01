@@ -17,7 +17,9 @@ from stonks.production.live.broker_month import (
     LedgerFlow,
     MonthLedger,
     MonthTolerances,
+    can_answer,
     compare_month,
+    flow_key,
     month_label,
 )
 
@@ -153,7 +155,8 @@ def test_dividends_and_cash_flows_that_differ_are_counted():
         flows=[LedgerFlow(date(2026, 2, 3), 5000.0)],
     )
     out = compare_month(FEB, [s], book, TOL)
-    assert sorted(d.kind for d in out.differences) == ["cash_flow", "dividend"]
+    # the 5,000 the statement never listed, and the 4,000 the book never recorded
+    assert sorted(d.kind for d in out.differences) == ["cash_flow", "cash_flow", "dividend"]
     dividend = next(d for d in out.differences if d.kind == "dividend")
     assert (dividend.ours, dividend.broker) == (2.5, 2.0)
 
@@ -207,10 +210,34 @@ def test_the_owners_own_trades_dividends_and_deposits_are_left_out():
     hand = StatementExecution(exec_id="h1", quantity=5.0, symbol="MSFT", trade_date=FEB, cash=-1)
     s = statement([execution(), hand], [dividend_paid(symbol="MSFT"), deposit(), deposit(99.0)])
     book = ledger([fill()], flows=[LedgerFlow(date(2026, 2, 3), 5000.0)])
-    out = compare_month(FEB, [s], book, TOL)
+    key = flow_key(date(2026, 2, 3), 99.0, "USD")
+    out = compare_month(FEB, [s], replace(book, not_ours=frozenset({key})), TOL)
     assert out.status == "checked", out.differences
     assert out.compared["dividends"] == 0
     assert out.unclaimed_flows == 1  # the 99 is shown, never hidden
+
+
+@pytest.mark.parametrize(("amount", "word"), [(99.0, "deposit"), (-99.0, "withdrawal")])
+def test_a_deposit_the_portfolio_never_recorded_differs_until_its_owner_answers(amount, word):
+    s, book = matching()
+    s = replace(s, cash=(*s.cash, deposit(amount), deposit(amount)))
+    out = compare_month(FEB, [s], book, TOL)
+    assert out.status == "differs" and out.unclaimed_flows == 2
+    assert all(can_answer(d) and f"a {word} of 99" in d.detail for d in out.differences)
+    first, second = (d.key for d in out.differences)
+    assert first != second  # two equal payments need two answers
+    one = compare_month(FEB, [s], replace(book, not_ours=frozenset({first})), TOL)
+    assert month_label(one) == "1 item differs from the broker's statement"
+    both = replace(book, not_ours=frozenset({first, second}))
+    assert compare_month(FEB, [s], both, TOL).status == "checked"
+
+
+def test_only_a_statement_deposit_can_be_somebody_elses():
+    s, book = matching()
+    late = ledger([fill(price=101.0)], book.dividends, [LedgerFlow(date(2026, 2, 3), 7.0)])
+    items = compare_month(FEB, [s], late, TOL).differences
+    assert [can_answer(d) for d in items if d.kind == "fill"] == [False]
+    assert [d.key for d in items if can_answer(d)] == [flow_key(date(2026, 2, 3), 5000.0, "USD")]
 
 
 def test_items_of_other_months_are_not_compared():

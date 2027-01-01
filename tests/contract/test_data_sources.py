@@ -40,6 +40,7 @@ from tests.contract.sources.kit import (
     capabilities,
     case_for,
     declared_row,
+    may_be_none,
     overridden,
     rows_of,
     serves,
@@ -142,7 +143,7 @@ def test_a_failed_request_is_never_an_empty_answer(source_id: str, method: str, 
 def test_an_empty_answer_is_no_rows(source_id: str, method: str) -> None:
     case = case_for(source_id)
     answer = ask(case.make("empty"), case, method)
-    assert answer is not None
+    assert answer is not None or may_be_none(method)
     if isinstance(answer, pd.DataFrame):
         assert answer.empty
     if isinstance(answer, list):

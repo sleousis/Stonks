@@ -89,6 +89,8 @@ describe('BreadthCard', () => {
     expect(text).toContain('Heavy selling days');
     expect(text).toContain('Down days on heavy volume on SPY');
     expect(text).toContain('Measured over the S&P 500.');
+    // what the day in the corner means (REQ-UNIV-XC-12)
+    expect(text).toContain("Days are the exchange's own dates.");
     // Never our storage word (FR-18).
     expect(text).not.toContain('lake');
     expect(text).not.toContain('Updating now');

@@ -44,7 +44,6 @@ from stonks.config_overrides import (
     find_setting,
     read_value,
 )
-from stonks.core.clock import SYSTEM_CLOCK
 from stonks.logging import get_logger
 
 _log = get_logger("stonks.app.system_settings")
@@ -105,12 +104,6 @@ _CHOICES: dict[str, list[str]] = {
 
 class SystemSettingsView(BaseModel):
     items: list[SystemSettingView]
-    licence_warning: list[str] = Field(
-        default_factory=list,
-        description="REQ-DATA-GOV-4: the data sources, in words, recorded as a personal "
-        "licence while sign-up is not closed and people reach the install from the internet. "
-        "Empty: no warning.",
-    )
 
 
 class SystemSettingChange(BaseModel):
@@ -153,26 +146,6 @@ class SystemSettingsService:
                 ).model_copy(update={"choices": choices.get(entry.key)})
                 for entry in editable_settings(base)
             ],
-            licence_warning=self._licence_warning(effective),
-        )
-
-    def _licence_warning(self, effective: Any) -> list[str]:
-        """REQ-DATA-GOV-4 (Owner S4): a personal data plan serves the family
-        install only. Never fails the page."""
-        from stonks.ingest.data_plan import (
-            licence_warning,
-            plan_licences,
-            reachable_from_internet,
-        )
-
-        try:
-            with self._ctx.state() as state:
-                reachable = reachable_from_internet(state, SYSTEM_CLOCK.now())
-        except Exception as exc:
-            _log.warning("system_settings.reach_unknown", error=str(exc))
-            return []
-        return licence_warning(
-            effective.accounts.signup.mode, plan_licences(effective), reachable=reachable
         )
 
     def _universe_ids(self) -> list[str]:

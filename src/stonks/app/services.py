@@ -41,6 +41,7 @@ from stonks.app.factors import FactorService
 from stonks.app.filed_accounts import FiledAccountsService
 from stonks.app.filing_reviews import FilingReviewService
 from stonks.app.filing_text import FilingTextService
+from stonks.app.futures import FuturesService
 from stonks.app.http_metrics import HttpMetrics
 from stonks.app.ideas_recheck import IdeasRecheckService
 from stonks.app.indices import IndexService
@@ -331,6 +332,7 @@ class Services:
     price_alerts: PriceAlertService
     plans: PlanService
     buyable: BuyableService
+    futures: FuturesService
     retirement_choices: RetirementChoiceService
     ingest: IngestService
     ticks: TickService
@@ -556,6 +558,7 @@ class Services:
             price_alerts=PriceAlertService(context, runner=runner),
             plans=PlanService(context),
             buyable=BuyableService(context),
+            futures=FuturesService(context, runner),
             retirement_choices=RetirementChoiceService(context),
             ingest=IngestService(context, runner, after_prices=market.refresh_breadth),
             ticks=TickService(context, orders, runner),

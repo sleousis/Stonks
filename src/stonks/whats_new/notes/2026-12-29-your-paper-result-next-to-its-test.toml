@@ -1,0 +1,10 @@
+kind = "new"
+link = "/strategies"
+
+[title]
+en = "Your paper result next to its test"
+el = "Το εικονικό σας αποτέλεσμα δίπλα στη δοκιμή του"
+
+[body]
+en = "Follow a strategy on paper and its Results tab now draws your own result next to what its test did over the same days. One sentence says how far apart they are."
+el = "Ακολουθήστε μια στρατηγική εικονικά και η καρτέλα Αποτελέσματα δείχνει πλέον το δικό σας αποτέλεσμα δίπλα σε αυτό που έκανε η δοκιμή της τις ίδιες μέρες. Μία πρόταση λέει πόσο απέχουν."

@@ -559,8 +559,8 @@ def _disk_gb_refused(value: float) -> str | None:
     return None if 5 <= value < math.inf else "Pick 5 GB or more."
 
 
-#: The data plan (REQ-DATA-LOSS-5, REQ-DATA-GOV-4): its end date, for the
-#: admins' reminders, and its licence class. Read on every run. And the
+#: The data plan (REQ-DATA-LOSS-5, REQ-DATA-SRC-11): its end date, for the
+#: admins' reminders, and its kind, a note only. Read on every run. And the
 #: free disk floor (REQ-OPS-HLT-9, REQ-DATA-BF-15), read by every health
 #: check and before every backfill batch.
 _DATA: tuple[EditableSetting, ...] = (
@@ -574,9 +574,8 @@ _DATA: tuple[EditableSetting, ...] = (
     EditableSetting(
         "sources.eodhd.licence",
         "data",
-        "EODHD licence",
-        "A personal plan serves your family only. A commercial plan may serve other people. "
-        "Settings warn you when sign-up is open on a personal plan.",
+        "EODHD plan",
+        "The kind of plan you have. This is a note for admins and changes nothing.",
     ),
     EditableSetting(
         "production.health.min_free_disk_pct",

@@ -550,7 +550,7 @@ class OrderDraftService:
                     )
                 self._paper_until_soak(state, pid)
                 # the instrument check a manual order runs first (CHAT-SAFE-11)
-                why = self._manual.scope_refusal(
+                why = self._manual.instrument_refusal(
                     principal, pid, body.ticker, body.side, body.quantity
                 )
                 if why is not None:

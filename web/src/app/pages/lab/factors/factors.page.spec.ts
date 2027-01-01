@@ -143,6 +143,24 @@ describe('FactorsPage', () => {
     expect(setSelect.value).toBe('fundamentals');
   });
 
+  it('shows loading first, and what to do when nothing matches (REQ-UNIV-XC-11)', async () => {
+    const fresh = TestBed.createComponent(FactorsPage);
+    fresh.detectChanges();
+    const page: HTMLElement = fresh.nativeElement;
+    expect(page.querySelector('app-loading-state')!.textContent).toContain(
+      'Loading the factor library',
+    );
+    await settle();
+    fresh.detectChanges();
+    const search = page.querySelector<HTMLInputElement>('#factor-search')!;
+    search.value = 'no such factor';
+    search.dispatchEvent(new Event('input'));
+    fresh.detectChanges();
+    const empty = page.querySelector('app-empty-state')!.textContent!;
+    expect(empty).toContain('No factor matches');
+    expect(empty).toContain('write a formula of your own');
+  });
+
   it('shows an error with retry when the library fails to load', async () => {
     status = 500;
     fixture.componentRef.setInput('set', 'classic');

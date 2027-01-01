@@ -507,6 +507,27 @@ def in_process_plans(ctx: RunContext) -> JobOutcome:
     return JobOutcome("succeeded", out.as_dict())
 
 
+@IN_PROCESS_ACTIONS.register("futures_roll")
+def in_process_futures_roll(ctx: RunContext) -> JobOutcome:
+    """Paper futures marked and rolled on the server's lake (REQ-LEAD-FUT-4)."""
+    from stonks.scheduling.local import futures_outcome, no_futures_book
+
+    services = _executor(ctx).services
+    skip = no_futures_book(services.context.settings)
+    if skip is not None:
+        return skip
+    return futures_outcome(services.futures.run(as_of=ctx.fire.as_of).as_dict())
+
+
+@IN_PROCESS_ACTIONS.register("record_updates")
+def in_process_record_updates(ctx: RunContext) -> JobOutcome:
+    """Each public record written again after a month end (REQ-LEAD-PUB-7)."""
+    from stonks.scheduling.local import record_updates_outcome
+
+    view = _executor(ctx).services.records.update_published()
+    return record_updates_outcome(view.model_dump(mode="json"))
+
+
 @IN_PROCESS_ACTIONS.register("record_timestamps")
 def in_process_record_timestamps(ctx: RunContext) -> JobOutcome:
     """Outside timestamps of sealed records on the server's state file

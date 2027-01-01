@@ -201,6 +201,22 @@ def test_a_rerun_the_server_refuses_fails_at_once(settings, api_executor):
         ctx.executor.execute(ctx)
 
 
+def test_the_update_of_public_records_runs_through_the_server(settings, api_executor):
+    ctx, _ = _ctx(settings, api_executor, "record_updates", date(2026, 3, 21))
+    out = api_executor.execute(ctx)
+    assert (out.status, out.detail) == ("skipped", {"reason": "no record is public"})
+
+
+def test_an_update_that_failed_is_a_failed_run():
+    from stonks.scheduling.local import record_updates_outcome
+
+    view = {"updated": 1, "failed": 1, "taken_down": 0, "waiting": 0, "reason": None}
+    assert record_updates_outcome(view).status == "failed"
+    assert record_updates_outcome({**view, "failed": 0}).status == "succeeded"
+    off = record_updates_outcome({**view, "updated": 0, "failed": 0, "reason": "off"})
+    assert off.status == "skipped" and off.detail["reason"] == "off"
+
+
 # ---- in_process backend ------------------------------------------------------------------
 
 

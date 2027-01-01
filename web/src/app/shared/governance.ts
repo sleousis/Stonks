@@ -86,24 +86,27 @@ interface BookRef {
 const REAL_MONEY_STAGES: ReadonlySet<string> = new Set(['live_small', 'live_scale']);
 
 /**
- * The caller's real-money portfolios that trade `strategyId`, once each:
- * the strategy page draws each one's record next to its test
- * (REQ-LEAD-GAP-2). Alerts-only follows and portfolios missing from
- * `books` are left out.
+ * The caller's portfolios that trade `strategyId`, once each, real money
+ * first: the strategy page draws each one's result next to its test, on
+ * paper too (REQ-LEAD-GAP-2). Alerts-only follows and portfolios missing
+ * from `books` are left out.
  */
 export function recordBooks(
   strategyId: string,
   follows: readonly FollowRef[],
   books: readonly BookRef[],
 ): { id: string; name: string }[] {
-  const out: { id: string; name: string }[] = [];
-  for (const f of follows) {
-    if (f.strategy_id !== strategyId || !f.portfolio_id || f.mode === 'notify') continue;
-    if (out.some((b) => b.id === f.portfolio_id)) continue;
-    const p = books.find((b) => b.id === f.portfolio_id);
-    if (p && REAL_MONEY_STAGES.has(p.live_stage ?? '')) out.push({ id: p.id, name: p.name });
-  }
-  return out;
+  const trading = new Set(
+    follows
+      .filter((f) => f.strategy_id === strategyId && f.mode !== 'notify')
+      .map((f) => f.portfolio_id),
+  );
+  const mine = books.filter((b) => trading.has(b.id));
+  const real = (b: BookRef) => REAL_MONEY_STAGES.has(b.live_stage ?? '');
+  return [...mine.filter(real), ...mine.filter((b) => !real(b))].map(({ id, name }) => ({
+    id,
+    name,
+  }));
 }
 
 /**

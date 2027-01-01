@@ -1,0 +1,10 @@
+kind = "new"
+link = "/assistant"
+
+[title]
+en = "Share a screenshot with the assistant"
+el = "Μοιραστείτε ένα στιγμιότυπο με τον βοηθό"
+
+[body]
+en = "With Stonks installed on an Android phone, you can share a picture or a file from another app straight into a new chat. Nothing is sent until you press Send."
+el = "Με το Stonks εγκατεστημένο σε κινητό Android, μπορείτε να μοιραστείτε μια εικόνα ή ένα αρχείο από άλλη εφαρμογή απευθείας σε νέα συνομιλία. Τίποτα δεν στέλνεται πριν πατήσετε Αποστολή."

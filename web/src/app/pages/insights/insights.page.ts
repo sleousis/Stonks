@@ -45,6 +45,7 @@ import { LeftOutNote, STALE_FIGURES, STALE_RATE, StaleNote } from '../../shared/
 import { HelpTip } from '../../shared/ui/help-tip';
 import { MonthlyReturns } from '../../shared/ui/monthly-returns';
 import { ExportButton } from '../../shared/ui/export-button';
+import { AskAssistant } from '../../shared/ui/ask-assistant';
 import { PageHeader } from '../../shared/ui/page-header';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { UnconfirmedCash } from '../../shared/ui/unconfirmed-cash';
@@ -63,6 +64,14 @@ const HISTORY_PAGE = 20;
 const ALL_OF_IT = 0.995;
 
 /** Who changed a past day (REQ-PORT-PNL-19). */
+/** A split or dividend that reached Stonks after its ex-date (REQ-PORT-PNL-19). */
+const CORRECTION_CAUSES: Record<NonNullable<PnlCorrectionView['cause']>, string> = {
+  split: msg('{day}: {before} became {after} (a split of {ticker} on {date} that arrived late).'),
+  dividend: msg(
+    '{day}: {before} became {after} (a dividend of {ticker} on {date} that arrived late).',
+  ),
+};
+
 const CORRECTION_SOURCES: Record<string, string> = {
   tick: msg('a trading run'),
   sync: msg('a broker sync'),
@@ -131,6 +140,7 @@ const SHADES = [
   selector: 'app-insights-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AskAssistant,
     GuardedSection,
     BrokerSyncNote,
     BookStamp,
@@ -169,6 +179,7 @@ export class InsightsPage {
 
   /** Real money: the headline figure turns brass. */
   protected readonly live = this.portfolioCtx.live;
+  protected readonly askedBook = this.portfolioCtx.current;
   protected readonly canSeeTotals = computed(() => this.session.can('portfolio.totals'));
 
   /** With no portfolio at all (UX-13) nothing asks for one. */
@@ -355,6 +366,15 @@ export class InsightsPage {
   );
   /** "4 Dec: 10,110.00 became 10,105.00 (a trading run)." */
   protected correctionLine(fix: PnlCorrectionView): string {
+    if (fix.cause && fix.ticker && fix.event_date) {
+      return t(CORRECTION_CAUSES[fix.cause], {
+        day: formatDate(fix.day),
+        before: this.money(fix.previous_value),
+        after: this.money(fix.new_value),
+        ticker: fix.ticker,
+        date: formatDate(fix.event_date),
+      });
+    }
     const values = {
       day: formatDate(fix.day),
       before: this.money(fix.previous_value),

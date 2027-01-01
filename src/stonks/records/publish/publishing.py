@@ -8,34 +8,54 @@ owner in, with a fresh second factor in a browser session
 - :func:`publish_record` publishes only files whose hash is the one the
   owner was shown. A session sealed in between changes the hash, and the
   owner looks again;
-- :func:`withdraw_record` works while publishing is off for the install.
+- :func:`withdraw_record` works while publishing is off for the install;
+- :func:`update_published` writes every public record again after a month
+  end, whatever its result (REQ-LEAD-PUB-7). The owner agreed to that when
+  they published. It never makes a record public, and it takes down what a
+  person who is leaving Stonks had public.
 
-Each publish and withdraw is a row of ``record_publications``, kept for
-good, written together with the files or not at all.
+Each publish and withdraw is a row of ``record_publications`` and each
+update a row of ``record_publication_updates``, kept for good, written
+together with the files or not at all.
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, Literal
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now
+from stonks.logging import get_logger
 from stonks.records.publish.files import (
+    PERSON_FOLDER,
     IndexLine,
+    PublicFile,
     PublicFiles,
+    person_files,
     published_files,
     withdrawn_files,
 )
 from stonks.records.publish.gate import index_line_allowed, publishing_open
 from stonks.records.publish.hosts import PublicHost, PublicHostError, build_host
 from stonks.records.publish.page import page_words
+from stonks.records.publish.person import PersonRecords, person_folder, person_records
 from stonks.records.publish.privacy import check_label, privacy_problems, private_words
-from stonks.records.seal import Record, RecordError, canonical, get_record, list_entries
+from stonks.records.seal import (
+    Record,
+    RecordError,
+    canonical,
+    get_record,
+    list_entries,
+    list_records,
+)
 from stonks.records.settings import PublishSettings
 from stonks.records.timestamps import outside_timestamps_on
 from stonks.store.state import SqliteState
+
+_log = get_logger("stonks.records.publish")
 
 #: The comparison index of a record in percent, for its sessions.
 IndexLoader = Callable[[Record, list[str]], IndexLine | None]
@@ -50,6 +70,10 @@ class Publication:
     address: str
     actor: str
     created_at: str
+    #: The day the public files were last written.
+    updated_at: str
+    #: How many files are public.
+    files: int
 
     @property
     def public(self) -> bool:
@@ -71,6 +95,10 @@ def publication(state: SqliteState, record_id: str) -> Publication | None:
     if not rows:
         return None
     r = rows[0]
+    updated = state.sql(
+        "SELECT MAX(created_at) AS at FROM record_publication_updates WHERE record_id = ?",
+        [record_id],
+    )[0]["at"]
     return Publication(
         record_id=r["record_id"],
         action=r["action"],
@@ -79,6 +107,8 @@ def publication(state: SqliteState, record_id: str) -> Publication | None:
         address=r["address"],
         actor=r["actor"],
         created_at=r["created_at"],
+        updated_at=max(r["created_at"], updated or ""),
+        files=len(json.loads(r["files_json"])),
     )
 
 
@@ -103,15 +133,28 @@ def _stamps(state: SqliteState, record_id: str) -> list[dict[str, Any]]:
     return list(out.values())
 
 
-def _files(state: SqliteState, record: Record, label: str, index: IndexLine | None) -> PublicFiles:
+def _labels(state: SqliteState) -> dict[str, str | None]:
+    """The label of each public record, ``None`` for a withdrawn one."""
+    return {
+        r["record_id"]: r["label"] if r["action"] == "publish" else None
+        for r in state.sql("SELECT record_id, action, label FROM record_publications ORDER BY id")
+    }
+
+
+def _files(
+    state: SqliteState, record: Record, label: str, index: IndexLine | None, today: date
+) -> PublicFiles:
     entries = [{**e.public, "public_hash": e.public_hash} for e in list_entries(state, record.id)]
     if not entries or entries[0].get("v") == 1:
         raise RecordError(
             "this record was declared before records could be published, and its declaration"
             " names a ticker: declare a new record to publish"
         )
+    person = person_records(state, record, {**_labels(state), record.id: label}, today=today)
     try:
-        return published_files(label, entries, _stamps(state, record.id), index=index)
+        return published_files(
+            label, entries, _stamps(state, record.id), person=person, index=index
+        )
     except ValueError as exc:
         raise RecordError(f"the sealed entries do not check out: {exc}") from exc
 
@@ -123,6 +166,7 @@ def preview_files(
     settings: PublishSettings,
     *,
     index: IndexLoader | None = None,
+    clock: Clock = SYSTEM_CLOCK,
 ) -> PublicFiles:
     """The exact files that would be public, checked for anything private.
     The index line is built only once the data vendor's agreement is on
@@ -131,7 +175,7 @@ def preview_files(
     label = check_label(label)
     sessions = sorted({e.session for e in list_entries(state, record_id) if e.kind == "session"})
     line = index(record, sessions) if index is not None and index_line_allowed(state) else None
-    files = _files(state, record, label, line)
+    files = _files(state, record, label, line, _today(clock))
     words = private_words(state, record)
     problems = privacy_problems(files, words, own_words=page_words())
     if settings.base_url and _named(settings.base_url, words.words["a name"]):
@@ -139,6 +183,10 @@ def preview_files(
     if problems:
         raise RecordError("the files hold something private: " + ", ".join(problems))
     return files
+
+
+def _today(clock: Clock) -> date:
+    return date.fromisoformat(iso_now(clock)[:10])
 
 
 def _named(address: str, names: frozenset[str]) -> bool:
@@ -165,7 +213,7 @@ def publish_record(
         raise RecordError("turn outside timestamps on for this record first")
     if not _stamps(state, record_id):
         raise RecordError("the record has no outside timestamp yet: wait for the first one")
-    files = preview_files(state, record_id, label, settings, index=index)
+    files = preview_files(state, record_id, label, settings, index=index, clock=clock)
     if files.files_hash != files_hash:
         raise RecordError("the files changed since you looked: look at them again")
     return _put(
@@ -189,13 +237,27 @@ def withdraw_record(
         raise RecordError("this record is not public")
     record = get_record(state, record_id)
     sessions = [e.session for e in list_entries(state, record_id) if e.kind == "session"]
-    files = withdrawn_files(
+    today = _today(clock)
+    left = withdrawn_files(
         current.label,
         start_date=record.start_date.isoformat(),
         through=max(sessions) if sessions else None,
-        withdrawn_on=date.fromisoformat(iso_now(clock)[:10]),
+        withdrawn_on=today,
     )
+    person = person_records(state, record, {**_labels(state), record.id: None}, today=today)
+    files = PublicFiles((*left.files, *_person_files(person)))
     return _put(state, record_id, "withdraw", current.label, files, actor, settings, host, clock)
+
+
+def _person_files(person: PersonRecords) -> tuple[PublicFile, ...]:
+    """The person's page, or none once no record of theirs is public."""
+    if not person.published:
+        return ()
+    return tuple(PublicFile(PERSON_FOLDER + f.name, f.content) for f in person_files(person))
+
+
+def _folders(state: SqliteState, record_id: str, files: PublicFiles) -> dict[str, dict[str, bytes]]:
+    return files.folders(record_id, person_folder(state, get_record(state, record_id)))
 
 
 def _put(
@@ -231,7 +293,98 @@ def _put(
                     now,
                 ],
             )
-            target.put(record_id, files.as_mapping())
+            target.put(_folders(state, record_id, files))
     except PublicHostError as exc:
         raise RecordError(str(exc)) from exc
-    return Publication(record_id, action, label, files.files_hash, address, actor, now)
+    return Publication(
+        record_id, action, label, files.files_hash, address, actor, now, now, len(files.files)
+    )
+
+
+# ---- after each month end (REQ-LEAD-PUB-7) ----------------------------------------------
+
+
+@dataclass(frozen=True)
+class UpdateRun:
+    updated: int = 0
+    failed: int = 0
+    #: Records of people who are leaving Stonks, taken down.
+    taken_down: int = 0
+    #: Public records that wait for the month to end.
+    waiting: int = 0
+    #: Why no record was updated, when publishing is off.
+    reason: str | None = None
+
+
+def update_published(
+    state: SqliteState,
+    settings: PublishSettings,
+    *,
+    index: IndexLoader | None = None,
+    host: PublicHost | None = None,
+    clock: Clock = SYSTEM_CLOCK,
+) -> UpdateRun:
+    """Write each public record again once per month, after the month end,
+    whatever the result. A record that fails is tried again on the next run,
+    and its page says by itself when it is out of date."""
+    leaving = _leaving(state)
+    public = [
+        (r, p)
+        for r in list_records(state)
+        if (p := publication(state, r.id)) and (p.public or r.id in leaving)
+    ]
+    updated = failed = taken_down = waiting = 0
+    is_open = publishing_open(state, settings)
+    month = _today(clock).replace(day=1).isoformat()
+    for record, current in public:
+        try:
+            if record.id in leaving:
+                if current.files:  # else it is already down
+                    _put(state, record.id, "withdraw", current.label, PublicFiles(()),
+                         "system:account_deletion", settings, host, clock)  # fmt: skip
+                    taken_down += 1
+            elif not is_open:
+                continue
+            elif current.updated_at[:10] >= month:
+                waiting += 1
+            else:
+                _update(state, current, settings, index, host, clock)
+                updated += 1
+        except (RecordError, PublicHostError) as exc:
+            failed += 1
+            _log.warning("records.public_update_failed", record_id=record.id, error=str(exc))
+    reason = None if is_open or not public else "publishing is off for this install"
+    return UpdateRun(updated, failed, taken_down, waiting, reason)
+
+
+def _leaving(state: SqliteState) -> set[str]:
+    """The records of people whose account is deleted or about to be. Their
+    public files go, the label too."""
+    return {
+        r["id"]
+        for r in state.sql(
+            "SELECT r.id FROM records r JOIN portfolios p ON p.id = r.portfolio_id"
+            " JOIN users u ON u.id = p.owner_id"
+            " WHERE u.deleted_at IS NOT NULL OR u.deletion_due_at IS NOT NULL"
+        )
+    }
+
+
+def _update(
+    state: SqliteState,
+    current: Publication,
+    settings: PublishSettings,
+    index: IndexLoader | None,
+    host: PublicHost | None,
+    clock: Clock,
+) -> None:
+    record_id = current.record_id
+    files = preview_files(state, record_id, current.label, settings, index=index, clock=clock)
+    target = host or build_host(settings)
+    with state.transaction():
+        state.execute(
+            "INSERT INTO record_publication_updates (record_id, files_hash, files_json,"
+            " created_at) VALUES (?, ?, ?, ?)",
+            [record_id, files.files_hash, canonical(files.hashes), iso_now(clock)],
+        )
+        target.put(_folders(state, record_id, files))

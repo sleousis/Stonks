@@ -11,6 +11,8 @@ export interface Page<T> {
 }
 
 export type StrategyStatus = 'active' | 'shadow' | 'retired';
+/** What a periodic review found (REQ-STRAT-MON-5). */
+export type ReviewOutcome = 'passed' | 'watch' | 'retire';
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted';
 export const TERMINAL_JOB_STATUSES: readonly JobStatus[] = [
   'succeeded',

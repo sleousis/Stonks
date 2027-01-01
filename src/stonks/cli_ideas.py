@@ -46,6 +46,11 @@ def list_ideas(
         "--jurisdiction",
         help="us, eu, uk or cy: for eu, uk and cy the European version comes first",
     ),
+    user: str = typer.Option(
+        "",
+        "--user",
+        help="a person's email: their own jurisdiction, from their portfolios' tax settings",
+    ),
     as_json: bool = JSON_FLAG,
 ) -> None:
     """Every built-in idea, in catalogue order, with how it stands and its
@@ -57,6 +62,8 @@ def list_ideas(
         raise typer.BadParameter(
             f"one of {', '.join(JURISDICTIONS)}, got {jurisdiction!r}", param_hint="--jurisdiction"
         )
+    if user and not jurisdiction:
+        jurisdiction = _own_jurisdiction(user) or ""
     results = load_results()
     checks = _latest_checks()
     ideas = offered_ideas(jurisdiction or None)
@@ -89,6 +96,20 @@ def list_ideas(
                     typer.echo(f"    {change}")
             else:
                 typer.echo(f"  checked again {check.checked_on.isoformat()}, nothing moved")
+
+
+def _own_jurisdiction(email: str) -> str | None:
+    """The jurisdiction ``email`` set for their portfolios, ``None`` when
+    they set none. An unknown email is a usage error."""
+    from stonks.accounts.rules.profiles import person_jurisdiction
+    from stonks.app.context import AppContext
+    from stonks.cli import _settings
+    from stonks.cli_tca import _who
+
+    context = AppContext(_settings())
+    scope = _who(context, email)
+    with context.state() as state:
+        return person_jurisdiction(state, scope.user_id)
 
 
 def _idea_row(idea: Any, result: Any, check: Any) -> dict[str, Any]:

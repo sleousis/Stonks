@@ -47,7 +47,7 @@ from stonks.core.timeutil import day_end, day_start
 from stonks.factors.expression import SIZE_WINDOW, Node, groups_of, lookback
 from stonks.factors.groups import sector_labels
 from stonks.factors.sql import MIN_GROUP_NAMES, SIZE_GROUPS, compile_sql
-from stonks.features.price_adjustment import SeriesAdjustment
+from stonks.features.price_adjustment import many_series_factors
 from stonks.logging import get_logger
 from stonks.store.bars import bars_relation
 from stonks.store.corporate_actions import LakeCorporateActions
@@ -216,24 +216,25 @@ def prepare_bars(
         out["member"] = pd.Series(dtype=bool)
         out["grp_sector"] = pd.Series(dtype=object)
         return out
-    frames = []
-    for ticker, rows in bars.groupby("ticker", sort=False):
-        rows = rows.sort_values("timestamp").reset_index(drop=True)
-        events = actions.for_ticker(str(ticker)) if actions is not None else []
-        adj = SeriesAdjustment.build(rows, events)
-        n = len(rows)
-        pf = adj.price if adj.price is not None else np.ones(n)
-        vf = adj.volume if adj.volume is not None else np.ones(n)
-        frame = pd.DataFrame(
-            {"ticker": str(ticker), "timestamp": pd.to_datetime(rows["timestamp"])}
-        )
-        for col in _FIELDS:
-            frame[col] = rows[col].to_numpy(dtype=float) * pf
-        frame["volume"] = rows["volume"].to_numpy(dtype=float) * vf
-        frame["pf"] = np.asarray(pf, dtype=float)
-        frame["vf"] = np.asarray(vf, dtype=float)
-        frames.append(frame)
-    out = pd.concat(frames, ignore_index=True)
+    codes, names = pd.factorize(bars["ticker"].astype(str))
+    stamps = pd.to_datetime(bars["timestamp"])
+    order = np.lexsort((stamps.to_numpy(dtype="datetime64[us]"), codes))
+    rows, codes = bars.iloc[order], codes[order]
+    stamps = stamps.iloc[order].reset_index(drop=True)
+    closes = rows["close"].to_numpy(dtype=float)
+    adjusted = "adj_close" in rows.columns
+    pf, vf = many_series_factors(
+        codes,
+        stamps.to_numpy(dtype="datetime64[us]"),
+        closes,
+        rows["adj_close"].to_numpy(dtype=float) if adjusted else np.full(len(rows), np.nan),
+        lambda code: actions.for_ticker(str(names[code])) if actions is not None else [],
+    )
+    out = pd.DataFrame({"ticker": names.take(codes), "timestamp": stamps})
+    for col in _FIELDS:
+        out[col] = rows[col].to_numpy(dtype=float) * pf
+    out["volume"] = rows["volume"].to_numpy(dtype=float) * vf
+    out["pf"], out["vf"] = pf, vf
     out["member"] = members_on(membership, out["ticker"], out["timestamp"])
     out["grp_sector"] = _sector_column(out, sectors)
     return out

@@ -172,6 +172,9 @@ export function aboveText(a: Breadth['above_50']): string {
                 'Measured over {universe}. For context only, nothing trades on it.'
                   | t: { universe: universe() }
               }}
+              @if (b()?.as_of) {
+                {{ "Days are the exchange's own dates." | t }}
+              }
               @if (updating(); as note) {
                 <span class="updating" role="status">{{ note }}</span>
               }

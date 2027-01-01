@@ -19,9 +19,10 @@ The Google Calendar pushes it queues run as jobs of their own, off the lane.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime, timedelta
-from typing import Any, Literal, Self
+from typing import TYPE_CHECKING, Any, Literal, Self
 
 import pandas as pd
 from pydantic import BaseModel, Field, model_validator
@@ -35,6 +36,7 @@ from stonks.app.universes import LAKE_WRITE_LANE
 from stonks.auth.policy import Permission, require
 from stonks.auth.principal import Principal
 from stonks.calendars.alerts import check_event_alerts
+from stonks.calendars.date_status import update_date_status
 from stonks.calendars.freshness import is_stale
 from stonks.calendars.models import (
     DividendEvent,
@@ -51,9 +53,11 @@ from stonks.calendars.timing import (
     with_session_times,
 )
 from stonks.calendars.tracking import (
+    active_people,
     held_by_portfolio,
     held_tickers,
     owned_portfolio_ids,
+    tracked_tickers,
     watchlist_tickers,
 )
 from stonks.core.progress import current, plan, step
@@ -62,6 +66,9 @@ from stonks.ingest.wiring import build_ingest_pipeline
 from stonks.logging import get_logger
 from stonks.notify.router import configured_router
 from stonks.scheduling.calendar import calendar_for_ticker
+
+if TYPE_CHECKING:  # pragma: no cover
+    from stonks.store.lake import DuckDBLake
 
 _log = get_logger("stonks.calendars")
 
@@ -124,6 +131,9 @@ class CalendarView(BaseModel):
     #: No refresh has succeeded for over ``STALE_AFTER`` (26 hours): the
     #: daily 06:00 UTC job missed its run.
     stale: bool = False
+    #: The calendars the last refresh could not read: what shows of them is
+    #: from an earlier one (REQ-UNIV-XC-11).
+    not_refreshed: list[CalendarKind] = []
 
 
 class NewsView(BaseModel):
@@ -283,6 +293,17 @@ class CalendarService:
             return None
         return stamp.to_pydatetime().replace(tzinfo=UTC)
 
+    def not_refreshed(self) -> list[CalendarKind]:
+        """The calendars the newest finished refresh job could not read."""
+        with self._ctx.state() as state:
+            rows = state.sql(
+                "SELECT result_json FROM jobs WHERE kind = ? AND status = 'succeeded'"
+                " AND result_json IS NOT NULL ORDER BY finished_at DESC LIMIT 1",
+                [CALENDAR_REFRESH_JOB],
+            )
+        failed = json.loads(rows[0]["result_json"]).get("failed", []) if rows else []
+        return [k for k in CALENDAR_KINDS if k in failed]
+
     # ---- reads -------------------------------------------------------------------
 
     def calendar(
@@ -333,6 +354,7 @@ class CalendarService:
             held_in=self._held_in(principal, flt) if flt.scope == "holdings" else {},
             refreshed_at=refreshed_at,
             stale=is_stale(refreshed_at, self._clock()),
+            not_refreshed=self.not_refreshed(),
         )
 
     def news(self, principal: Principal, flt: CalendarFilter, *, limit: int = 50) -> NewsView:
@@ -422,6 +444,7 @@ class CalendarService:
                 }
             )
             total.park_if_left()
+            self._update_date_status(lake, today, end)
             summary = None
             if not request.alerts:
                 current().child_status("alerts", "skipped")
@@ -445,6 +468,24 @@ class CalendarService:
             failed=failed,
             alerts=summary,
         )
+
+    def _update_date_status(self, lake: DuckDBLake, start: date, end: date) -> None:
+        """Ask which of the next report dates people follow are confirmed
+        (REQ-UNIV-CAL-5). It adds to the refresh and never fails it."""
+        settings = self._ctx.settings.calendars
+        if not settings.date_status_source or not settings.date_status_tickers:
+            return
+        try:
+            with self._ctx.state() as state:
+                followed = [t for u in active_people(state) for t in tracked_tickers(state, u)]
+            if followed:
+                source = self._ctx.build_source(settings.date_status_source)
+                store = CalendarStore(lake)
+                update_date_status(
+                    source, store, list(dict.fromkeys(followed)), start, end, settings
+                )
+        except Exception as exc:
+            _log.warning("calendars.date_status_skipped", error=str(exc))
 
     def _push_after_refresh(self) -> None:
         if self._after_refresh is None:

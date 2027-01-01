@@ -5,6 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import type { ChartView, CompareView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
+import { FeatureFlagsService } from '../../core/features/feature-flags.service';
 import { JobsService } from '../../core/jobs/jobs.service';
 import { formatDate } from '../../core/format/format';
 import { TRADER } from '../../../testing/auth-fixtures';
@@ -110,6 +111,7 @@ describe('ChartPage', () => {
         ...provideApi(),
         provideHttpClientTesting(),
         provideFakeChart(engine),
+        { provide: FeatureFlagsService, useValue: { on: () => true } },
       ],
     });
     http = TestBed.inject(HttpTestingController);

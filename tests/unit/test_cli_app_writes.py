@@ -462,6 +462,48 @@ def test_the_day_of_the_options_strategies_runs_in_the_app(app):
     assert "vertical_spread: ok, 0 filled, 2 new" in result.output
 
 
+def test_paper_futures_go_through_the_running_app(app, tmp_path):
+    """REQ-LEAD-FUT-4: contracts, prices, positions and the roll need the lake."""
+    contracts = tmp_path / "contracts.csv"
+    contracts.write_text("symbol,root\nMESH27,MES\n", encoding="utf-8")
+    prices = tmp_path / "prices.csv"
+    prices.write_text("symbol,day,close\nMESH27,2026-12-28,6900\n", encoding="utf-8")
+    book = "/api/futures/books/pf_default/position"
+    app.answers = {
+        "/api/futures/contracts": {"stored": 1},
+        "/api/futures/prices": {"stored": 1},
+        book: {"positions": [{"symbol": "MESH27", "quantity": 1}]},
+        "/api/futures/run": {
+            "as_of": "2026-12-28", "books": 1, "rolled": 1, "closed": 0, "failed": 0, "broken": 0,
+        },
+    }  # fmt: skip
+    for args in (
+        ["import-contracts", str(contracts)],
+        ["import-prices", str(prices)],
+        ["hold", "MESH27", "--weight", "0.5", "--portfolio", "pf_default"],
+        ["run", "--as-of", "2026-12-28"],
+    ):
+        result = CliRunner().invoke(cli.app, ["futures", *args])
+        assert result.exit_code == 0, result.output
+    assert app.calls == [
+        ("POST", "/api/futures/contracts", {"contracts": [{"symbol": "MESH27", "root": "MES"}]}),
+        ("POST", "/api/futures/prices",
+         {"prices": [{"symbol": "MESH27", "day": "2026-12-28", "close": "6900"}]}),
+        ("PUT", book, {"symbol": "MESH27", "weight": 0.5}),
+        ("POST", "/api/futures/run", {"as_of": "2026-12-28"}),
+    ]  # fmt: skip
+
+
+def test_a_futures_book_opens_and_shows_next_to_the_running_app(app):
+    """Both only need the state database."""
+    opened = _invoke("futures open --portfolio pf_default --cash 100000")
+    assert opened.exit_code == 0, opened.output
+    shown = _invoke("futures show --portfolio pf_default")
+    assert shown.exit_code == 0, shown.output
+    assert "100,000.00" in shown.output
+    assert app.calls == []
+
+
 # ---- every command is in one of these groups -------------------------------------------
 
 #: Read the lake, or only print. While the app holds it they end with one
@@ -476,7 +518,7 @@ READS = {
     "factors ranking versions",
     "factors ranktest", "factors ranktest-verify", "factors show", "factors sources",
     "factors tearsheet",
-    "factors values", "ingest exchanges",
+    "factors values", "futures contracts", "ingest exchanges",
     "lab forecasters", "lab ic",
     "lab importance", "lab objectives", "lab tuners", "live preview", "options backtest",
     "options chain", "options covered-calls", "options iv-history", "options strategies",
@@ -497,6 +539,8 @@ STATE_ONLY_GROUPS = {
     "data source list", "data source decide",
     # a folder of files, and the volumes for a guess when the lake is free
     "raw-trades",
+    # paper futures: these two need the state database only
+    "futures open", "futures show",
 }  # fmt: skip
 #: The lake work of these is the running app's own, so there is nothing to
 #: send: it migrates at start and fills the benchmarks after every run.
@@ -516,7 +560,14 @@ def _commands(command: Any, path: tuple[str, ...] = ()) -> list[str]:
 
 def test_every_command_is_classified():
     """A new command that writes the lake needs a way through the app."""
-    forwarded = {"plan confirm", "options paper-day"}
+    forwarded = {
+        "plan confirm",
+        "options paper-day",
+        "futures import-contracts",
+        "futures import-prices",
+        "futures hold",
+        "futures run",
+    }
     names = set(_commands(typer.main.get_command(cli.app)))
     for line, _ in FORWARDED:
         forwarded |= {name for name in names if line.startswith(f"{name} ") or line == name}

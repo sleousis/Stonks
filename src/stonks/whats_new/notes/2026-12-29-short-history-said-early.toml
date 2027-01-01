@@ -1,0 +1,10 @@
+kind = "better"
+link = "/studio"
+
+[title]
+en = "Know early when prices do not go back far enough"
+el = "Μάθετε νωρίς όταν οι τιμές δεν φτάνουν αρκετά πίσω"
+
+[body]
+en = "A Studio test now names the stocks with too little price history while it still runs, instead of only at the end."
+el = "Μια δοκιμή στο Studio ονομάζει πλέον τις μετοχές με πολύ λίγο ιστορικό τιμών όσο ακόμη τρέχει, και όχι μόνο στο τέλος."

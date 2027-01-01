@@ -1,6 +1,7 @@
 {
- "_about": "Recorded on 2026-12-28 from Yahoo Finance's public chart and quote pages through yfinance: Apple around its 4 for 1 split of 2020-08-31, hourly bars, splits and the last dividends, the quote unit of three markets that price in a minor unit, and the volatility index. Rows are {at, column...} as yfinance names the columns.",
+ "_about": "Recorded on 2026-12-28 from Yahoo Finance's public chart and quote pages through yfinance: Apple around its 4 for 1 split of 2020-08-31, hourly bars, splits and the last dividends, the quote unit of three markets that price in a minor unit, and the volatility index. The report date was recorded on 2026-12-31. Rows are {at, column...} as yfinance names the columns.",
  "AAPL": {
+  "calendar": {"Earnings Date": ["2027-01-28"], "Is Earnings Date Estimate": true},
   "daily": [
    {"at": "2020-08-25T00:00:00-04:00", "Open": 124.697502, "High": 125.18, "Low": 123.052498, "Close": 124.824997, "Adj Close": 120.880775, "Volume": 211495600.0},
    {"at": "2020-08-26T00:00:00-04:00", "Open": 126.18, "High": 126.9925, "Low": 125.082497, "Close": 126.522499, "Adj Close": 122.524643, "Volume": 163022400.0},

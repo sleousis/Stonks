@@ -6,7 +6,13 @@ import { provideApi } from '../../api/provide-api';
 import { SessionService } from '../../core/auth/session.service';
 import { ConfirmService } from '../../core/confirm/confirm.service';
 import { nextRequest, page, tick } from '../../../testing/http';
-import { SealedRecordsCard, readable, reportRows, reportWords } from './sealed-records-card';
+import {
+  SealedRecordsCard,
+  monthWords,
+  readable,
+  reportRows,
+  reportWords,
+} from './sealed-records-card';
 
 const REPORT: RecordView['reports'][number] = {
   after_sessions: 20,
@@ -44,7 +50,9 @@ const RECORD: RecordView = {
     months: 1,
     months_checked: 0,
     full: false,
+    rebuilt: [],
   },
+  broker_months: [],
   reports: [REPORT],
   timestamps: {
     on: true,
@@ -102,6 +110,16 @@ describe('sealed record helpers', () => {
     expect(readable(FILES.files[0].content)).toBe('src:[font data, left out here]');
   });
 });
+
+const DEPOSIT = {
+  key: 'statement:2027-01-08:750.00:USD',
+  kind: 'cash_flow' as const,
+  detail: 'x',
+  ours: null,
+  broker: 750,
+  can_answer: true,
+};
+const DIFFERS = { month: '2027-01', status: 'differs' as const, differences: [DEPOSIT] };
 
 describe('SealedRecordsCard', () => {
   let fixture: ComponentFixture<SealedRecordsCard>;
@@ -174,6 +192,33 @@ describe('SealedRecordsCard', () => {
     expect(el.textContent).toContain('Only you see it');
   });
 
+  it('names the sessions missing and the ones rebuilt after a restore (REQ-LEAD-SEAL-6)', async () => {
+    const rebuilt = [{ session: '2027-01-13', rebuilt_on: '2027-01-20' }];
+    await render([{ ...RECORD, progress: { ...RECORD.progress, rebuilt } }]);
+    expect(el.querySelector('.facts')!.textContent).toContain('2027-01-12');
+    expect(el.querySelector('[data-testid="rebuilt"]')!.textContent).toContain('rebuilt on');
+  });
+
+  it('marks each month against the statement, and takes an answer (REQ-LEAD-SEAL-7)', async () => {
+    expect(monthWords({ ...DIFFERS, status: 'waiting', differences: [] })).toContain('Waiting');
+    expect(monthWords({ ...DIFFERS, status: 'no_statement', differences: [] })).toContain('No st');
+    await render([{ ...RECORD, broker_months: [DIFFERS] }]);
+    const month = () => el.querySelector('[data-month="2027-01"]')!;
+    expect(month().textContent).toContain('1 item differs from the broker');
+    expect(month().textContent).toContain('Stonks has nothing, the broker has 750');
+    confirm.mockResolvedValueOnce(false);
+    button('Not from this portfolio')!.click();
+    await settle();
+    button('Not from this portfolio')!.click();
+    const sent = await nextRequest(http, '/api/records/rec_1/broker-months/not-mine', 'POST');
+    expect(sent.request.body).toEqual({ month: '2027-01', key: DEPOSIT.key });
+    const checked = { month: '2027-01', status: 'checked' as const, differences: [] };
+    sent.flush({ ...RECORD, broker_months: [checked] });
+    await settle();
+    expect(month().textContent).toContain('Checked against the broker');
+    expect(button('Not from this portfolio')).toBeUndefined();
+  });
+
   it('publishes only the files the person saw, ticked and confirmed (REQ-LEAD-PUB-1)', async () => {
     await render([RECORD]);
     expect(button('Publish these files')).toBeUndefined();
@@ -196,11 +241,15 @@ describe('SealedRecordsCard', () => {
         label: 'Slow trend',
         address: FILES.address,
         changed_at: '2027-02-04T06:00:00Z',
+        updated_at: '2027-02-04T06:00:00Z',
       },
     });
     await settle();
     expect(el.querySelector(`a[href="${FILES.address}"]`)).toBeTruthy();
     expect(button('Withdraw it')).toBeTruthy();
+    expect(el.querySelector('[data-testid="updated"]')!.textContent).toContain('each month');
+    const asked = confirm.mock.calls[0][0] as { points: string[] };
+    expect(asked.points.join(' ')).toContain('also when the result is bad');
     expect(el.querySelector('.files')).toBeNull();
   });
 
@@ -252,7 +301,13 @@ describe('SealedRecordsCard', () => {
 
   it('tells someone who may not publish which role it needs (REQ-UX-ROLE-10)', async () => {
     can.mockReturnValue(false);
-    const shown = { public: true, label: 'x', address: 'https://r.example.org/', changed_at: 'x' };
+    const shown = {
+      public: true,
+      label: 'x',
+      address: 'https://r.example.org/',
+      changed_at: 'x',
+      updated_at: 'x',
+    };
     await render([{ ...RECORD, publication: shown }]);
     await look();
     expect(el.querySelector('.files input[type="checkbox"]')).toBeNull();
@@ -262,7 +317,13 @@ describe('SealedRecordsCard', () => {
   });
 
   it('withdraws after a question, and does nothing when the person says no', async () => {
-    const shown = { public: true, label: 'x', address: 'https://r.example.org/', changed_at: 'x' };
+    const shown = {
+      public: true,
+      label: 'x',
+      address: 'https://r.example.org/',
+      changed_at: 'x',
+      updated_at: 'x',
+    };
     await render([{ ...RECORD, publication: shown }]);
     confirm.mockResolvedValueOnce(false);
     button('Withdraw it')!.click();

@@ -100,6 +100,7 @@ class Endpoint:
             spec.model,
             api_key=AssistantConfig.api_key(),
             timeout=config.deadline_seconds,
+            connect_timeout=config.connect_timeout_seconds,
             transport=self.transport,
             thinking=bool(thinking),
             supports_thinking=thinking is not None,
