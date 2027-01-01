@@ -31,6 +31,7 @@ import {
   nameOf,
   namesRead,
   notesOf,
+  percent,
   problemsOf,
   roleOf,
   ruleEdits,
@@ -44,6 +45,7 @@ import {
   suggestedEdits,
   valueWords,
 } from './flow-model';
+import { sizeChoices, swapEdits } from './flow-add';
 import { FlowLive } from './flow-live';
 import { FlowRows, type SideOption } from './flow-rows';
 import { LimitLine } from './limit-line';
@@ -189,6 +191,16 @@ export class BlockForm {
   protected readonly dayText = computed(() => formatDate(this.live?.answer()?.day ?? null));
   /** "Yes for 7 of 20 stocks", beside the limit line. */
   protected readonly yesCount = computed(() => countText(this.value()));
+  /** Every way to size the money, on the block that does it. */
+  protected readonly sizeKinds = computed(() => sizeChoices(this.block(), this.catalogue()));
+  /** What each held stock takes on the day, the biggest first. */
+  protected readonly sizes = computed(() => {
+    const lane = this.kind()?.lane;
+    if (lane !== 'how_much' && lane !== 'holdings') return [];
+    return Object.entries(this.value()?.holdings?.weights ?? {})
+      .sort(([, a], [, b]) => b - a)
+      .map(([name, weight]) => ({ name, weight: percent(weight) }));
+  });
   /** Held names with no price on the day: their stops stay armed (REQ-FLOW-TIME-3). */
   protected readonly unpriced = computed(() => this.value()?.holdings?.unpriced ?? []);
   /** Each condition that compares a measure with a fixed number, on its chart (REQ-FLOW-LIVE-12). */
@@ -328,6 +340,17 @@ export class BlockForm {
       ? { op: 'connect', to: block.id, input, from }
       : { op: 'disconnect', to: block.id, input };
     this.apply([edit], t('what {what} reads', { what: label }));
+  }
+
+  /** Another way to size: same block, same place, same connections. */
+  protected swapSize(kind: string): void {
+    const block = this.block();
+    const next = this.sizeKinds().find((k) => k.kind === kind);
+    if (!block || !next || next.kind === block.kind) return;
+    this.apply(
+      swapEdits(block, next, this.doc(), this.catalogue()),
+      t('how much money goes into each'),
+    );
   }
 
   // ---- settings --------------------------------------------------------------

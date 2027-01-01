@@ -260,6 +260,7 @@ from stonks.core.entries import OpenLots, naive_utc
 from stonks.core.interval import Interval
 from stonks.core.progress import plan, step
 from stonks.core.protocols import Strategy
+from stonks.core.sizes import decide_for_book
 from stonks.core.timeutil import as_datetime, day_end, day_start
 from stonks.core.timing import begin, measure, timed
 from stonks.core.types import AssetClass, Order
@@ -1165,7 +1166,15 @@ class Backtester:
         for index, strategy in enumerate(self._strategies):
             picks = picks_by_strategy[index]
             picks.sort(key=lambda p: p[0], reverse=True)
-            decided = strategy.decide(picks, portfolio, prices, as_of)
+            decided = decide_for_book(
+                strategy,
+                picks,
+                portfolio,
+                prices,
+                as_of,
+                alone=len(self._strategies) == 1,
+                may_short=self._config.allow_short,
+            )
             failure = failures[index]
             if failure is not None:  # what it could not score it does not sell
                 key = str(index)

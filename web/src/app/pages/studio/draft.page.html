@@ -46,6 +46,14 @@
         <app-status-pill status="pending" [label]="'Unsaved changes' | t" />
       }
       <app-assistant-origin [origin]="origins().get(d.id)" />
+      @if (d.came_from) {
+        <p class="came-from">
+          {{ (d.came_from === 'member' ? 'Built by another member' : 'Opened from a file') | t }}
+        </p>
+      }
+      @if (isRule() && canLab()) {
+        <app-describe-link [draftId]="d.id" [name]="d.name" />
+      }
     </div>
     <button
       actions
@@ -160,6 +168,15 @@
         </button>
       </div>
     </form>
+  }
+
+  @if (waiting(); as w) {
+    <div class="band suggestion" role="note">
+      <p>{{ 'The assistant suggests a change. Nothing changed yet.' | t }}</p>
+      <a class="btn btn-compact" [routerLink]="['/studio/suggestion', w.id]">
+        {{ 'See it before and after' | t }}
+      </a>
+    </div>
   }
 
   @if (exporting() && isRule()) {
@@ -399,24 +416,28 @@
           </div>
         </details>
       }
-
-      <!-- Phones and tablets: the test is one tap away, always at the bottom. -->
-      <div class="test-bar">
-        <p class="test-bar-words">
-          {{
-            problemCount() === 0
-              ? ('Ready to test.' | t)
-              : problemCount() === 1
-                ? ('1 thing to fix before a test.' | t)
-                : ('{n} things to fix before a test.' | t: { n: problemCount() })
-          }}
-        </p>
-        <button type="button" class="btn btn-primary" (click)="activeTab.set('test')">
-          {{ 'See how it did' | t }}
-        </button>
-      </div>
     }
   </div>
+
+  @if (activeTab() === 'build' && !isCode()) {
+    <!-- Phones and tablets: the test is one tap away, always at the bottom.
+         Outside the panel: inside it, a long page head would push the bar
+         below the first screen. -->
+    <div class="test-bar">
+      <p class="test-bar-words">
+        {{
+          problemCount() === 0
+            ? ('Ready to test.' | t)
+            : problemCount() === 1
+              ? ('1 thing to fix before a test.' | t)
+              : ('{n} things to fix before a test.' | t: { n: problemCount() })
+        }}
+      </p>
+      <button type="button" class="btn btn-primary" (click)="activeTab.set('test')">
+        {{ 'See how it did' | t }}
+      </button>
+    </div>
+  }
 
   <!-- Test ------------------------------------------------------------------->
   <div role="tabpanel" id="panel-test" aria-labelledby="tab-test" [hidden]="activeTab() !== 'test'">

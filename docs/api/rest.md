@@ -1203,7 +1203,10 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
 | GET | `/api/studio/blocks` | Block Catalogue | sign-in |  | [BlockCatalogue](#blockcatalogue) |
+| GET | `/api/studio/blocks/find` | Find Blocks | sign-in |  | [FoundBlocks](#foundblocks) |
 | GET | `/api/studio/capabilities` | Capabilities | sign-in |  | [StudioCapabilities](#studiocapabilities) |
+| GET | `/api/studio/copies/{token}` | Preview Strategy Copy | `strategy.accept_change` |  | [CopyPreview](#copypreview) |
+| POST | `/api/studio/copies/{token}` | Take Strategy Copy | `strategy.accept_change` |  | [TakenCopy](#takencopy) |
 | GET | `/api/studio/drafts` | List Drafts | sign-in |  | [Page_Draft_](#page_draft_) |
 | POST | `/api/studio/drafts` | Create Draft | `lab.run` | [DraftCreate](#draftcreate) | [Draft](#draft) |
 | POST | `/api/studio/drafts/from-strategy/{strategy_id}` | Create Draft From Strategy | `lab.run` |  | [Draft](#draft) |
@@ -1214,6 +1217,8 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | POST | `/api/studio/drafts/{draft_id}/backtests` | Start Backtest | `lab.run` | [DraftBacktestRequest](#draftbacktestrequest) | [Job](#job) |
 | GET | `/api/studio/drafts/{draft_id}/checks` | Get Draft Checks | `lab.run` |  | [FlowChecksView](#flowchecksview) |
 | GET | `/api/studio/drafts/{draft_id}/compare` | Compare Draft Versions | sign-in |  | [VersionComparison](#versioncomparison) |
+| POST | `/api/studio/drafts/{draft_id}/copies` | Send Draft Copy | `strategy.accept_change` | [CopyRequest](#copyrequest) | [SentCopy](#sentcopy) |
+| DELETE | `/api/studio/drafts/{draft_id}/copies` | Stop Draft Copies | `strategy.accept_change` |  |  |
 | POST | `/api/studio/drafts/{draft_id}/disable` | Disable Draft | `strategy.promote` | [StatusChangeRequest](#statuschangerequest) | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/duplicate` | Duplicate Draft | `lab.run` |  | [Draft](#draft) |
 | POST | `/api/studio/drafts/{draft_id}/enable` | Enable Draft | `strategy.go_live` | [StatusChangeRequest](#statuschangerequest) | [Draft](#draft) |
@@ -1241,6 +1246,11 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | POST | `/api/studio/flow/check` | Check Flow | `lab.run` | [FlowCheckRequest](#flowcheckrequest) | [FlowCheck](#flowcheck) |
 | GET | `/api/studio/flow/schema` | Flow Schema | sign-in |  | object |
 | POST | `/api/studio/imports` | Import Draft | `lab.run` | [ImportRequest](#importrequest) | [ImportedDraft](#importeddraft) |
+| GET | `/api/studio/proposals` | List Flow Proposals | sign-in |  | [Page_FlowProposal_](#page_flowproposal_) |
+| POST | `/api/studio/proposals` | Propose Flow Edits | `lab.run` | [ProposeRequest](#proposerequest) | [FlowProposal](#flowproposal) |
+| GET | `/api/studio/proposals/{proposal_id}` | Get Flow Proposal | sign-in |  | [FlowProposal](#flowproposal) |
+| POST | `/api/studio/proposals/{proposal_id}/accept` | Accept Flow Proposal | `strategy.accept_change` |  | [AcceptedProposal](#acceptedproposal) |
+| POST | `/api/studio/proposals/{proposal_id}/reject` | Reject Flow Proposal | `strategy.accept_change` |  | [FlowProposal](#flowproposal) |
 | GET | `/api/studio/schema` | Schema | sign-in |  | object |
 | POST | `/api/studio/spec/validate` | Validate Spec | `lab.run` | [SpecValidateRequest](#specvalidaterequest) | [DraftValidation](#draftvalidation) |
 | GET | `/api/studio/strategies/{strategy_id}/flow` | Strategy Flow | sign-in |  | [StrategyFlow](#strategyflow) |
@@ -1529,6 +1539,14 @@ it leaves a `request.refused` row in the audit log.
 | `days` | integer | yes | The average's length in sessions. |
 | `eligible` | integer | yes | Stocks with enough bars to have the average. |
 | `pct` | number \| null | yes | count / eligible; null when none is eligible. |
+
+### AcceptedProposal
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `created` | boolean | yes | It was a new idea, so a draft was made. |
+| `draft_id` | string | yes |  |
+| `flow` | [SavedFlow](#savedflow) \| null | yes | The draft after the change, with the edits that take it back. Null for a new draft. |
 
 ### AcceptedView
 
@@ -1954,6 +1972,7 @@ What the chat page needs to know before the first send.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `building` | "on" \| "trying_out" | no | Building a strategy from words: `on` once this model was measured right often enough in both languages, `trying_out` until then. |
 | `capabilities` | [CapabilitiesView](#capabilitiesview) | no |  |
 | `configured` | boolean | yes | True when a model endpoint is configured. |
 | `contextFloorOk` | boolean | no |  |
@@ -2264,6 +2283,7 @@ Give ``universe`` (tickers) or ``universe_id``: a stored universe, every member 
 | `final_return` | number \| null | yes |  |
 | `fitness` | number \| null | no |  |
 | `interval` | string | yes |  |
+| `known_years` | [KnownYearsView](#knownyearsview) \| null | no |  |
 | `kurtosis` | number \| null | no |  |
 | `lots` | [LotView](#lotview) \| null | no |  |
 | `max_dd_duration_bars` | integer | no |  |
@@ -3306,6 +3326,23 @@ The chat's share link, without its token: the token is shown once.
 | `calendar_id` | string | yes |  |
 | `calendar_name` | string \| null | no |  |
 
+### ChosenValue
+
+A value the person did not give, so the assistant picked one.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `block` | string | yes | Id of the block after the change. |
+| `setting` | string \| null | no | Its setting. Left out: the whole block. |
+
+### ChosenView
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `block` | string | yes |  |
+| `setting` | string \| null | yes |  |
+| `text` | [Text](#text) | yes |  |
+
 ### CircuitBreakerSettings
 
 | Field | Type | Required | Description |
@@ -3807,6 +3844,28 @@ A chat's kept model and thinking choice.
 | `unread` | boolean | no | Events after the last one you saw. |
 | `updatedAt` | date-time | yes |  |
 | `waitingCard` | boolean | no |  |
+
+### CopyPreview
+
+What the person who opens the link sees before taking the copy.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `checks_unknown` | boolean | yes |  |
+| `expires_at` | date-time | yes |  |
+| `hypothesis` | string | yes |  |
+| `lockbox_opened` | boolean | yes |  |
+| `missing_lists` | list[[PrivateList](#privatelist)] | yes |  |
+| `n_blocks` | integer | yes |  |
+| `n_checks` | integer | yes | How often it was checked before it was sent. |
+| `name` | string | yes |  |
+| `notes` | string | yes |  |
+
+### CopyRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `notes` | boolean | no | Send the notes along too. |
 
 ### CostComparisonView
 
@@ -4564,6 +4623,7 @@ One thing that changed while Stonks was off.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `came_from` | "file" \| "member" \| null | no | `file`: opened from a strategy file. `member`: built by another member and sent as a copy. Null: made here by its owner. |
 | `created_at` | string | yes |  |
 | `format` | "rules" \| "blocks" | no | `blocks` once a rule draft was changed as blocks (`GET /api/studio/drafts/{id}/flow`). |
 | `id` | string | yes |  |
@@ -4648,6 +4708,7 @@ A draft as blocks.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `came_from` | "file" \| "member" \| null | no | Whose words its name, notes and hypothesis are when they are not its owner's: from a `file`, or from another `member`. |
 | `check` | [FlowCheck](#flowcheck) | yes |  |
 | `clock` | [Text](#text) | yes | When it decides and when it trades, the same in a test and the daily run. |
 | `document` | [FlowDocument](#flowdocument) | yes |  |
@@ -5982,6 +6043,7 @@ The one next step, and why.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `block` | string | yes |  |
+| `known_until` | string \| null | no | The last day a trained model behind the block may already know. |
 | `made_on` | string \| null | yes |  |
 | `text` | [Text](#text) | yes |  |
 
@@ -5995,6 +6057,29 @@ The one next step, and why.
 | `fix` | [FlowFix](#flowfix) | yes |  |
 | `message` | [Text](#text) | yes |  |
 | `weight` | "refused" \| "unfinished" \| "warning" | yes | `refused` cannot be saved, `unfinished` cannot be tested, `warning` stops nothing. |
+
+### FlowProposal
+
+A suggested change with the strategy before and after it.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `after` | [FlowDocument](#flowdocument) | yes |  |
+| `before` | [FlowDocument](#flowdocument) | yes |  |
+| `changes` | list[[ProposedChange](#proposedchange)] | yes |  |
+| `check` | [FlowCheck](#flowcheck) | yes |  |
+| `chosen` | list[[ChosenView](#chosenview)] | yes | Values the assistant picked itself. |
+| `created_at` | date-time | yes |  |
+| `decided_at` | date-time \| null | yes |  |
+| `draft_id` | string \| null | yes | Null for a new idea. |
+| `id` | string | yes |  |
+| `missing` | list[[Text](#text)] | yes | What no block can do. Not empty: there is nothing to accept. |
+| `name` | string | yes |  |
+| `out_of_date` | boolean | yes | The draft changed since: ask for a new suggestion. |
+| `result_draft` | string \| null | yes | The draft an accepted suggestion went into. |
+| `said_back` | string | yes |  |
+| `status` | "open" \| "accepted" \| "rejected" \| "replaced" | yes |  |
+| `view` | dict[str, [BlockView](#blockview)] | yes | Where the blocks sit after the change. |
 
 ### FlowResultView
 
@@ -6162,6 +6247,16 @@ A forecasting model the lab can run (REQ-ADV-FCAST-12).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `number_locale` | string \| null | yes |  |
+
+### FoundBlocks
+
+Blocks for an idea in plain words, short enough for a small model.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `blocks` | list[object] | yes | Each kind with what it gives, reads (`in`) and sets (`set`, with bounds). |
+| `every_block` | dict[str, string] | yes | Every kind there is with its name. What none of them does cannot be built. |
+| `ideas` | list[[IdeaBlocks](#ideablocks)] | yes |  |
 
 ### FundCoverage
 
@@ -6686,7 +6781,8 @@ What would be held among the names shown, on the day. An estimate, never the str
 | `trades_per_year` | number | yes |  |
 | `unpriced` | list[string] | no | Held names with no price on the day. They stay held and their stops stay armed. |
 | `waiting` | list[string] | yes |  |
-| `weight` | number | yes |  |
+| `weight` | number | yes | The equal part of each place. |
+| `weights` | dict[str, number] \| null | no | The part each held stock took as it was bought, when the strategy works out its own sizes. |
 
 ### HorizonICView
 
@@ -6770,6 +6866,16 @@ IBKR Pro Tiered, US stocks and ETFs. Source: the page above (minimum USD 0.35 pe
 | `minimum` | number | no |  |
 | `monthly_shares` | number | no |  |
 | `tiers` | list[list[any]] | no |  |
+
+### IdeaBlocks
+
+The blocks for one part of an idea.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `idea` | string | yes |  |
+| `kinds` | list[string] | yes | Best match first, described in `blocks`. |
+| `missing` | list[[MissingThing](#missingthing)] | yes | What in it no block can do. |
 
 ### IdeaCheckView
 
@@ -7561,6 +7667,15 @@ Where the keys a restore needs are kept. Never a key value.
 | `portfolio_id` | string \| null | no |  |
 | `reason` | string | yes |  |
 | `scope` | "global" \| "user" \| "portfolio" | yes |  |
+
+### KnownYearsView
+
+A trained model and the last day of prices it learned from.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `model` | string | yes |  |
+| `until` | date | yes |  |
 
 ### LabRunOutcome
 
@@ -9012,6 +9127,13 @@ A scheduled trading run that did not finish within :data:`MISSED_RUN_GRACE` of i
 | `name` | string | yes |  |
 | `reason` | "unknown" \| "no_values" \| "starts_later" | yes |  |
 
+### MissingThing
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | yes |  |
+| `name` | [Text](#text) | yes |  |
+
 ### MistakeFlagView
 
 | Field | Type | Required | Description |
@@ -10163,6 +10285,15 @@ A step Stonks cannot see, ticked by the portfolio's owner (REQ-LEAD-START-2).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `items` | list[[FailedDeliveryView](#faileddeliveryview)] | yes |  |
+| `limit` | integer | yes |  |
+| `offset` | integer | yes |  |
+| `total` | integer | yes |  |
+
+### Page_FlowProposal_
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `items` | list[[FlowProposal](#flowproposal)] | yes |  |
 | `limit` | integer | yes |  |
 | `offset` | integer | yes |  |
 | `total` | integer | yes |  |
@@ -11959,8 +12090,10 @@ One portfolio's own limits (REQ-ACCT-PF-6).
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `own_exits_ignored` | boolean | yes | The portfolio picks the sizes and ignores the strategy's own stops and sizing. |
+| `own_sizes_ignored` | boolean | no | The strategy works out its own sizes, and the portfolio uses equal parts because it does not follow this strategy alone. |
 | `portfolio_id` | string | yes |  |
 | `scores_differ` | boolean | yes | The portfolio gives the money to the best raw score, and the strategy's score is not on one scale with the other strategies there. |
+| `shorts_not_allowed` | boolean | no | The strategy also sells short, and the portfolio does not allow it. |
 
 ### PortfolioRefView
 
@@ -12635,6 +12768,27 @@ One prompt you sent, for Up and the history search.
 | `sessions` | integer | yes |  |
 | `sharpe` | number \| null | yes |  |
 | `words` | string | yes |  |
+
+### ProposeRequest
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `asked` | string | no | The person's own words, set by the chat. |
+| `chosen` | list[[ChosenValue](#chosenvalue)] | no |  |
+| `draft_id` | string \| null | no | The draft to change. Left out: a new idea. |
+| `edits` | list[[AddBlock](#addblock) \| [RemoveBlock](#removeblock) \| [SetFields](#setfields) \| [SetTry](#settry) \| [Connect](#connect) \| [Disconnect](#disconnect) \| [SetOff](#setoff) \| [UpgradeBlock](#upgradeblock) \| [SetText](#settext) \| [SetInterval](#setinterval) \| [SetView](#setview)] | no |  |
+| `missing` | list[string] | no | What the idea needs and no block can do. |
+| `name` | string \| null | no | Name of a new idea. |
+| `revision` | string \| null | no | The revision of the draft the edits are made on. |
+| `said_back` | string | yes | The idea in plain words, as understood. |
+
+### ProposedChange
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `block` | string \| null | yes | The block it is about, null for the whole strategy. |
+| `kind` | "added" \| "removed" \| "changed" \| "text" | yes |  |
+| `text` | [Text](#text) | yes |  |
 
 ### ProtectiveStopSettings
 
@@ -14353,6 +14507,7 @@ A starting point, titled by its idea (REQ-FLOW-START-2).
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `came_from` | "file" \| "member" \| null | no | Whose words its name, notes and hypothesis are when they are not its owner's: from a `file`, or from another `member`. |
 | `check` | [FlowCheck](#flowcheck) | yes |  |
 | `clock` | [Text](#text) | yes | When it decides and when it trades, the same in a test and the daily run. |
 | `document` | [FlowDocument](#flowdocument) | yes |  |
@@ -14741,6 +14896,13 @@ One self-update decision (REQ-OPS-CD-35, CD-63): after a deploy, or when the dep
 | `message` | [MessageView](#messageview) \| null | no | The stored user message; None while it waits in the queue. |
 | `queueItem` | [QueueItemView](#queueitemview) \| null | no |  |
 | `turn` | [TurnRefView](#turnrefview) \| null | no |  |
+
+### SentCopy
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `expires_at` | date-time | yes |  |
+| `path` | string | yes | The page to pass on. It is shown once. |
 
 ### SentimentDay
 
@@ -16441,6 +16603,14 @@ Every connection of the caller synced at once (REQ-API-ERR-10): ``ok`` holds eac
 |-------|------|----------|-------------|
 | `items` | list[[SystemSettingView](#systemsettingview)] | yes |  |
 | `licence_warning` | list[string] | no | REQ-DATA-GOV-4: the data sources, in words, recorded as a personal licence while sign-up is not closed and people reach the install from the internet. Empty: no warning. |
+
+### TakenCopy
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `draft_id` | string | yes |  |
+| `missing_lists` | list[[PrivateList](#privatelist)] | yes |  |
+| `name` | string | yes |  |
 
 ### TaskRunView
 

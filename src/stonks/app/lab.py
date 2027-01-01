@@ -80,6 +80,7 @@ from stonks.backtest.engine import BacktestConfig, Backtester
 from stonks.backtest.fills import FillModel
 from stonks.backtest.no_trades import NoTradeCode, explain_no_trades, refusal
 from stonks.backtest.report import BacktestReport
+from stonks.backtest.shorting import ShortingSettings
 from stonks.backtest.simulated_broker import SimulatedBroker
 from stonks.backtest.tax_facts import with_tax_facts
 from stonks.backtest.tick_fills import (
@@ -96,6 +97,7 @@ from stonks.core.progress import WorkerMessage, current, plan, step
 from stonks.core.protocols import Objective, Strategy, SurvivalTest, Tuner
 from stonks.core.timing import measure, timed
 from stonks.core.types import Portfolio
+from stonks.features.forecasters.cutoff import cutoff_violations, strategy_forecast_models
 from stonks.fx.account import gaps_message, load_account_money, rate_gaps
 from stonks.ingest.ensure import DataEnsurer, EnsureReport
 from stonks.ingest.wiring import build_ingest_pipeline
@@ -149,6 +151,7 @@ from stonks.registry.store import StrategyRegistry
 from stonks.stats.sharpe import ReturnMoments, return_moments
 from stonks.strategies._wrapping import runs_user_code
 from stonks.strategies.costs import bind_costs
+from stonks.strategies.rule_based import asks_to_short
 from stonks.strategies.rules.meaning import rule_inside
 from stonks.universes.base import UNIVERSE_ID_PATTERN
 
@@ -525,6 +528,13 @@ class NoTradesView(BaseModel):
     message: str
 
 
+class KnownYearsView(BaseModel):
+    """A trained model and the last day of prices it learned from."""
+
+    model: str
+    until: date
+
+
 class BarOnlyView(BaseModel):
     """The same test with every fill taken from the bars."""
 
@@ -635,6 +645,10 @@ class BacktestResult(BaseModel):
     #: are, per year, with the members that had a value, active and
     #: delisted apart (REQ-LEAD-HIST-2, -3). Null when it reads neither.
     evidence: EvidenceView | None = None
+    #: The forecasting model that may already know some of these years: the
+    #: test starts on or before the last day it learned from
+    #: (REQ-FLOW-BLOCK-10). Null for every other strategy.
+    known_years: KnownYearsView | None = None
     #: Seconds spent reading, scoring, building orders, filling and
     #: reporting, with the slowest part named (REQ-LEAD-SPEED-6). Null in
     #: results made before it was measured.
@@ -1576,6 +1590,7 @@ def lab_dataset(
             universe_id=request.universe_id,
             lots=getattr(settings.backtest, "lots", None),
             delisting=getattr(settings.backtest, "delisting", None),
+            shorting=ShortingSettings() if asks_to_short(request.strategy.params) else None,
             account_currency=request.account_currency,
         )
     except ValueError as exc:  # e.g. [lab] embargo_bars leaves no validation window
@@ -1819,9 +1834,11 @@ def backtest_report(
             hint="results ignore fees, spread and impact; pass a cost model",
         )
     execution = settings.backtest.execution
+    # A pair that also sells short is tested on a book that may (REQ-FLOW-BLOCK-11)
+    may_short = asks_to_short(getattr(strategy, "params", None) or {})
 
     def new_broker(fill_model: FillModel) -> SimulatedBroker:
-        return SimulatedBroker(
+        made = SimulatedBroker(
             portfolio=Portfolio(cash=request.initial_cash, positions={}),
             slippage_bps=request.slippage_bps,
             fee_per_trade=request.fee_per_trade,
@@ -1829,6 +1846,9 @@ def backtest_report(
             fill_model=fill_model,
             settlement_days=execution.settlement_days,
         )
+        if may_short:
+            ShortingSettings().enable(made)
+        return made
 
     universe = _requested_universe(request, lake)
     universe_id = getattr(request, "universe_id", None)
@@ -1843,6 +1863,7 @@ def backtest_report(
         threshold=request.threshold,
         rebalance_every_bars=request.rebalance_every_bars,
         construction=settings.backtest.construction,
+        allow_short=may_short,
         # Load every name of the window, trade each only while a member
         # (point in time, P14, BE-07).
         universe_id=universe_id,
@@ -1999,6 +2020,21 @@ def refuse_untradeable(strategy: Strategy, request: Any, lake: Any) -> None:
     if reason is not None:
         raise ValidationError(reason.message)
     refuse_missing_rates(universe, request, lake, _parse_interval(request.interval))
+
+
+def known_years(
+    strategy: Any, params: Mapping[str, Any] | None, start: date
+) -> KnownYearsView | None:
+    """The model that knows the most of a test from ``start``, if any does."""
+    found = [
+        v
+        for v in cutoff_violations(strategy_forecast_models(strategy, params), start)
+        if v.cutoff is not None
+    ]
+    if not found:
+        return None
+    latest = max(found, key=lambda v: v.cutoff or start)
+    return KnownYearsView(model=latest.model, until=latest.cutoff or start)
 
 
 def backtest_result(report: BacktestReport, interval: Interval, request: Any) -> BacktestResult:
@@ -2338,6 +2374,9 @@ class LabService:
                 "checks": ran.check,
                 "summary": ran.summary,
                 "evidence": evidence_view(evidence),
+                "known_years": known_years(
+                    strategy, getattr(strategy, "params", None), _as_day(ran.request.start)
+                ),
             }
         )
 

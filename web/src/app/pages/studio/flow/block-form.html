@@ -38,6 +38,17 @@
       @if (v.corrections; as c) {
         <p class="callout corrections" data-tone="warn" role="note">{{ say(c) }}</p>
       }
+      @if (sizes().length) {
+        <!-- What each held stock took of the money, where the strategy sizes its own. -->
+        <dl class="sizes" [attr.aria-label]="'Money in each stock' | t">
+          @for (s of sizes(); track s.name) {
+            <div class="size">
+              <dt>{{ s.name }}</dt>
+              <dd>{{ s.weight }}</dd>
+            </div>
+          }
+        </dl>
+      }
       @if (unpriced().length) {
         <p class="callout unpriced" data-tone="warn" role="note">
           {{
@@ -128,6 +139,17 @@
         (partsChange)="setRows($event)"
       />
     </fieldset>
+  }
+
+  @if (sizeKinds().length) {
+    <div class="field size-kind">
+      <label for="size-kind">{{ 'How to split the money' | t }}</label>
+      <select id="size-kind" class="input" (change)="swapSize($any($event.target).value)">
+        @for (k of sizeKinds(); track k.kind) {
+          <option [value]="k.kind" [selected]="k.kind === b.kind">{{ say(k.name) }}</option>
+        }
+      </select>
+    </div>
   }
 
   @if (inputs().length) {

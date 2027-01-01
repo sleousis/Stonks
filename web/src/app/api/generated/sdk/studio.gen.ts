@@ -3,7 +3,7 @@
 import type { RequestResult } from '../client';
 import { client } from '../client.gen';
 import type { Options } from '../sdk.gen';
-import type { CheckFlowData, CheckFlowErrors, CheckFlowResponses, CompareDraftVersionsData, CompareDraftVersionsErrors, CompareDraftVersionsResponses, CreateDraftData, CreateDraftErrors, CreateDraftFromStrategyData, CreateDraftFromStrategyErrors, CreateDraftFromStrategyResponses, CreateDraftResponses, DeleteDraftData, DeleteDraftErrors, DeleteDraftResponses, DisableDraftData, DisableDraftErrors, DisableDraftResponses, DuplicateDraftData, DuplicateDraftErrors, DuplicateDraftResponses, EditDraftFlowData, EditDraftFlowErrors, EditDraftFlowResponses, EnableDraftData, EnableDraftErrors, EnableDraftResponses, EstimateDraftTestData, EstimateDraftTestErrors, EstimateDraftTestResponses, ExportDraftData, ExportDraftErrors, ExportDraftResponses, FetchFlowValueNamesData, FetchFlowValueNamesErrors, FetchFlowValueNamesResponses, GetBlockCatalogueData, GetBlockCatalogueErrors, GetBlockCatalogueResponses, GetDraftChecksData, GetDraftChecksErrors, GetDraftChecksResponses, GetDraftData, GetDraftErrors, GetDraftFlowData, GetDraftFlowErrors, GetDraftFlowResponses, GetDraftJobsData, GetDraftJobsErrors, GetDraftJobsResponses, GetDraftLockboxData, GetDraftLockboxErrors, GetDraftLockboxResponses, GetDraftResponses, GetDraftTradingViewData, GetDraftTradingViewErrors, GetDraftTradingViewResponses, GetDraftTrialCheckData, GetDraftTrialCheckErrors, GetDraftTrialCheckResponses, GetFlowSchemaData, GetFlowSchemaErrors, GetFlowSchemaResponses, GetFlowValuesData, GetFlowValuesErrors, GetFlowValuesResponses, GetRuleSpecSchemaData, GetRuleSpecSchemaErrors, GetRuleSpecSchemaResponses, GetStrategyFlowData, GetStrategyFlowErrors, GetStrategyFlowResponses, GetStrategyTradingViewData, GetStrategyTradingViewErrors, GetStrategyTradingViewResponses, GetStudioCapabilitiesData, GetStudioCapabilitiesErrors, GetStudioCapabilitiesResponses, ImportDraftData, ImportDraftErrors, ImportDraftResponses, ListDraftBacktestsData, ListDraftBacktestsErrors, ListDraftBacktestsResponses, ListDraftRevisionsData, ListDraftRevisionsErrors, ListDraftRevisionsResponses, ListDraftsData, ListDraftsErrors, ListDraftsResponses, ListDraftUpgradesData, ListDraftUpgradesErrors, ListDraftUpgradesResponses, ListStudioTemplatesData, ListStudioTemplatesErrors, ListStudioTemplatesResponses, MoveDraftPracticeEndData, MoveDraftPracticeEndErrors, MoveDraftPracticeEndResponses, OpenDraftLockboxData, OpenDraftLockboxErrors, OpenDraftLockboxResponses, OpenStudioFirstVisitData, OpenStudioFirstVisitErrors, OpenStudioFirstVisitResponses, PreviewDraftExportData, PreviewDraftExportErrors, PreviewDraftExportResponses, QuickTestDraftData, QuickTestDraftErrors, QuickTestDraftResponses, RegisterDraftData, RegisterDraftErrors, RegisterDraftResponses, RestoreDraftRevisionData, RestoreDraftRevisionErrors, RestoreDraftRevisionResponses, StartDraftBacktestData, StartDraftBacktestErrors, StartDraftBacktestResponses, StartDraftLabRunData, StartDraftLabRunErrors, StartDraftLabRunResponses, UpdateDraftData, UpdateDraftErrors, UpdateDraftResponses, ValidateDraftData, ValidateDraftErrors, ValidateDraftResponses, ValidateRuleSpecData, ValidateRuleSpecErrors, ValidateRuleSpecResponses } from '../types.gen';
+import type { AcceptFlowProposalData, AcceptFlowProposalErrors, AcceptFlowProposalResponses, CheckFlowData, CheckFlowErrors, CheckFlowResponses, CompareDraftVersionsData, CompareDraftVersionsErrors, CompareDraftVersionsResponses, CreateDraftData, CreateDraftErrors, CreateDraftFromStrategyData, CreateDraftFromStrategyErrors, CreateDraftFromStrategyResponses, CreateDraftResponses, DeleteDraftData, DeleteDraftErrors, DeleteDraftResponses, DisableDraftData, DisableDraftErrors, DisableDraftResponses, DuplicateDraftData, DuplicateDraftErrors, DuplicateDraftResponses, EditDraftFlowData, EditDraftFlowErrors, EditDraftFlowResponses, EnableDraftData, EnableDraftErrors, EnableDraftResponses, EstimateDraftTestData, EstimateDraftTestErrors, EstimateDraftTestResponses, ExportDraftData, ExportDraftErrors, ExportDraftResponses, FetchFlowValueNamesData, FetchFlowValueNamesErrors, FetchFlowValueNamesResponses, FindBlocksData, FindBlocksErrors, FindBlocksResponses, GetBlockCatalogueData, GetBlockCatalogueErrors, GetBlockCatalogueResponses, GetDraftChecksData, GetDraftChecksErrors, GetDraftChecksResponses, GetDraftData, GetDraftErrors, GetDraftFlowData, GetDraftFlowErrors, GetDraftFlowResponses, GetDraftJobsData, GetDraftJobsErrors, GetDraftJobsResponses, GetDraftLockboxData, GetDraftLockboxErrors, GetDraftLockboxResponses, GetDraftResponses, GetDraftTradingViewData, GetDraftTradingViewErrors, GetDraftTradingViewResponses, GetDraftTrialCheckData, GetDraftTrialCheckErrors, GetDraftTrialCheckResponses, GetFlowProposalData, GetFlowProposalErrors, GetFlowProposalResponses, GetFlowSchemaData, GetFlowSchemaErrors, GetFlowSchemaResponses, GetFlowValuesData, GetFlowValuesErrors, GetFlowValuesResponses, GetRuleSpecSchemaData, GetRuleSpecSchemaErrors, GetRuleSpecSchemaResponses, GetStrategyFlowData, GetStrategyFlowErrors, GetStrategyFlowResponses, GetStrategyTradingViewData, GetStrategyTradingViewErrors, GetStrategyTradingViewResponses, GetStudioCapabilitiesData, GetStudioCapabilitiesErrors, GetStudioCapabilitiesResponses, ImportDraftData, ImportDraftErrors, ImportDraftResponses, ListDraftBacktestsData, ListDraftBacktestsErrors, ListDraftBacktestsResponses, ListDraftRevisionsData, ListDraftRevisionsErrors, ListDraftRevisionsResponses, ListDraftsData, ListDraftsErrors, ListDraftsResponses, ListDraftUpgradesData, ListDraftUpgradesErrors, ListDraftUpgradesResponses, ListFlowProposalsData, ListFlowProposalsErrors, ListFlowProposalsResponses, ListStudioTemplatesData, ListStudioTemplatesErrors, ListStudioTemplatesResponses, MoveDraftPracticeEndData, MoveDraftPracticeEndErrors, MoveDraftPracticeEndResponses, OpenDraftLockboxData, OpenDraftLockboxErrors, OpenDraftLockboxResponses, OpenStudioFirstVisitData, OpenStudioFirstVisitErrors, OpenStudioFirstVisitResponses, PreviewDraftExportData, PreviewDraftExportErrors, PreviewDraftExportResponses, PreviewStrategyCopyData, PreviewStrategyCopyErrors, PreviewStrategyCopyResponses, ProposeFlowEditsData, ProposeFlowEditsErrors, ProposeFlowEditsResponses, QuickTestDraftData, QuickTestDraftErrors, QuickTestDraftResponses, RegisterDraftData, RegisterDraftErrors, RegisterDraftResponses, RejectFlowProposalData, RejectFlowProposalErrors, RejectFlowProposalResponses, RestoreDraftRevisionData, RestoreDraftRevisionErrors, RestoreDraftRevisionResponses, SendDraftCopyData, SendDraftCopyErrors, SendDraftCopyResponses, StartDraftBacktestData, StartDraftBacktestErrors, StartDraftBacktestResponses, StartDraftLabRunData, StartDraftLabRunErrors, StartDraftLabRunResponses, StopDraftCopiesData, StopDraftCopiesErrors, StopDraftCopiesResponses, TakeStrategyCopyData, TakeStrategyCopyErrors, TakeStrategyCopyResponses, UpdateDraftData, UpdateDraftErrors, UpdateDraftResponses, ValidateDraftData, ValidateDraftErrors, ValidateDraftResponses, ValidateRuleSpecData, ValidateRuleSpecErrors, ValidateRuleSpecResponses } from '../types.gen';
 
 /**
  * Block Catalogue
@@ -18,6 +18,18 @@ export const getBlockCatalogue = <ThrowOnError extends boolean = false>(options?
 });
 
 /**
+ * Find Blocks
+ *
+ * The few blocks that fit each part of an idea, in short form, and the
+ * parts no block can do.
+ */
+export const findBlocks = <ThrowOnError extends boolean = false>(options: Options<FindBlocksData, ThrowOnError>): RequestResult<FindBlocksResponses, FindBlocksErrors, ThrowOnError> => (options.client ?? client).get<FindBlocksResponses, FindBlocksErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/studio/blocks/find',
+    ...options
+});
+
+/**
  * Capabilities
  *
  * Which Studio features this server allows (e.g. code strategies), so a
@@ -26,6 +38,29 @@ export const getBlockCatalogue = <ThrowOnError extends boolean = false>(options?
 export const getStudioCapabilities = <ThrowOnError extends boolean = false>(options?: Options<GetStudioCapabilitiesData, ThrowOnError>): RequestResult<GetStudioCapabilitiesResponses, GetStudioCapabilitiesErrors, ThrowOnError> => (options?.client ?? client).get<GetStudioCapabilitiesResponses, GetStudioCapabilitiesErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/studio/capabilities',
+    ...options
+});
+
+/**
+ * Preview Strategy Copy
+ *
+ * What another member sent you, before you take it.
+ */
+export const previewStrategyCopy = <ThrowOnError extends boolean = false>(options: Options<PreviewStrategyCopyData, ThrowOnError>): RequestResult<PreviewStrategyCopyResponses, PreviewStrategyCopyErrors, ThrowOnError> => (options.client ?? client).get<PreviewStrategyCopyResponses, PreviewStrategyCopyErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/studio/copies/{token}',
+    ...options
+});
+
+/**
+ * Take Strategy Copy
+ *
+ * Make the copy a private draft of yours. Nothing runs and nothing is
+ * followed. The sender is not told.
+ */
+export const takeStrategyCopy = <ThrowOnError extends boolean = false>(options: Options<TakeStrategyCopyData, ThrowOnError>): RequestResult<TakeStrategyCopyResponses, TakeStrategyCopyErrors, ThrowOnError> => (options.client ?? client).post<TakeStrategyCopyResponses, TakeStrategyCopyErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/studio/copies/{token}',
     ...options
 });
 
@@ -156,6 +191,35 @@ export const compareDraftVersions = <ThrowOnError extends boolean = false>(optio
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/studio/drafts/{draft_id}/compare',
     ...options
+});
+
+/**
+ * Stop Draft Copies
+ *
+ * Close every link of the draft that was not used. The answer never says
+ * whether one was.
+ */
+export const stopDraftCopies = <ThrowOnError extends boolean = false>(options: Options<StopDraftCopiesData, ThrowOnError>): RequestResult<StopDraftCopiesResponses, StopDraftCopiesErrors, ThrowOnError> => (options.client ?? client).delete<StopDraftCopiesResponses, StopDraftCopiesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/studio/drafts/{draft_id}/copies',
+    ...options
+});
+
+/**
+ * Send Draft Copy
+ *
+ * A link to a copy of your draft as it is now, for one other member. It
+ * opens once, within 7 days, and is in this answer only. What it holds is
+ * what `previewDraftExport` shows.
+ */
+export const sendDraftCopy = <ThrowOnError extends boolean = false>(options: Options<SendDraftCopyData, ThrowOnError>): RequestResult<SendDraftCopyResponses, SendDraftCopyErrors, ThrowOnError> => (options.client ?? client).post<SendDraftCopyResponses, SendDraftCopyErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/studio/drafts/{draft_id}/copies',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**
@@ -561,6 +625,69 @@ export const importDraft = <ThrowOnError extends boolean = false>(options: Optio
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * List Flow Proposals
+ *
+ * The suggestions for a draft that wait for your answer, newest first.
+ */
+export const listFlowProposals = <ThrowOnError extends boolean = false>(options: Options<ListFlowProposalsData, ThrowOnError>): RequestResult<ListFlowProposalsResponses, ListFlowProposalsErrors, ThrowOnError> => (options.client ?? client).get<ListFlowProposalsResponses, ListFlowProposalsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/studio/proposals',
+    ...options
+});
+
+/**
+ * Propose Flow Edits
+ *
+ * Suggest a change to a draft of yours, or a new strategy. The edits pass
+ * the checks of `editDraftFlow`, and nothing changes until you accept. An
+ * idea that needs something no block can do names it in `missing` and holds
+ * no edits.
+ */
+export const proposeFlowEdits = <ThrowOnError extends boolean = false>(options: Options<ProposeFlowEditsData, ThrowOnError>): RequestResult<ProposeFlowEditsResponses, ProposeFlowEditsErrors, ThrowOnError> => (options.client ?? client).post<ProposeFlowEditsResponses, ProposeFlowEditsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/studio/proposals',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get Flow Proposal
+ *
+ * One suggestion, with the strategy before and after it.
+ */
+export const getFlowProposal = <ThrowOnError extends boolean = false>(options: Options<GetFlowProposalData, ThrowOnError>): RequestResult<GetFlowProposalResponses, GetFlowProposalErrors, ThrowOnError> => (options.client ?? client).get<GetFlowProposalResponses, GetFlowProposalErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/studio/proposals/{proposal_id}',
+    ...options
+});
+
+/**
+ * Accept Flow Proposal
+ *
+ * Say yes: all of the edits as one change that can be undone, or a new
+ * draft. 409 when it was answered already or the draft changed since.
+ */
+export const acceptFlowProposal = <ThrowOnError extends boolean = false>(options: Options<AcceptFlowProposalData, ThrowOnError>): RequestResult<AcceptFlowProposalResponses, AcceptFlowProposalErrors, ThrowOnError> => (options.client ?? client).post<AcceptFlowProposalResponses, AcceptFlowProposalErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/studio/proposals/{proposal_id}/accept',
+    ...options
+});
+
+/**
+ * Reject Flow Proposal
+ *
+ * Say no. Nothing changes.
+ */
+export const rejectFlowProposal = <ThrowOnError extends boolean = false>(options: Options<RejectFlowProposalData, ThrowOnError>): RequestResult<RejectFlowProposalResponses, RejectFlowProposalErrors, ThrowOnError> => (options.client ?? client).post<RejectFlowProposalResponses, RejectFlowProposalErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/studio/proposals/{proposal_id}/reject',
+    ...options
 });
 
 /**

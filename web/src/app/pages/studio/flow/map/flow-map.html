@@ -114,6 +114,8 @@
                       [class.giving]="job()?.from === n.id"
                       [attr.tabindex]="job() ? -1 : null"
                       [attr.aria-keyshortcuts]="wiring() && c.gives ? 'C' : null"
+                      [attr.data-change]="marks()?.get(n.id) ?? null"
+                      [class.unchanged]="!!marks() && !marks()?.has(n.id)"
                       [class.on-path]="!!path()?.has(n.id)"
                       [class.off-path]="!!path() && !path()?.has(n.id)"
                       [class.said-no]="live?.firstNo() === n.id"
@@ -135,7 +137,26 @@
                         <span class="block-note">{{ said.join(' ') }}</span>
                       }
                       <span class="block-foot">
-                        <app-block-state [state]="st" [label]="c.stateWords" />
+                        @if (marks()?.get(n.id); as change) {
+                          <span class="change-mark">
+                            <svg viewBox="0 0 12 12" aria-hidden="true">
+                              @switch (change) {
+                                @case ('added') {
+                                  <path d="M6 2v8M2 6h8" />
+                                }
+                                @case ('removed') {
+                                  <path d="M2 6h8" />
+                                }
+                                @default {
+                                  <path d="M2 4h8M2 8h8" />
+                                }
+                              }
+                            </svg>
+                            {{ changeWords[change] | t }}
+                          </span>
+                        } @else {
+                          <app-block-state [state]="st" [label]="c.stateWords" />
+                        }
                         @if (st !== 'off' && st !== 'not_used' && live?.byId()?.get(n.id); as v) {
                           <app-block-value
                             class="block-value"

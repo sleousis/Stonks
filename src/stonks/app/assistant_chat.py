@@ -43,6 +43,7 @@ from stonks.app.assistant_chat_share import ChatShareMixin
 from stonks.app.assistant_chat_unattended import ChatUnattendedMixin
 from stonks.app.assistant_chat_update import ChatUpdateMixin
 from stonks.app.assistant_job_reports import JobReports, ended_jobs_note
+from stonks.app.assistant_looks import AssistantLooks
 from stonks.app.assistant_names import company_names
 from stonks.app.assistant_refs import gone_refs, mark_gone
 from stonks.app.assistant_safety import across_users, chat_halts
@@ -121,6 +122,7 @@ from stonks.assistant.chat_store import (
     path_to,
 )
 from stonks.assistant.context import effective_context, prompt_budget, summary_due
+from stonks.assistant.eval_building import building_status, load_building
 from stonks.assistant.eval_gate import eval_status, load_baseline
 from stonks.assistant.events import ChatEvent
 from stonks.assistant.model import ChatModel
@@ -766,6 +768,9 @@ class AssistantChatService(
                 verified=verified,
                 last_run_at=datetime.fromisoformat(eval_at) if eval_at else None,
                 pass_rate=eval_rate,
+            ),
+            building=building_status(
+                load_building(), cfg.model_name, info.digest if info is not None else None
             ),
             capabilities=caps,
             envelope=envelope,
@@ -2152,6 +2157,7 @@ class AssistantChatService(
             skill_loader=self.skill_loader(principal.user_id),
             confirm_details=confirm_details,
             names_for=self._company_names,
+            looks=AssistantLooks(self._ctx, principal),
         )
         built.append(turn)
         return turn, bridge.aclose

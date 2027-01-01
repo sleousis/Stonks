@@ -275,6 +275,55 @@
   min-width: 0;
 }
 
+// A suggestion on the map: what changes stands out in cobalt, because Stonks
+// acts there, and every other block steps back but stays readable.
+.block[data-change] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.block[data-change='removed'] {
+  border-color: var(--rule-control);
+  border-style: dashed;
+  background: var(--sunk);
+
+  .block-name {
+    text-decoration: line-through;
+  }
+}
+
+.block.unchanged {
+  background: transparent;
+
+  .block-name {
+    font-weight: var(--weight-regular);
+  }
+
+  .block-name,
+  .block-sentence {
+    color: var(--muted);
+  }
+}
+
+.change-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  color: var(--ink);
+
+  svg {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+}
+
 .block-value {
   flex-wrap: nowrap;
   min-width: 0;

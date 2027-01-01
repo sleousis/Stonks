@@ -14,6 +14,8 @@ class StudioHook(AccountDataHook):
         "strategy_drafts",
         "flow_lineages",
         "strategy_list_opens",
+        "flow_proposals",
+        "flow_copies",
     )
 
     def erase(self, ctx: EraseContext) -> None:
@@ -21,6 +23,10 @@ class StudioHook(AccountDataHook):
         ctx.delete("flow_lineages", "owner_id = ?", [ctx.user_id])
         # their lists go too, so what a yes opened is gone
         ctx.delete("strategy_list_opens", "opened_by = ?", [ctx.user_id])
+        # suggestions and copies on their way hold their strategies. A copy
+        # somebody took is that person's draft by now
+        ctx.delete("flow_proposals", "owner_id = ?", [ctx.user_id])
+        ctx.delete("flow_copies", "sender_id = ?", [ctx.user_id])
         if not ctx.has("strategy_drafts"):
             return
         cols = ctx.columns("strategy_drafts")
@@ -47,5 +53,11 @@ class StudioHook(AccountDataHook):
             "lists_opened_to_everyone": ctx.rows(
                 "strategy_list_opens", "opened_by = ?", [ctx.user_id]
             ),
+            "suggested_changes": ctx.rows("flow_proposals", "owner_id = ?", [ctx.user_id]),
+            "copies_sent": [
+                # never whether somebody took it (REQ-FLOW-SHARE-2)
+                {k: v for k, v in r.items() if k not in ("token_sha256", "taken_at")}
+                for r in ctx.rows("flow_copies", "sender_id = ?", [ctx.user_id])
+            ],
             "practice_end_moves": ctx.rows("flow_practice_moves", mine, [ctx.user_id]),
         }

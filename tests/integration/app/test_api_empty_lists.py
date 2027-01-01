@@ -33,6 +33,8 @@ NOT_READ_HERE: dict[str, str] = {
     "/api/auth/passkeys": "needs a signed-in browser session",
     "/api/auth/sessions": "needs a signed-in browser session",
     "/api/assistant/model/switches": "needs a configured assistant model",
+    # Its empty case: multiuser/test_studio_proposals_api.py.
+    "/api/studio/proposals": "needs the draft it asks about",
 }
 
 

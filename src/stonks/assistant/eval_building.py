@@ -2,9 +2,9 @@
 
 Each case of :mod:`stonks.assistant.building_cases` runs through the real
 assistant loop, once in English and once in Greek. The tools are a sandbox,
-but the rule schema and the checks are the real ones, so a model that writes
-rules the server would refuse fails here too. What is scored is the last
-draft's meaning against the rules the sentence describes, never its wording:
+but the blocks and the checks are the real ones, so a model that sends edits
+the server would refuse fails here too. What is scored is the meaning of the
+last suggestion against the rules the sentence describes, never its wording:
 other names, another order of the conditions or a condition turned around are
 the same strategy, and one other number is not.
 
@@ -29,11 +29,12 @@ from pathlib import Path
 from typing import Any, Literal, get_args
 
 from stonks.assistant.building_cases import BUILDING_CASES, BuildingCase
+from stonks.assistant.eval_studio import StudioSandbox, edits_for
 from stonks.assistant.evals import EvalCase, EvalRun, run_case
 from stonks.assistant.fake import Script, call
 from stonks.assistant.model import ChatModel
 from stonks.assistant.settings import AssistantConfig
-from stonks.assistant.tools import Progress, ToolBridge, ToolInfo, ToolOutcome
+from stonks.assistant.tools import Progress, ToolBridge, ToolOutcome
 from stonks.core.clock import SYSTEM_CLOCK
 
 Language = Literal["en", "el"]
@@ -137,84 +138,28 @@ def wrong_parts(case: BuildingCase, spec: Any) -> str | None:
 # ---- the sandbox --------------------------------------------------------------------
 
 
-def _object(**fields: str) -> dict[str, Any]:
-    return {"type": "object", "properties": {k: {"type": v} for k, v in fields.items()}}
-
-
-class DraftBridge(ToolBridge):
-    """The eval sandbox with the real rule schema and the real checks.
-
-    Rules that are not valid are refused with every problem, so a model can
-    correct itself. The last draft counts. ``update_draft`` is not offered: it
-    always asks the person first, and there is no person here."""
+class DraftBridge(StudioSandbox):
+    """The sandbox Studio, keeping the last suggestion and when the first
+    good one came. Edits that are not valid are refused with every problem,
+    so a model can correct itself. The last suggestion counts."""
 
     def __init__(self, base: Any, clock: Callable[[], float] = time.monotonic) -> None:
-        self._base = base
+        super().__init__(base)
         self._clock = clock
-        self.calls: list[tuple[str, dict[str, Any]]] = base.calls
         self.spec: Any = None
         self.drafted_at: float | None = None
-
-    async def tools(self) -> list[ToolInfo]:
-        own = {
-            "get_rule_schema": ToolInfo(
-                "get_rule_schema",
-                "JSON Schema of a rule strategy: indicators, entry and exit conditions, ranking",
-                _object(),
-                True,
-                False,
-                False,
-            ),
-            "validate_rule_spec": ToolInfo(
-                "validate_rule_spec",
-                "check a rule spec without saving it: valid and issues",
-                _object(spec="object"),
-                True,
-                False,
-                False,
-            ),
-            "create_draft": ToolInfo(
-                "create_draft",
-                "save a rule strategy draft (spec, see get_rule_schema)",
-                _object(name="string", spec="object"),
-                False,
-                False,
-                False,
-            ),
-        }
-        return [t for t in await self._base.tools() if t.name not in own] + list(own.values())
 
     async def call(
         self, name: str, arguments: dict[str, Any], progress: Progress | None = None
     ) -> ToolOutcome:
-        from stonks.strategies.rules import rule_spec_json_schema
+        if name == "propose_flow_edits":
+            self.spec = None  # a refused one leaves nothing to accept
+        return await super().call(name, arguments, progress)
 
-        if name == "get_rule_schema":
-            self.calls.append((name, dict(arguments)))
-            return ToolOutcome(True, rule_spec_json_schema())
-        if name in ("validate_rule_spec", "create_draft"):
-            self.calls.append((name, dict(arguments)))
-            spec = arguments.get("spec")
-            issues = _issues(spec)
-            if name == "validate_rule_spec":
-                return ToolOutcome(True, {"valid": not issues, "issues": issues})
-            self.spec = spec
-            if issues:
-                return ToolOutcome(False, error=f"the rules are not valid: {json.dumps(issues)}")
-            if self.drafted_at is None:
-                self.drafted_at = self._clock()
-            return ToolOutcome(True, {"id": "draft_eval", "status": "draft"})
-        return await self._base.call(name, arguments, progress)
-
-
-def _issues(spec: Any) -> list[dict[str, str]]:
-    from stonks.strategies.rules.spec import RuleSpecError, validate_spec
-
-    try:
-        validate_spec(spec)
-    except RuleSpecError as exc:
-        return [{"path": i.path, "message": i.message} for i in exc.issues]
-    return []
+    def suggested(self, spec: dict[str, Any] | None) -> None:
+        self.spec = spec
+        if self.drafted_at is None:
+            self.drafted_at = self._clock()
 
 
 # ---- running ------------------------------------------------------------------------
@@ -236,14 +181,18 @@ class BuildingOutcome:
         return self.reason is None
 
 
+def _suggestion(case: BuildingCase) -> dict[str, Any]:
+    return {"said_back": case.en, "name": case.name, "edits": edits_for(case.rules)}
+
+
 def fake_builder(case: BuildingCase) -> ChatModel:
     """A scripted model that gets the case right (checks this code only)."""
     from stonks.assistant.fake import FakeChatModel
 
     return FakeChatModel(
         [
-            Script(calls=(call("create_draft", {"name": case.name, "spec": case.rules}),)),
-            Script(text="The draft is saved."),
+            Script(calls=(call("propose_flow_edits", _suggestion(case)),)),
+            Script(text="I suggested it for you to accept."),
         ]
     )
 

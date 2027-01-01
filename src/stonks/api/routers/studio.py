@@ -16,16 +16,24 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Body, HTTPException, Query, Response
+from fastapi import APIRouter, Body, HTTPException, Path, Query, Response
+from pydantic import Field
 
-from stonks.api.deps import OptionalPrincipalDep, PageDep, PrincipalDep, ServicesDep, needs
+from stonks.api.deps import (
+    SHOWN_ONCE,
+    OptionalPrincipalDep,
+    PageDep,
+    PrincipalDep,
+    ServicesDep,
+    needs,
+)
 from stonks.api.errors import PROBLEM_RESPONSES, ProblemDetails
 from stonks.api.mounts import Mount
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.app.fair_tests import FlowChecksView
 from stonks.app.jobs import Job
-from stonks.app.pagination import Page
+from stonks.app.pagination import Page, page_of
 from stonks.app.strategies import StatusChangeRequest
 from stonks.app.studio import (
     CodeStrategiesDisabledError,
@@ -52,6 +60,7 @@ from stonks.app.studio import (
     ValidateRequest,
     studio_service,
 )
+from stonks.app.studio_copies import CopyPreview, CopyRequest, SentCopy, TakenCopy
 from stonks.app.studio_files import (
     ExportPreview,
     ExportRequest,
@@ -65,10 +74,13 @@ from stonks.app.studio_flow import (
     FlowCheck,
     FlowCheckRequest,
     FlowEditRequest,
+    FoundBlocks,
     SavedFlow,
     StrategyFlow,
+    only_suggests,
 )
 from stonks.app.studio_lockbox import LockboxCheckView, LockboxRequest
+from stonks.app.studio_proposals import AcceptedProposal, FlowProposal, ProposeRequest
 from stonks.app.studio_tradingview import TradingViewScript
 from stonks.app.studio_values import FlowValues, FlowValuesRequest
 from stonks.app.studio_versions import BlockUpgrade, VersionComparison
@@ -156,6 +168,19 @@ def block_catalogue(
     return _call(services, lambda s: s.flow.catalogue(q))
 
 
+@router.get("/blocks/find", response_model=FoundBlocks, operation_id="findBlocks")
+def find_blocks(
+    services: ServicesDep,
+    idea: Annotated[
+        list[Annotated[str, Field(min_length=1, max_length=200)]],
+        Query(min_length=1, max_length=8, description="One part of an idea, in plain words."),
+    ],
+) -> FoundBlocks:
+    """The few blocks that fit each part of an idea, in short form, and the
+    parts no block can do."""
+    return _call(services, lambda s: s.flow.find(idea))
+
+
 @router.get("/flow/schema", response_model=dict[str, Any], operation_id="getFlowSchema")
 def flow_schema(services: ServicesDep) -> dict[str, Any]:
     """JSON Schema of a strategy as blocks (version 1)."""
@@ -232,6 +257,8 @@ def list_drafts(
 def create_draft(body: DraftCreate, services: ServicesDep, principal: PrincipalDep) -> Draft:
     if body.kind == "code":
         require(principal, Permission.CODE_STRATEGIES)
+    else:
+        only_suggests(principal)
     return _call(
         services,
         lambda s: s.create_draft(body, owner_id=principal.user_id, actor=principal.actor),
@@ -286,6 +313,8 @@ def update_draft(
     started from: when the draft moved on since, nothing is saved and the
     answer is a 409 with the code ``draft_moved``."""
     _guard_code(services, principal, draft_id)
+    if body.spec is not None and body.source_code is None:
+        only_suggests(principal)
     return _call(services, lambda s: s.update_draft(draft_id, body, actor=principal.actor))
 
 
@@ -336,6 +365,7 @@ def restore_draft_revision(
     """Put an earlier revision back into the draft. The restore is saved as
     a new revision, so nothing is lost."""
     _guard_code(services, principal, draft_id)
+    only_suggests(principal)
     return _call(
         services,
         lambda s: s.restore_revision(draft_id, number, principal=principal, actor=principal.actor),
@@ -577,6 +607,7 @@ def move_draft_practice_end(
     """Let the draft's tests read later months. The day only moves forward,
     to the day before the lab's lockbox at most, and the move cannot be
     undone: the months it releases count as seen."""
+    only_suggests(principal)
     return _call(services, lambda s: s.move_practice_end(draft_id, body, principal))
 
 
@@ -744,6 +775,136 @@ def import_draft(
         services,
         lambda s: s.files.bring_in(body, owner_id=principal.user_id, actor=principal.actor),
     )
+
+
+# ---- a copy for another member (REQ-FLOW-SHARE-2) -----------------------------------
+
+
+@router.post(
+    "/drafts/{draft_id}/copies",
+    response_model=SentCopy,
+    status_code=201,
+    operation_id="sendDraftCopy",
+    dependencies=[*needs(Permission.FLOW_ACCEPT), SHOWN_ONCE],
+)
+def send_draft_copy(
+    draft_id: str, body: CopyRequest, services: ServicesDep, principal: PrincipalDep
+) -> SentCopy:
+    """A link to a copy of your draft as it is now, for one other member. It
+    opens once, within 7 days, and is in this answer only. What it holds is
+    what `previewDraftExport` shows."""
+    return _call(services, lambda s: s.copies.send(draft_id, body, principal))
+
+
+@router.delete(
+    "/drafts/{draft_id}/copies",
+    status_code=204,
+    operation_id="stopDraftCopies",
+    dependencies=needs(Permission.FLOW_ACCEPT),
+)
+def stop_draft_copies(draft_id: str, services: ServicesDep, principal: PrincipalDep) -> Response:
+    """Close every link of the draft that was not used. The answer never says
+    whether one was."""
+    _call(services, lambda s: s.copies.stop(draft_id, principal))
+    return Response(status_code=204)
+
+
+CopyToken = Annotated[str, Path(min_length=20, max_length=64)]
+
+
+@router.get(
+    "/copies/{token}",
+    response_model=CopyPreview,
+    operation_id="previewStrategyCopy",
+    dependencies=needs(Permission.FLOW_ACCEPT),
+)
+def preview_strategy_copy(
+    token: CopyToken, services: ServicesDep, principal: PrincipalDep
+) -> CopyPreview:
+    """What another member sent you, before you take it."""
+    return _call(services, lambda s: s.copies.preview(token, principal))
+
+
+@router.post(
+    "/copies/{token}",
+    response_model=TakenCopy,
+    status_code=201,
+    operation_id="takeStrategyCopy",
+    dependencies=needs(Permission.FLOW_ACCEPT),
+)
+def take_strategy_copy(
+    token: CopyToken, services: ServicesDep, principal: PrincipalDep
+) -> TakenCopy:
+    """Make the copy a private draft of yours. Nothing runs and nothing is
+    followed. The sender is not told."""
+    return _call(services, lambda s: s.copies.take(token, principal))
+
+
+# ---- changes the assistant suggests (REQ-FLOW-AI-1, -2) -----------------------------
+
+
+@router.post(
+    "/proposals",
+    response_model=FlowProposal,
+    status_code=201,
+    operation_id="proposeFlowEdits",
+    dependencies=needs(Permission.LAB_RUN),
+)
+def propose_flow_edits(
+    body: ProposeRequest, services: ServicesDep, principal: PrincipalDep
+) -> FlowProposal:
+    """Suggest a change to a draft of yours, or a new strategy. The edits pass
+    the checks of `editDraftFlow`, and nothing changes until you accept. An
+    idea that needs something no block can do names it in `missing` and holds
+    no edits."""
+    return _call(services, lambda s: s.proposals.propose(body, principal))
+
+
+@router.get("/proposals", response_model=Page[FlowProposal], operation_id="listFlowProposals")
+def list_flow_proposals(
+    services: ServicesDep,
+    principal: PrincipalDep,
+    draft_id: Annotated[str, Query(max_length=64)],
+    page: PageDep,
+) -> Page[FlowProposal]:
+    """The suggestions for a draft that wait for your answer, newest first."""
+    waiting = _call(services, lambda s: s.proposals.open_for(draft_id, principal))
+    return page_of(waiting, page)
+
+
+@router.get("/proposals/{proposal_id}", response_model=FlowProposal, operation_id="getFlowProposal")
+def get_flow_proposal(
+    proposal_id: str, services: ServicesDep, principal: PrincipalDep
+) -> FlowProposal:
+    """One suggestion, with the strategy before and after it."""
+    return _call(services, lambda s: s.proposals.get(proposal_id, principal))
+
+
+@router.post(
+    "/proposals/{proposal_id}/accept",
+    response_model=AcceptedProposal,
+    operation_id="acceptFlowProposal",
+    dependencies=needs(Permission.FLOW_ACCEPT),
+)
+def accept_flow_proposal(
+    proposal_id: str, services: ServicesDep, principal: PrincipalDep
+) -> AcceptedProposal:
+    """Say yes: all of the edits as one change that can be undone, or a new
+    draft. 409 when it was answered already or the draft changed since."""
+    return _call(services, lambda s: s.proposals.accept(proposal_id, principal))
+
+
+@router.post(
+    "/proposals/{proposal_id}/reject",
+    response_model=FlowProposal,
+    operation_id="rejectFlowProposal",
+    dependencies=needs(Permission.FLOW_ACCEPT),
+)
+def reject_flow_proposal(
+    proposal_id: str, services: ServicesDep, principal: PrincipalDep
+) -> FlowProposal:
+    """Say no. Nothing changes."""
+    return _call(services, lambda s: s.proposals.reject(proposal_id, principal))
 
 
 @router.post(

@@ -165,8 +165,8 @@ export const FOLLOW_MODES = MODES.filter(
                     (change)="start.remember(m.value)"
                   />
                   <span class="mode-text">
-                    <strong>{{ m.label }}</strong>
-                    <span class="muted">{{ m.help }}</span>
+                    <strong>{{ m.label | t }}</strong>
+                    <span class="muted">{{ m.help | t }}</span>
                   </span>
                 </label>
                 <app-help-tip [term]="m.label" />
@@ -487,6 +487,16 @@ export class FollowPanel {
         ? [
             t(
               "This portfolio picks the sizes itself and ignores the strategy's own stops and sizing.",
+            ),
+          ]
+        : []),
+      ...(n.own_sizes_ignored
+        ? [t('This portfolio sets the sizes, because it follows more than one strategy.')]
+        : []),
+      ...(n.shorts_not_allowed
+        ? [
+            t(
+              'This portfolio does not allow short positions, so only the buying side of the pair trades.',
             ),
           ]
         : []),

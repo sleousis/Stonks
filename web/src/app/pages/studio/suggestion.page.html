@@ -1,0 +1,221 @@
+@if (notFound()) {
+  <app-page-header
+    [title]="'A suggestion' | t"
+    [description]="'What the assistant suggests, before and after.' | t"
+    backPath="/studio"
+    [backLabel]="'Drafts' | t"
+  />
+  <app-empty-state
+    [title]="'This suggestion no longer exists' | t"
+    [message]="'It may belong to a deleted draft, or the link is wrong.' | t"
+  >
+    <a routerLink="/studio" class="btn btn-primary">{{ 'Back to drafts' | t }}</a>
+  </app-empty-state>
+} @else if (read.error() && !suggestion()) {
+  <app-page-header
+    [title]="'A suggestion' | t"
+    [description]="'What the assistant suggests, before and after.' | t"
+    backPath="/studio"
+    [backLabel]="'Drafts' | t"
+  />
+  <app-error-state
+    [title]="'Could not load this suggestion' | t"
+    [error]="read.error()"
+    (retry)="read.reload()"
+  />
+} @else if (!suggestion()) {
+  <app-page-header
+    [title]="'A suggestion' | t"
+    [description]="'What the assistant suggests, before and after.' | t"
+    backPath="/studio"
+    [backLabel]="'Drafts' | t"
+  />
+  <app-loading-state [label]="'Loading the suggestion' | t" [rows]="8" />
+} @else {
+  @let p = suggestion()!;
+  <app-page-header
+    [title]="title()"
+    [backPath]="p.draft_id ? '/studio/' + p.draft_id : '/studio'"
+    [backLabel]="p.draft_id ? p.name : ('Drafts' | t)"
+    [description]="
+      canAnswer()
+        ? ('The assistant suggests this. Nothing changes until you accept it.' | t)
+        : ('The assistant wrote this for you.' | t)
+    "
+  />
+
+  @if (answered(); as text) {
+    <div class="callout answered" role="note">
+      <p>{{ text | t }}</p>
+      @if (p.result_draft ?? p.draft_id; as draft) {
+        <a class="btn btn-compact" [routerLink]="['/studio', draft]">
+          {{ 'Open the strategy' | t }}
+        </a>
+      }
+    </div>
+  } @else if (p.out_of_date) {
+    <div class="callout answered" data-tone="warn" role="note">
+      <p>
+        {{
+          'The strategy changed after this was suggested, so it cannot be accepted. Ask the assistant again.'
+            | t
+        }}
+      </p>
+    </div>
+  }
+
+  <div class="page" [class.wide]="wide() && !p.missing.length">
+    <div class="words">
+      <section *appSection aria-labelledby="said-title">
+        <h2 id="said-title">{{ 'What it understood' | t }}</h2>
+        <p class="said">{{ p.said_back }}</p>
+      </section>
+
+      @if (p.missing.length) {
+        <section *appSection aria-labelledby="missing-title">
+          <h2 id="missing-title">{{ 'What is missing' | t }}</h2>
+          <ul class="plain">
+            @for (m of p.missing; track $index) {
+              <li>{{ say(m) }}</li>
+            }
+          </ul>
+          <p class="sub">
+            {{
+              'Nothing simpler was put in its place. Ask again without this part if the rest is worth testing.'
+                | t
+            }}
+          </p>
+        </section>
+      } @else {
+        <section *appSection aria-labelledby="changes-title">
+          <h2 id="changes-title">
+            {{ (isNew() ? 'What it is made of' : 'What changes') | t }}
+            <span class="count">{{ p.changes.length }}</span>
+          </h2>
+          <ul class="changes">
+            @for (c of p.changes; track $index) {
+              <li [attr.data-kind]="c.kind">
+                <svg viewBox="0 0 12 12" aria-hidden="true">
+                  @switch (c.kind) {
+                    @case ('added') {
+                      <path d="M6 2v8M2 6h8" />
+                    }
+                    @case ('removed') {
+                      <path d="M2 6h8" />
+                    }
+                    @default {
+                      <path d="M2 4h8M2 8h8" />
+                    }
+                  }
+                </svg>
+                @if (c.block) {
+                  <button
+                    type="button"
+                    class="row"
+                    [attr.aria-pressed]="selected() === c.block"
+                    (click)="show(c.block)"
+                  >
+                    {{ say(c.text) }}
+                  </button>
+                } @else {
+                  <span class="row">{{ say(c.text) }}</span>
+                }
+              </li>
+            }
+          </ul>
+        </section>
+
+        @if (p.chosen.length) {
+          <section *appSection aria-labelledby="chosen-title">
+            <h2 id="chosen-title">{{ 'Picked by the assistant, not by you' | t }}</h2>
+            <ul class="changes">
+              @for (c of p.chosen; track $index) {
+                <li>
+                  <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.5 5 9l4.5-6" /></svg>
+                  <button
+                    type="button"
+                    class="row"
+                    [attr.aria-pressed]="selected() === c.block"
+                    (click)="show(c.block)"
+                  >
+                    {{ say(c.text) }}
+                  </button>
+                </li>
+              }
+            </ul>
+          </section>
+        }
+
+        @if (toFix().length) {
+          <section *appSection aria-labelledby="fix-title">
+            <h2 id="fix-title">{{ 'Still to do before a test' | t }}</h2>
+            <ul class="plain">
+              @for (x of toFix(); track $index) {
+                <li>{{ say(x.message) }}</li>
+              }
+            </ul>
+          </section>
+        }
+      }
+    </div>
+
+    @if (!p.missing.length) {
+      <div role="group" class="drawing" [attr.aria-label]="'The strategy on the map' | t">
+        @if (!isNew()) {
+          <div class="sides">
+            <app-segmented [label]="'Show the strategy' | t" [options]="sides" [(value)]="side" />
+          </div>
+        }
+        @defer (on immediate) {
+          <app-flow-map
+            [direction]="wide() ? 'across' : 'down'"
+            [readonly]="true"
+            [selected]="selected()"
+            [marks]="marks()"
+            (opened)="selected.set($event)"
+          />
+        } @placeholder {
+          <app-loading-state [label]="'Loading the map' | t" [rows]="6" />
+        } @error {
+          <p class="callout" role="status">
+            {{ 'The map could not load. The list says every change.' | t }}
+          </p>
+        }
+      </div>
+    }
+  </div>
+
+  @if (canAnswer()) {
+    <div class="answer" role="group" [attr.aria-label]="'Your answer' | t">
+      @if (refusal(); as why) {
+        <p class="why" role="alert">{{ why }}</p>
+      }
+      <button
+        type="button"
+        class="btn"
+        id="suggestion-reject"
+        [disabled]="!!busy()"
+        [attr.aria-busy]="busy() === 'reject'"
+        (click)="reject()"
+      >
+        {{ 'Turn down' | t }}
+      </button>
+      <button
+        type="button"
+        class="btn btn-primary"
+        id="suggestion-accept"
+        [disabled]="!!busy() || p.out_of_date"
+        [attr.aria-busy]="busy() === 'accept'"
+        (click)="accept()"
+      >
+        {{
+          busy() === 'accept'
+            ? ('Saving…' | t)
+            : isNew()
+              ? ('Accept and make a draft' | t)
+              : ('Accept the change' | t)
+        }}
+      </button>
+    </div>
+  }
+}

@@ -15,6 +15,7 @@ from stonks.core.interval import Interval
 from stonks.strategies.flow import conditions
 from stonks.strategies.flow.base import Node, RulesDraft
 from stonks.strategies.flow.blocks.decide_hold import market_settings
+from stonks.strategies.flow.blocks.decide_pairs import pair_settings
 from stonks.strategies.flow.document import (
     DESCRIPTION_CHARS,
     HYPOTHESIS_CHARS,
@@ -77,6 +78,7 @@ def compile_rules(
             _cannot_run(found, node)
         else:
             indicators.append({"id": node.id, **ind})
+    indicators += draft.indicators
     if found.items:
         return None, tuple(found.items), tuple(left_out)
     spec = {
@@ -97,6 +99,7 @@ def compile_rules(
         "tunables": tunables({b.id: b for b in document.blocks}, used, indicators, _HOLD),
         "breadth": draft.breadth,
         "schedule": draft.schedule,
+        "pair": draft.pair,
     }
     try:
         return validate_spec(spec), (), tuple(left_out)
@@ -318,6 +321,12 @@ EXTRA_ROLES: tuple[str, ...] = ("asks", "breadth", "schedule")
 #: Written into a spec for the record. No block holds them.
 _RECORDS = ("blocks", "off")
 
+#: ``sizing.own`` of the rules to its block.
+_OWN_SIZES = {
+    "volatility": "size.volatility",
+    "stop": "size.stop",
+    "score": "size.score",
+}
 #: Setting of ``decide.hold`` to its place in a version 1 spec.
 _HOLD: dict[str, tuple[str, str]] = {
     "most": ("sizing", "max_positions"),
@@ -366,6 +375,13 @@ class _Opener:
         #: score id -> what it compares, and its place in the spec
         self.scored: dict[str, tuple[Any, str]] = {}
         self.roles = roles
+        #: The Pairs settings of rules that trade a pair, when they say it all.
+        self.pair = None if spec.get("pair") is None else pair_settings(spec)
+
+    def _hidden(self) -> set[str]:
+        """The measures a Pairs block brings with it."""
+        gap = self.spec["rank"]["by"]
+        return {gap, *(i["of"] for i in self.spec["indicators"] if i["id"] == gap)}
 
     def open(self) -> Opened:
         text = {
@@ -435,6 +451,8 @@ class _Opener:
         taken: set[str] = set()
         for i, ind in enumerate(raw if isinstance(raw, list) else []):
             path = f"indicators[{i}]"
+            if self.pair is not None and isinstance(ind, dict) and ind.get("id") in self._hidden():
+                continue  # the pair brings it
             named = _measures().get(str(ind.get("kind"))) if isinstance(ind, dict) else None
             kind, version = named or ("", 1)
             ind_id = ind.get("id") if isinstance(ind, dict) else None
@@ -459,6 +477,8 @@ class _Opener:
             )
             if of is not None:
                 self.scored[str(ind_id)] = (of, path)
+        if self.pair is not None:
+            self.roles["hold"] = str(self.spec["rank"]["by"]).removesuffix("_gap")
         for role in (*ROLES, *EXTRA_ROLES):
             self.roles[role] = free_id(self.roles.get(role, role), taken)
             taken.add(self.roles[role])
@@ -477,6 +497,18 @@ class _Opener:
             else:
                 m["in"] = {}
                 self.left_out.append(f"{path}.of")
+        if self.pair is not None:
+            hold = {
+                "id": roles["hold"],
+                "kind": "decide.pairs",
+                "set": self._keep("decide.pairs", self.pair, "pair"),
+                "in": {"names": roles["names"]},
+            }
+            out = {"id": roles["out"], "kind": "targets", "in": {"weights": roles["size"]}}
+            self.blocks = [names, *self.measures, hold, self._size(ids), out]
+            return
+        if self.spec.get("pair") is not None:
+            self.left_out.append("pair")
         buy = self._when("buy", "entry", ids)
         sell = self._when("sell", "exit", ids) if self.spec.get("exit") is not None else None
         hold_in = {"names": roles["names"], "buy": roles["buy"]}
@@ -500,20 +532,39 @@ class _Opener:
             "set": self._hold(rank),
             "in": hold_in,
         }
-        share = self._keep(
-            "size.equal", {"share": self._part("sizing").get("allocation")}, "sizing"
-        )
-        size = {
-            "id": roles["size"],
-            "kind": "size.equal",
-            "set": share,
-            "in": {"picks": roles["hold"]},
-        }
+        size = self._size(ids)
         out = {"id": roles["out"], "kind": "targets", "in": {"weights": roles["size"]}}
         blocks = [names, *self.measures, buy, sell, *gate, schedule, hold, size, out]
         self.blocks = [b for b in blocks if b is not None]
         if not open_tunables(self.spec.get("tunables"), self.spec, self.blocks, roles, _HOLD):
             self.left_out.append("tunables")
+
+    def _size(self, ids: set[str]) -> dict[str, Any]:
+        """Equal parts, or the block of the sizes the rules work out."""
+        sizing = self._part("sizing")
+        values: dict[str, Any] = {"share": sizing.get("allocation")}
+        reads = {"picks": self.roles["hold"]}
+        own = sizing.get("own")
+        kind = _OWN_SIZES.get(str(own.get("kind"))) if isinstance(own, dict) else None
+        if kind is None or not isinstance(own, dict):
+            if own is not None:
+                self.left_out.append("sizing.own")
+            kind = "size.equal"
+        else:
+            settings: dict[str, Any] = {str(k): v for k, v in own.items() if k != "kind"}
+            values["most_in_one"] = settings.pop("cap", None)
+            by = settings.pop("by", None)
+            if isinstance(by, str) and by in ids:
+                reads["score"] = by
+            elif by is not None:
+                self.left_out.append("sizing.own.by")
+            values |= settings
+        return {
+            "id": self.roles["size"],
+            "kind": kind,
+            "set": self._keep(kind, values, "sizing"),
+            "in": reads,
+        }
 
     def _names(self) -> dict[str, Any]:
         universe = self._part("universe")

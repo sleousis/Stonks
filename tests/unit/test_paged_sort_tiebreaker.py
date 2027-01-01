@@ -198,6 +198,8 @@ MEMORY_PAGED: dict[str, tuple[str, str]] = {
     # PRIMARY KEY (old_symbol, valid_to, source). The bundled list follows,
     # sorted by the same day and symbol.
     "changes.list": ("store/lake.py", "FROM symbol_changes ORDER BY valid_to, old_symbol, source"),
+    # One draft per read.
+    "waiting@studio": ("app/studio_proposals.py", "ORDER BY created_at DESC, rowid DESC"),
     "waiting": ("accounts/access_requests.py", "ORDER BY r.sent_at, r.id"),
     # One call: GET /api/people reads it before it pages (people.attention).
     "found": ("app/people.py", "key=lambda a: (not a.blocked, -a.problems, a.user_id)"),

@@ -13,6 +13,7 @@ from typer.testing import CliRunner
 
 from stonks.assistant import eval_building as b
 from stonks.assistant.building_cases import BUILDING_CASES, rules
+from stonks.assistant.eval_studio import edits_for
 from stonks.assistant.evals import SandboxBridge
 from stonks.assistant.fake import FakeChatModel, Script, call
 from stonks.assistant.prompt import PROMPT_VERSION
@@ -172,8 +173,10 @@ def test_a_wrong_first_draft_can_be_corrected():
     case = CASES["quick_bounce"]
     model = FakeChatModel(
         [
-            Script(calls=(call("create_draft", {"name": "x", "spec": {"version": 1}}),)),
-            Script(calls=(call("create_draft", {"name": "x", "spec": case.rules}, id="again"),)),
+            Script(calls=(call("propose_flow_edits", {"edits": [{"op": "add_block"}]}),)),
+            Script(
+                calls=(call("propose_flow_edits", {"edits": edits_for(case.rules)}, id="again"),)
+            ),
             Script(text="Fixed."),
         ]
     )
@@ -181,9 +184,17 @@ def test_a_wrong_first_draft_can_be_corrected():
     assert outcome.right and outcome.first_draft is not None
 
 
-def test_the_sandbox_offers_no_tool_that_waits_for_a_person():
-    bridge = b.DraftBridge(SandboxBridge())
-    assert "update_draft" not in {t.name for t in anyio.run(bridge.tools)}
+def test_the_sandbox_offers_the_tools_the_chat_has():
+    names = {t.name for t in anyio.run(b.DraftBridge(SandboxBridge()).tools)}
+    assert {"find_strategy_blocks", "propose_flow_edits", "get_draft_flow"} <= names
+    assert not {"update_draft", "get_rule_schema"} & names
+
+
+def test_a_suggestion_with_something_missing_builds_nothing():
+    named = {"edits": [], "missing": ["news"]}
+    model = FakeChatModel([Script(calls=(call("propose_flow_edits", named),))])
+    (o,) = _run(lambda _: model, names=("new_high",), languages=("en",))
+    assert (o.reason, o.first_draft) == ("no draft was made", None)
 
 
 def test_times_run_from_the_message_to_the_first_valid_draft():

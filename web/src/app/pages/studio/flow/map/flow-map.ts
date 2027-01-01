@@ -15,7 +15,7 @@ import {
   viewChild,
 } from '@angular/core';
 
-import { t } from '../../../../core/i18n/translate';
+import { msg, t } from '../../../../core/i18n/translate';
 import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
 import { BlockStateMark } from '../block-state';
 import { BlockValueMark } from '../block-value';
@@ -55,6 +55,14 @@ const EDGE = 48;
 const EDGE_STEP = 14;
 /** One notch of a wheel, or a pinch on a trackpad, changes the size by this. */
 const WHEEL_STEP = 1 / 400;
+
+/** What a suggested change does to a block. */
+export type BlockChange = 'added' | 'changed' | 'removed';
+const CHANGE_WORDS: Record<BlockChange, string> = {
+  added: msg('Added'),
+  changed: msg('Changed'),
+  removed: msg('Removed'),
+};
 
 /** What the map writes on one block, worked out once per change and not per draw. */
 interface Card {
@@ -121,6 +129,8 @@ export class FlowMap {
   /** The lane whose Add list is open beside the map. */
   readonly adding = input<Lane | null>(null);
   readonly direction = input<MapDirection>('across');
+  /** What a suggestion does to each block, drawn on it. The rest steps back (REQ-FLOW-AI-1). */
+  readonly marks = input<ReadonlyMap<string, BlockChange> | null>(null);
   /** A person opened a block. */
   readonly opened = output<string>();
   /** A person tapped a lane's Add button. */
@@ -133,6 +143,7 @@ export class FlowMap {
   protected readonly doc = this.editor.document;
   protected readonly catalogue = this.editor.catalogue;
   protected readonly hints = LANE_HINTS;
+  protected readonly changeWords = CHANGE_WORDS;
 
   /** The inner width of the frame, for the phone map. */
   private readonly frameWidth = signal(0);

@@ -22,7 +22,10 @@ Per bar:
 - ``decide`` first sells held tickers whose exit condition was true on
   this bar, that no longer pass entry (when ``exit_when_entry_false``) or
   that hit a stop-loss / take-profit, then buys the best-ranked picks into
-  free slots, equal weight, never spending more than the cash on hand.
+  free slots, equal weight, never spending more than the cash on hand. Rules
+  with sizes of their own answer :meth:`RuleStrategy.sizes` instead, once per
+  portfolio (:mod:`stonks.core.sizes`). In a portfolio that follows other
+  strategies too they buy equal parts, because the portfolio sets the sizes.
 
 Stop-loss / take-profit compare the latest close with the price the book
 paid. The trailing stops (vol or ATR multiple) sit below the highest close
@@ -82,6 +85,16 @@ from stonks.core.corporate_actions import Split
 from stonks.core.entries import PositionEntry
 from stonks.core.interval import Interval
 from stonks.core.params import ParameterSpec, Params, ParamSpace
+from stonks.core.sizes import (
+    Enter,
+    Exit,
+    Keep,
+    SizeAnswer,
+    SizeAsk,
+    book_terms,
+    equity_of,
+    orders_of,
+)
 from stonks.core.types import AssetClass, Order, Portfolio
 from stonks.features.regime_conditions import ConditionContext, build_condition
 from stonks.features.volatility import periods_per_year
@@ -111,18 +124,25 @@ from stonks.strategies.rules.interpreter import (
     figure_values,
     read_indicators,
     snapshot,
+    stop_distance,
     stop_width,
     window_size,
     with_scores,
+    yearly_volatility,
 )
 from stonks.strategies.rules.memo import MISSING, IndicatorMemo
 from stonks.strategies.rules.rhythm import decides_on
 from stonks.strategies.rules.score import score_day
 from stonks.strategies.rules.series import NameBars, RuleSeries, has_whole_series, rule_series
+from stonks.strategies.rules.sizing import LEAST_WEIGHT, own_weights
 from stonks.strategies.rules.spec import (
+    ForecastIndicator,
     NotCondition,
     RuleSpec,
     ScoreIndicator,
+    ScoreSizing,
+    StopSizing,
+    VolatilitySizing,
     apply_tunables,
     read_path,
     validate_spec,
@@ -151,6 +171,9 @@ class _Evaluation:
     exit: bool
     #: Trailing-stop distance below the high-water mark on this bar.
     stop_width: float | None = None
+    #: What the rules' own size of a buy on this bar rests on: the yearly
+    #: volatility, the distance to the stop or the score (``None``: unknown).
+    measure: float | None = None
 
 
 @dataclass(frozen=True)
@@ -170,6 +193,15 @@ class _Followed:
 #: price, volume or ratio can never take a shared ``single_winner`` book by
 #: its size alone.
 RULE_SCORE_CAP = 0.01
+
+
+def _invested(ask: SizeAsk, answers: Mapping[str, SizeAnswer]) -> float:
+    """What the kept positions are worth, long or short."""
+    return sum(
+        abs(ask.portfolio.positions[t]) * float(ask.prices.get(t) or 0.0)
+        for t, a in answers.items()
+        if isinstance(a, Keep)
+    )
 
 
 def _tunable_params(spec: Any) -> list[ParameterSpec]:
@@ -204,6 +236,17 @@ def _rank_score(value: float, order: str) -> float:
     bound it."""
     x = value if order == "desc" else -value
     return RULE_SCORE_CAP * (0.5 + math.atan(math.asinh(x)) / math.pi)
+
+
+def asks_to_short(params: Mapping[str, Any]) -> bool:
+    """Whether the rules in ``params``, bare or inside a wrapper, may open a
+    short: only a pair says so."""
+    inner = params.get("inner_params")
+    if isinstance(inner, Mapping):
+        return asks_to_short(inner)
+    spec = params.get("spec")
+    pair = spec.get("pair") if isinstance(spec, Mapping) else None
+    return isinstance(pair, Mapping) and pair.get("short") is True
 
 
 class RuleStrategy(BaseStrategy):
@@ -259,6 +302,8 @@ class RuleStrategy(BaseStrategy):
         self.applicable_asset_classes = tuple(self.spec.universe.asset_classes)  # type: ignore[misc]
         self._interval = Interval.parse(self.spec.interval)
         self._window = window_size(self.spec)
+        #: Rules that trade a pair may sell one of the two short.
+        self.supports_short = self.spec.pair is not None and self.spec.pair.short
         self._tickers = set(self.spec.universe.tickers or ())
         self._bar_caches = LakeBarCaches()
         #: The price indicators of each window, worked out once per run
@@ -333,6 +378,15 @@ class RuleStrategy(BaseStrategy):
             (cls,),
             {"default_spec": normalized, "__module__": cls.__module__, "__doc__": cls.__doc__},
         )
+
+    @classmethod
+    def forecast_models(cls, params: Mapping[str, Any]) -> tuple[str, ...]:
+        """The forecasting models the rules ask. The lab's preflight refuses
+        years such a model may have learned from (REQ-FLOW-BLOCK-10)."""
+        spec = validate_spec(params.get("spec") or cls.default_spec)
+        read = read_indicators(spec)
+        asked = (i for i in spec.indicators if isinstance(i, ForecastIndicator) and i.id in read)
+        return tuple(dict.fromkeys(i.model for i in asked))
 
     @classmethod
     def data_tables_for(cls, params: Mapping[str, Any]) -> tuple[str, ...]:
@@ -433,7 +487,12 @@ class RuleStrategy(BaseStrategy):
             else self._memo.values(cache, lake, ticker, self._interval, as_of)
         )
         bars: Any = None
-        if prices is MISSING or self.spec.risk.has_trailing_stop or self.spec.uses_fundamentals:
+        if (
+            prices is MISSING
+            or self.spec.risk.has_trailing_stop
+            or self.spec.uses_fundamentals
+            or self._sizes_by_price
+        ):
             bars = cache.last_n_bars(ticker, self._interval, as_of, self._window)
         width = self._stop_width(ticker, lake, bars)
         if isinstance(prices, dict):
@@ -448,7 +507,8 @@ class RuleStrategy(BaseStrategy):
             if width is not None:
                 self._remember(as_of, ticker, _Evaluation(False, False, width))
             return None
-        return self._estimate_from_values(ticker, as_of, values, width)
+        measure = self._size_measure(ticker, lake, bars, width)
+        return self._estimate_from_values(ticker, as_of, values, width, measure)
 
     def _estimate_from_values(
         self,
@@ -456,11 +516,16 @@ class RuleStrategy(BaseStrategy):
         as_of: Any,
         values: Mapping[str, tuple[float, float]],
         width: float | None,
+        measure: float | None = None,
     ) -> float | None:
+        own = self.spec.sizing.own
+        if isinstance(own, ScoreSizing):
+            measure = values[own.by][1]
         ev = _Evaluation(
             entry=evaluate(self.spec.entry, values),
             exit=self.spec.exit is not None and evaluate(self.spec.exit, values),
             stop_width=width,
+            measure=measure,
         )
         self._remember(as_of, ticker, ev)
         if self.spec.breadth is not None:
@@ -609,6 +674,116 @@ class RuleStrategy(BaseStrategy):
         prices: Mapping[str, float],
         as_of: Any,
     ) -> list[Order]:
+        terms = book_terms()
+        if self.has_own_sizes and terms.alone:
+            ask = SizeAsk(my_picks, portfolio, prices, as_of, terms.may_short)
+            return orders_of(self.sizes(ask), ask, strategy_id=self.id)
+        return self._equal_parts(my_picks, portfolio, prices, as_of)
+
+    @property
+    def has_own_sizes(self) -> bool:
+        """Whether the rules pick the size of each buy themselves."""
+        return self.spec.sizing.own is not None or self.spec.pair is not None
+
+    def sizes(self, ask: SizeAsk) -> dict[str, SizeAnswer]:
+        """What to do with each stock in one portfolio (REQ-FLOW-BLOCK-8). A
+        name whose size is not known is not bought and takes no place."""
+        portfolio, prices = ask.portfolio, ask.prices
+        exits = self._due_exits(ask.picks, portfolio, prices, ask.as_of)
+        answers: dict[str, SizeAnswer] = {
+            t: Exit(price_stop=exits[t]) if t in exits else Keep()
+            for t, q in portfolio.positions.items()
+            if q
+        }
+        for ticker in exits:
+            self._forget(ticker)
+        if self.spec.pair is not None:
+            entering = self._pair_sizes(ask, answers)
+        else:
+            entering = self._own_weights(ask, answers)
+        for ticker, answer in entering.items():
+            answers[ticker] = answer
+            self._remember_buy(ticker, float(prices[ticker]), ask.as_of)
+        return answers
+
+    def _own_weights(
+        self, ask: SizeAsk, answers: Mapping[str, SizeAnswer]
+    ) -> dict[str, SizeAnswer]:
+        """The weight of each new buy, the best names first."""
+        equity = equity_of(ask.portfolio, ask.prices)
+        if equity <= 0:
+            return {}
+        kept = sum(isinstance(a, Keep) for a in answers.values())
+        slots = self._free_places(kept, ask.as_of)
+        evals = self._evals if self._evals_as_of == self._key(ask.as_of) else {}
+        chosen: list[tuple[str, float]] = []
+        for ticker in self._buyable(ask):
+            if len(chosen) >= slots:
+                break
+            measure = evals[ticker].measure if ticker in evals else None
+            if measure is not None and math.isfinite(measure):
+                chosen.append((ticker, measure))
+        invested = _invested(ask, answers) / equity
+        weights = own_weights(self.spec, chosen, invested, ask.portfolio.cash / equity)
+        return {t: Enter(w) for t, w in weights.items()}
+
+    def _pair_sizes(self, ask: SizeAsk, answers: dict[str, SizeAnswer]) -> dict[str, SizeAnswer]:
+        """Half the money in the cheap name and, where shorts are allowed,
+        half in the expensive one sold short. Both close together, and a
+        short whose bought half is gone closes too."""
+        pair = self.spec.universe.tickers or []
+        held = {t: q for t in pair if (q := ask.portfolio.positions.get(t))}
+        if not any(q > 0 and isinstance(answers[t], Keep) for t, q in held.items()):
+            for ticker, quantity in held.items():
+                if quantity < 0:
+                    answers[ticker] = Exit()
+        if held or not self._free_places(0, ask.as_of):
+            return {}  # an old pair closes first, the next one waits for its money
+        equity = equity_of(ask.portfolio, ask.prices)
+        if equity <= 0:
+            return {}
+        room = self.spec.sizing.allocation - _invested(ask, answers) / equity
+        half = min(room, ask.portfolio.cash / equity) / 2.0
+        if half <= LEAST_WEIGHT:
+            return {}
+        for ticker in self._buyable(ask):
+            other = next(t for t in pair if t != ticker)
+            out: dict[str, SizeAnswer] = {ticker: Enter(half)}
+            if ask.may_short and float(ask.prices.get(other) or 0.0) > 0:
+                out[other] = Enter(-half, partner=ticker)
+            return out
+        return {}
+
+    def _buyable(self, ask: SizeAsk) -> list[str]:
+        """The names that say buy and can be bought now, the best first."""
+        return [
+            t
+            for _, t in sorted(ask.picks, key=lambda p: p[0], reverse=True)
+            if not ask.portfolio.positions.get(t)
+            and float(ask.prices.get(t) or 0.0) > 0
+            and self._decides_now(t, ask.as_of)
+        ]
+
+    def _free_places(self, kept: int, as_of: Any) -> int:
+        sizing = self.spec.sizing
+        slots = max(0, sizing.max_positions - kept)
+        if self.regime_shut(as_of):
+            slots = 0  # the regime gate holds back new buys, sells pass
+        return slots if sizing.top_k is None else min(slots, sizing.top_k)
+
+    def _remember_buy(self, ticker: str, price: float, as_of: Any) -> None:
+        self._entry_refs[ticker] = price
+        self._trails[ticker] = [price, -math.inf]
+        self._ref_days[ticker] = as_datetime(as_of).date()
+
+    def _due_exits(
+        self,
+        my_picks: Sequence[tuple[float, str]],
+        portfolio: Portfolio,
+        prices: Mapping[str, float],
+        as_of: Any,
+    ) -> dict[str, bool]:
+        """The held names to sell, and whether a price stop sells each."""
         evals = self._evals if self._evals_as_of == self._key(as_of) else {}
         picked = {t for _, t in my_picks}
         held = {t: q for t, q in portfolio.positions.items() if q > 0}
@@ -628,8 +803,8 @@ class RuleStrategy(BaseStrategy):
                     if self._could_buy(ticker):
                         self._take_entry(ticker, entries.get(ticker), as_of)
 
-        orders: list[Order] = []
-        for ticker, qty in held.items():
+        out: dict[str, bool] = {}
+        for ticker in held:
             price = prices.get(ticker)
             entry = entries.get(ticker) if entries is not None else None
             if price and entry is not None:
@@ -639,17 +814,35 @@ class RuleStrategy(BaseStrategy):
             left = self._left(ticker, entry, as_of)
             due = stopped or left or self._decides_now(ticker, as_of)
             if stopped or left or (due and self._signal_exit(ticker, ev, picked)):
-                order = self._order("sell", ticker, qty, as_of)
-                orders.append(replace(order, decision_context=PRICE_EXIT) if stopped else order)
-                self._forget(ticker)
+                out[ticker] = stopped
+        return out
+
+    def _equal_parts(
+        self,
+        my_picks: Sequence[tuple[float, str]],
+        portfolio: Portfolio,
+        prices: Mapping[str, float],
+        as_of: Any,
+    ) -> list[Order]:
+        """Version 1 sizes: the same money for each place."""
+        exits = self._due_exits(my_picks, portfolio, prices, as_of)
+        held = {t: q for t, q in portfolio.positions.items() if q > 0}
+        orders: list[Order] = []
+        for ticker, stopped in exits.items():
+            order = self._order("sell", ticker, held[ticker], as_of)
+            orders.append(replace(order, decision_context=PRICE_EXIT) if stopped else order)
+            self._forget(ticker)
+        if self.spec.pair is not None and not held.keys() - exits.keys():
+            # opened while the portfolio followed this pair alone
+            for ticker in self.spec.universe.tickers or []:
+                short = float(portfolio.positions.get(ticker) or 0.0)
+                if short < 0:
+                    order = self._order("buy", ticker, -short, as_of)
+                    orders.append(replace(order, position_effect="close"))
+        places = len(held) - len(exits)
 
         sizing = self.spec.sizing
-        remaining = len(held) - len(orders)
-        slots = max(0, sizing.max_positions - remaining)
-        if self.regime_shut(as_of):
-            slots = 0  # the regime gate holds back new buys, sells pass
-        if sizing.top_k is not None:
-            slots = min(slots, sizing.top_k)
+        slots = self._free_places(places, as_of)
         equity = portfolio.cash + sum(q * float(prices.get(t) or 0.0) for t, q in held.items())
         budget = sizing.allocation * equity / sizing.max_positions
         cash = float(portfolio.cash)
@@ -665,9 +858,7 @@ class RuleStrategy(BaseStrategy):
             if spend <= 0:
                 break
             orders.append(self._order("buy", ticker, spend / price, as_of))
-            self._entry_refs[ticker] = float(price)
-            self._trails[ticker] = [float(price), -math.inf]
-            self._ref_days[ticker] = as_datetime(as_of).date()
+            self._remember_buy(ticker, float(price), as_of)
             cash -= spend
             slots -= 1
         return orders
@@ -684,6 +875,22 @@ class RuleStrategy(BaseStrategy):
         interval = current_decision_interval() or self._interval
         return decides_on(self.spec.schedule, ticker, known, as_datetime(as_of), interval)
 
+    @property
+    def _sizes_by_price(self) -> bool:
+        return isinstance(self.spec.sizing.own, VolatilitySizing | StopSizing)
+
+    def _size_measure(self, ticker: str, lake: Any, bars: Any, width: float | None) -> float | None:
+        """What the rules' own size of a buy on this bar rests on."""
+        own = self.spec.sizing.own
+        if bars is None or bars.empty:
+            return None
+        if isinstance(own, VolatilitySizing):
+            per_year = periods_per_year(self._asset_class(ticker, lake), self._interval)  # type: ignore[arg-type]
+            return yearly_volatility(bars, own.period, per_year)
+        if isinstance(own, StopSizing):
+            return stop_distance(self.spec.risk, width, float(bars["close"].iloc[-1]))
+        return None
+
     def _stop_width(self, ticker: str, lake: Any, bars: Any) -> float | None:
         if not self.spec.risk.has_trailing_stop:
             return None
@@ -695,10 +902,11 @@ class RuleStrategy(BaseStrategy):
     ) -> float | None:
         """:meth:`estimate_return` read from the whole-series form at its
         position ``i``: the same values, worked out once per ticker and run."""
-        width = None
-        if self.spec.risk.has_trailing_stop:
+        width = measure = None
+        if self.spec.risk.has_trailing_stop or self._sizes_by_price:
             bars = cache.last_n_bars(ticker, self._interval, as_of, self._window)
             width = self._stop_width(ticker, lake, bars)
+            measure = self._size_measure(ticker, lake, bars, width)
         if not series.ready[i]:
             if width is not None:
                 self._remember(as_of, ticker, _Evaluation(False, False, width))
@@ -706,13 +914,14 @@ class RuleStrategy(BaseStrategy):
         if self._scored:
             scores = self._scores_of(ticker, as_of, lake)
             values = with_scores(self.spec, self._pairs_at(series, i), scores)
-            return self._estimate_from_values(ticker, as_of, values, width)
+            return self._estimate_from_values(ticker, as_of, values, width, measure)
         if series.vote is not None and not math.isnan(series.vote[i]):
             self._vote(as_of, ticker, bool(series.vote[i] == 1.0))
         ev = _Evaluation(
             entry=bool(series.entry[i] == 1.0),
             exit=series.exit is not None and bool(series.exit[i] == 1.0),
             stop_width=width,
+            measure=measure,
         )
         self._remember(as_of, ticker, ev)
         rank = float(series.values[self.spec.rank.by].current[i])

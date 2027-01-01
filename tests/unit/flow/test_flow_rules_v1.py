@@ -11,6 +11,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from stonks.features.forecasters import forecaster_names
 from stonks.strategies.flow import FlowDocument, block_registry, check, open_rules
 from stonks.strategies.rule_based import RuleStrategy
 from stonks.strategies.rules import INDICATOR_KINDS, TEMPLATES, validate_spec
@@ -111,6 +112,11 @@ def test_block_bounds_are_the_version_1_bounds():
         # from the factor library by name.
         theirs = {k: v for k, v in known.items() if k not in ("id", "kind", "of")}
         assert set(ours) - {"factor"} == set(theirs), kind
+        if kind == "forecast":  # the models come from their own registry
+            theirs.pop("model")
+            assert set(ours["model"]["enum"]) == set(forecaster_names())
+        if kind == "score":  # only a pair makes the gap between two stocks
+            theirs["how"] = {**theirs["how"], "enum": ["place", "distance"]}
         for name, prop in theirs.items():
             if name != "expression":  # empty while a person writes it
                 assert {b: prop.get(b) for b in bounds} == {b: ours[name].get(b) for b in bounds}

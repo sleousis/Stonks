@@ -41,7 +41,7 @@ SoldWhy = Literal["rule", "entry_false", "stop_loss", "take_profit", "trail"]
 #: Why a name whose buy rule said yes was no candidate: the sell rule said yes
 #: too, the number the candidates are ranked by had no value, the market
 #: filter held back new buys, or the rules did not decide that day.
-Blocked = Literal["sell_rule", "no_rank", "market", "schedule"]
+Blocked = Literal["sell_rule", "no_rank", "market", "schedule", "no_size"]
 
 
 @dataclass(frozen=True)
@@ -486,6 +486,17 @@ class Tracer:
             holdings = next(
                 (v.get("holdings") for v in self.values.values() if v.get("holdings")), None
             )
+            if holdings and "weights" in holdings:
+                mine = holdings["weights"].get(self.ticker)
+                if mine is None:
+                    return Words(
+                        "{t} gets no money on this day.",
+                        "Η {t} δεν παίρνει χρήματα αυτή την ημέρα.",
+                    ).fill(t=self.ticker)
+                return Words(
+                    "{t} gets {pct} of the money when it is bought.",
+                    "Η {t} παίρνει {pct} των χρημάτων όταν αγοράζεται.",
+                ).fill(t=self.ticker, pct=_pct(float(mine)))
             if holdings:
                 return Words(
                     "Each held stock gets an equal part, {pct} of the money.",
@@ -693,6 +704,8 @@ class Tracer:
             return self._market_blocker(day) or self.hold  # its own setting
         if blocked == "schedule":
             return self.hold.inputs.get("days")
+        if blocked == "no_size":
+            return next((n for n in self.nodes.values() if "targets" in n.block.outputs), None)
         return self.hold.inputs.get("sell" if blocked == "sell_rule" else "rank")
 
     def _market_blocker(self, day: Day | None) -> Node | None:
@@ -735,6 +748,13 @@ class Tracer:
                 return Words("{a}.", "{a}.").fill(a=held_back)
             return Words("{a}, because {why}.", "{a}, επειδή {why}.").fill(
                 a=held_back, why=listed([sign_words(s) for s in signs])
+            )
+        if blocked == "no_size":
+            return Words(
+                "Not bought: the buy rule said yes, but its size could not be worked out on this "
+                "day.",
+                "Δεν αγοράστηκε: ο κανόνας αγοράς είπε ναι, αλλά το μέγεθός της δεν μπορούσε να "
+                "υπολογιστεί αυτή την ημέρα.",
             )
         node = self._blocker(blocked)
         if blocked == "no_rank":

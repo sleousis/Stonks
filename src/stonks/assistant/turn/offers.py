@@ -38,7 +38,7 @@ class Offers:
                 n: i for n, i in infos.items() if n in names and (i.read_only or not research_only)
             }
         if self.external_locked():  # CHAT-SAFE-5: after outside text, reads only
-            out = {n: i for n, i in out.items() if i.read_only}
+            out = {n: i for n, i in out.items() if i.read_only or n in catalog.SUGGESTIONS}
         return out
 
     def research_only(self) -> bool:

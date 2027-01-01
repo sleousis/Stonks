@@ -40,8 +40,8 @@ from stonks.core.corporate_actions import CorporateAction
 from stonks.features.indicators import efficiency_ratio
 from stonks.features.price_adjustment import PRICE_COLUMNS, SeriesAdjustment
 from stonks.strategies.rules.company import CompanyFigures
-from stonks.strategies.rules.formula import formula_values
 from stonks.strategies.rules.indicators import (
+    frame_values,
     indicator_columns,
     needs_frame,
     required_bars,
@@ -354,7 +354,7 @@ def _framed(ind: Any, bars: NameBars, window: int, start: int, stop: int) -> np.
         for lo in range(start, stop, step):
             hi = min(stop, lo + step)
             cols = {c: np.ascontiguousarray(bars.windows(c, window, lo, hi)) for c in names}
-            out[lo - start : hi - start] = formula_values(ind.expression, cols, last=1)[:, 0]
+            out[lo - start : hi - start] = frame_values(ind, cols)
         return out
     ids = period_ids(bars.timestamps, ind.every)
     # Every bar of one week reads the same closed candles, in the same units
@@ -387,7 +387,7 @@ def _framed_pair(ind: Any, bars: NameBars, window: int, start: int, stop: int) -
             hi = min(stop, lo + step)
             wide = max(2, window)
             cols = {c: np.ascontiguousarray(bars.windows(c, wide, lo, hi)[:, :-1]) for c in names}
-            previous[lo - start : hi - start] = formula_values(ind.expression, cols, last=1)[:, 0]
+            previous[lo - start : hi - start] = frame_values(ind, cols)
         return Pair(previous, current)
     seen: dict[tuple[int, float, float], float] = {}
     ids = period_ids(bars.timestamps, ind.every)

@@ -35,6 +35,15 @@ _VERSION = Words(
 )
 _SETTING = Words("“{b}”: {s} went from {x} to {y}.", "«{b}»: {s} από {x} σε {y}.")
 _LIMIT = Words("“{b}”: a limit went from {x} to {y}.", "«{b}»: ένα όριο από {x} σε {y}.")
+_TRIES = Words(
+    "“{b}”: the lab may now try {x} to {y} for “{s}”.",
+    "«{b}»: το εργαστήριο μπορεί πλέον να δοκιμάσει από {x} έως {y} για «{s}».",
+)
+_TRIES_NOT = Words(
+    "“{b}”: the lab no longer tries other values for “{s}”.",
+    "«{b}»: το εργαστήριο δεν δοκιμάζει πια άλλες τιμές για «{s}».",
+)
+_CONDITION = Words("a condition", "μια συνθήκη")
 _ROWS = Words("The conditions of “{b}” changed.", "Άλλαξαν οι συνθήκες στο «{b}».")
 _NAMES = Words(
     "“{b}”: {x} stocks became {y}, {n} of them new.",
@@ -61,7 +70,7 @@ def changes(before: FlowDocument, after: FlowDocument) -> list[Change]:
     and the order of the blocks change nothing, so they are not named."""
     old = {b.id: b for b in before.blocks}
     new = {b.id: b for b in after.blocks}
-    name_old, name_new = _names(before), _names(after)
+    name_old, name_new = names_of(before), names_of(after)
     out: list[Change] = []
     for i, b in new.items():
         was = old.get(i)
@@ -85,7 +94,7 @@ def changes(before: FlowDocument, after: FlowDocument) -> list[Change]:
     return out
 
 
-def _names(document: FlowDocument) -> dict[str, Words]:
+def names_of(document: FlowDocument) -> dict[str, Words]:
     """What each block is called here. Two blocks of one name say their
     length or, without one, their id."""
     plain = {b.id: _plain_name(b) for b in document.blocks}
@@ -122,6 +131,7 @@ def _block_changes(was: FlowBlock, now: FlowBlock, names: Mapping[str, Words]) -
         out.append(_conditions(was.set, now.set).fill_name(name))
     else:
         out += _settings(block, was.set, now.set, name)
+    out += _ranges(block, was, now, name)
     for key in dict.fromkeys((*was.inputs, *now.inputs)):
         source = now.inputs.get(key)
         if was.inputs.get(key) == source:
@@ -193,12 +203,34 @@ def _settings(
     return out
 
 
+def _ranges(block: Block, was: FlowBlock, now: FlowBlock, name: Words) -> list[Words]:
+    """The values the lab may try, which change how often it is tested."""
+    out: list[Words] = []
+    for key in dict.fromkeys((*was.tries, *now.tries)):
+        span = now.tries.get(key)
+        if was.tries.get(key) == span:
+            continue
+        setting = block.settings.get(key)
+        label = setting.label if setting is not None else _CONDITION
+        if span is None:
+            out.append(_TRIES_NOT.fill(b=name, s=label))
+            continue
+        low, high = (number(v) if setting is None else _value(v, setting) for v in span)
+        out.append(_TRIES.fill(b=name, s=label, x=low, y=high))
+    return out
+
+
 def _default(block: Block, key: str) -> Any:
     fields = block.Settings.model_fields
     field = fields.get(key) or next((f for f in fields.values() if f.alias == key), None)
     if field is None or field.is_required():
         return None
     return field.get_default(call_default_factory=True)
+
+
+def value_of(block: Block, key: str, found: Mapping[str, Any]) -> Words:
+    """What the setting ``key`` of ``block`` holds, in words."""
+    return _value(found.get(key, _default(block, key)), block.settings[key])
 
 
 def _value(value: Any, setting: Setting) -> Words:

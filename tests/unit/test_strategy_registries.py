@@ -130,6 +130,7 @@ def test_indicator_kinds_come_from_the_spec_models():
         "kama",
         *spec.FUNDAMENTAL_KINDS,
         "formula",
+        "forecast",
         "score",
     )
     assert expected == spec.INDICATOR_KINDS

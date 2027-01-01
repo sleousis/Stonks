@@ -18,8 +18,10 @@ from stonks.app.studio import (
     ValidateRequest,
     studio_service,
 )
+from stonks.strategies.flow import check
 from tests.integration.app.conftest import AUTH
 from tests.integration.app.test_studio import TREND
+from tests.unit.flow.test_flow_sizing import pair
 
 WINDOW = {"universe": ["UP.US", "DOWN.US"], "start": date(2025, 10, 6), "end": date(2026, 4, 1)}
 #: Words of a performance figure. None may come back from writing rules.
@@ -202,6 +204,32 @@ def test_a_portfolio_that_sizes_the_book_says_so(client, services, studio, seede
     found = notes(sid)
     assert set(found) == followed
     assert all(n["scores_differ"] and not n["own_exits_ignored"] for n in found.values())
+    assert not any(n["own_sizes_ignored"] or n["shorts_not_allowed"] for n in found.values())
+
+
+def test_a_mixed_portfolio_says_it_sets_the_sizes(client, services, studio, seeded):
+    """REQ-FLOW-BLOCK-9, and a pair that shorts where it may not (-11)."""
+    settings = services.context.settings.production
+    settings.construction = settings.construction.model_copy(update={"method": "single_winner"})
+
+    def notes(spec):
+        draft = studio.create_draft(DraftCreate(name="t", spec=spec))
+        sid = studio.register_draft(draft.id).registered_strategy_id
+        answer = client.get("/api/subscriptions/notes", params={"strategy_id": sid}, headers=AUTH)
+        return answer.json()["portfolios"]
+
+    sized = copy.deepcopy(TREND)
+    sized["sizing"] = {
+        **sized.get("sizing", {}),
+        "own": {"kind": "volatility", "swing": 0.03, "period": 20, "cap": 0.25},
+    }
+    found = notes(sized)
+    assert found and all(n["own_sizes_ignored"] and n["scores_differ"] for n in found)
+    assert not any(n["shorts_not_allowed"] for n in found)
+
+    rules = check(pair(["UP.US", "DOWN.US"], also_short=True)).rules
+    found = notes(rules.model_dump(mode="json"))
+    assert found and all(n["shorts_not_allowed"] for n in found)
 
 
 @pytest.mark.parametrize(

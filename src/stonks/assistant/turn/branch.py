@@ -30,11 +30,17 @@ class Branch:
             if not current or current in ids:
                 break
             ids.add(current)
-        path = [
-            m
-            for m in self.ctx.store.path(self.ctx.input.conversation_id, self.ctx.state.leaf_id)
-            if m.turn_id in ids
-        ]
+        return self._data([m for m in self._path() if m.turn_id in ids])
+
+    def all_data(self) -> list[ToolData]:
+        """The tool rows of the whole branch, for a question about figures
+        an earlier turn read."""
+        return self._data(self._path())[0]
+
+    def _path(self) -> list[MessageRow]:
+        return self.ctx.store.path(self.ctx.input.conversation_id, self.ctx.state.leaf_id)
+
+    def _data(self, path: list[MessageRow]) -> tuple[list[ToolData], list[str]]:
         arguments = {c.id: c.arguments for m in path for c in m.tool_calls}
         tools: list[ToolData] = []
         for m in path:

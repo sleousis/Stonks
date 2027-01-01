@@ -1823,6 +1823,134 @@
     "version": 1
    },
    {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Τιμές από",
+       "en": "Prices of"
+      },
+      "name": "prices",
+      "required": true,
+      "suggested": [
+       "names.daily_run"
+      ],
+      "takes": "prices"
+     }
+    ],
+    "kind": "measure.forecast",
+    "lane": "measure",
+    "name": {
+     "el": "Πρόβλεψη",
+     "en": "Forecast"
+    },
+    "named_inputs": null,
+    "named_suggested": [],
+    "offered": true,
+    "outputs": [
+     "number"
+    ],
+    "question": "expected",
+    "sentence": {
+     "el": "Η αλλαγή που περιμένει ένα μοντέλο στα επόμενα κεριά. Το 0.01 σημαίνει περίπου 1% άνοδο. Συχνά κάνει λάθος.",
+     "en": "The change a model expects over the next candles. 0.01 means about 1% up. It is often wrong."
+    },
+    "settings": [
+     {
+      "above": null,
+      "below": null,
+      "can_try": false,
+      "choices": [
+       {
+        "id": "drift",
+        "name": {
+         "el": "Η μέση αλλαγή συνεχίζεται",
+         "en": "The average change goes on"
+        }
+       },
+       {
+        "id": "ets",
+        "name": {
+         "el": "Επιστροφή σε εξομαλυμένη τιμή",
+         "en": "Back to a smoothed price"
+        }
+       },
+       {
+        "id": "theta",
+        "name": {
+         "el": "Συνεχίζεται η μισή τάση (Theta)",
+         "en": "Half the trend goes on (Theta)"
+        }
+       }
+      ],
+      "default": "theta",
+      "help": {
+       "el": "Ένα εκπαιδευμένο μοντέλο μπορεί να ξέρει ήδη τις τιμές των ετών από τα οποία έμαθε.",
+       "en": "A trained model may already know the prices of the years it learned from."
+      },
+      "label": {
+       "el": "Μοντέλο",
+       "en": "Model"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "model",
+      "required": false,
+      "stamped": false,
+      "type": "choice",
+      "unit": null
+     },
+     {
+      "above": null,
+      "below": null,
+      "can_try": false,
+      "choices": null,
+      "default": 5,
+      "help": {
+       "el": "Πόσα κεριά μπροστά.",
+       "en": "How many candles ahead."
+      },
+      "label": {
+       "el": "Κοιτάζει μπροστά",
+       "en": "Looks ahead"
+      },
+      "maximum": 63.0,
+      "minimum": 1.0,
+      "name": "horizon",
+      "required": false,
+      "stamped": false,
+      "type": "whole",
+      "unit": "candles"
+     },
+     {
+      "above": null,
+      "below": null,
+      "can_try": false,
+      "choices": null,
+      "default": 128,
+      "help": null,
+      "label": {
+       "el": "Μαθαίνει από τα τελευταία",
+       "en": "Learns from the last"
+      },
+      "maximum": 1000.0,
+      "minimum": 32.0,
+      "name": "context",
+      "required": false,
+      "stamped": false,
+      "type": "whole",
+      "unit": "candles"
+     }
+    ],
+    "start": {},
+    "trade_name": {
+     "el": "Πρόβλεψη χρονοσειράς",
+     "en": "Time series forecast"
+    },
+    "version": 1
+   },
+   {
     "asset_class": "equity",
     "hindsight": null,
     "inputs": [
@@ -3025,13 +3153,162 @@
     "inputs": [
      {
       "label": {
+       "el": "Οι δύο τίτλοι",
+       "en": "The two stocks"
+      },
+      "name": "names",
+      "required": true,
+      "suggested": [],
+      "takes": "names"
+     }
+    ],
+    "kind": "decide.pairs",
+    "lane": "decide",
+    "name": {
+     "el": "Ζευγάρια",
+     "en": "Pairs"
+    },
+    "named_inputs": null,
+    "named_suggested": [],
+    "offered": true,
+    "outputs": [
+     "picks"
+    ],
+    "question": "how_many",
+    "sentence": {
+     "el": "Αγοράζει τον φθηνότερο από δύο τίτλους που συνήθως κινούνται μαζί, και πουλά όταν έρθουν πάλι κοντά.",
+     "en": "Buys the cheaper of two stocks that usually move together, and sells once they are close again."
+    },
+    "settings": [
+     {
+      "above": null,
+      "below": null,
+      "can_try": false,
+      "choices": null,
+      "default": 60,
+      "help": {
+       "el": "Πόσα κεριά πίσω κοιτάζει και στους δύο τίτλους.",
+       "en": "How many candles of both stocks it looks back over."
+      },
+      "label": {
+       "el": "Σύγκριση με τον μέσο όρο των",
+       "en": "Compare with the average of"
+      },
+      "maximum": 1000.0,
+      "minimum": 5.0,
+      "name": "length",
+      "required": false,
+      "stamped": false,
+      "type": "whole",
+      "unit": "candles"
+     },
+     {
+      "above": 0.0,
+      "below": null,
+      "can_try": false,
+      "choices": null,
+      "default": 0.08,
+      "help": {
+       "el": "Πόσο περισσότερο έπεσε ο ένας τίτλος από τον μέσο όρο του σε σχέση με τον άλλον.",
+       "en": "How much further one stock fell from its average than the other."
+      },
+      "label": {
+       "el": "Αγορά όταν ο ένας μείνει πίσω κατά",
+       "en": "Buy when one falls behind by"
+      },
+      "maximum": 1.0,
+      "minimum": null,
+      "name": "open_at",
+      "required": false,
+      "stamped": false,
+      "type": "number",
+      "unit": "share"
+     },
+     {
+      "above": null,
+      "below": null,
+      "can_try": false,
+      "choices": null,
+      "default": 0.01,
+      "help": null,
+      "label": {
+       "el": "Πώληση όταν η διαφορά πέσει κάτω από",
+       "en": "Sell when the gap is under"
+      },
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "name": "close_at",
+      "required": false,
+      "stamped": false,
+      "type": "number",
+      "unit": "share"
+     },
+     {
+      "above": 0.0,
+      "below": null,
+      "can_try": false,
+      "choices": null,
+      "default": null,
+      "help": {
+       "el": "Δύο τίτλοι μπορεί να χωρίσουν για πάντα. Αφήστε το κενό για αναμονή.",
+       "en": "Two stocks can part for good. Leave it empty to wait."
+      },
+      "label": {
+       "el": "Εγκατάλειψη όταν η διαφορά φτάσει",
+       "en": "Give up when the gap grows to"
+      },
+      "maximum": 5.0,
+      "minimum": null,
+      "name": "give_up_at",
+      "required": false,
+      "stamped": false,
+      "type": "number",
+      "unit": "share"
+     },
+     {
+      "above": null,
+      "below": null,
+      "can_try": false,
+      "choices": null,
+      "default": false,
+      "help": {
+       "el": "Μόνο σε χαρτοφυλάκιο που επιτρέπει ανοιχτές πωλήσεις. Αλλού το μισό της αγοράς γίνεται μόνο του.",
+       "en": "Only in a portfolio that allows shorts. Elsewhere the bought half trades alone."
+      },
+      "label": {
+       "el": "Ανοιχτή πώληση του ακριβότερου",
+       "en": "Sell the dearer one short"
+      },
+      "maximum": null,
+      "minimum": null,
+      "name": "also_short",
+      "required": false,
+      "stamped": false,
+      "type": "yes_no",
+      "unit": null
+     }
+    ],
+    "start": {},
+    "trade_name": {
+     "el": "Συναλλαγές ζευγαριών",
+     "en": "Pairs trading"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
        "el": "Τίτλοι προς κατοχή",
        "en": "Stocks to hold"
       },
       "name": "picks",
       "required": true,
       "suggested": [
-       "decide.hold"
+       "decide.hold",
+       "decide.pairs"
       ],
       "takes": "picks"
      }
@@ -3090,13 +3367,353 @@
     "inputs": [
      {
       "label": {
+       "el": "Τίτλοι προς κατοχή",
+       "en": "Stocks to hold"
+      },
+      "name": "picks",
+      "required": true,
+      "suggested": [
+       "decide.hold"
+      ],
+      "takes": "picks"
+     }
+    ],
+    "kind": "size.volatility",
+    "lane": "how_much",
+    "name": {
+     "el": "Ανάλογα με το πόσο κινείται",
+     "en": "By how much it swings"
+    },
+    "named_inputs": null,
+    "named_suggested": [],
+    "offered": true,
+    "outputs": [
+     "targets"
+    ],
+    "question": "how_much",
+    "sentence": {
+     "el": "Βάζει περισσότερα χρήματα στους ήρεμους τίτλους και λιγότερα στους ανήσυχους, ώστε καθένας να προσθέτει περίπου την ίδια διακύμανση.",
+     "en": "Puts more money in calm stocks and less in restless ones, so each adds about the same swing."
+    },
+    "settings": [
+     {
+      "above": 0.0,
+      "below": null,
+      "can_try": false,
+      "choices": null,
+      "default": 0.03,
+      "help": {
+       "el": "Με 3%, ένας τίτλος που κινείται 30% τον χρόνο παίρνει το 10% των χρημάτων.",
+       "en": "With 3%, a stock that swings 30% a year gets 10% of the money."
+      },
+      "label": {
+       "el": "Διακύμανση που προσθέτει κάθε τίτλος τον χρόνο",
+       "en": "Swing each stock adds in a year"
+      },
+      "maximum": 1.0,
+      "minimum": null,
+      "name": "swing",
+      "required": false,
+      "stamped": false,
+      "type": "number",
+      "unit": "share"
+     },
+     {
+      "above": null,
+      "below": null,
+      "can_try": false,
+      "choices": null,
+      "default": 20,
+      "help": {
+       "el": "Πόσα κεριά πίσω κοιτάζει. Ένας τίτλος με λιγότερα δεν αγοράζεται.",
+       "en": "How many candles it looks back over. A stock with fewer is not bought."
+      },
+      "label": {
+       "el": "Μετρημένη σε",
+       "en": "Measured over"
+      },
+      "maximum": 1000.0,
+      "minimum": 2.0,
+      "name": "period",
+      "required": false,
+      "stamped": false,
+      "type": "whole",
+      "unit": "candles"
+     },
+     {
+      "above": 0.0,
+      "below": null,
+      "can_try": false,
+      "choices": null,
+      "default": 0.25,
+      "help": {
+       "el": "Καμία αγορά δεν ξεπερνά αυτό το μέρος του χαρτοφυλακίου.",
+       "en": "No buy is larger than this part of the portfolio."
+      },
+      "label": {
+       "el": "Το πολύ σε έναν τίτλο",
+       "en": "At most in one stock"
+      },
+      "maximum": 1.0,
+      "minimum": null,
+      "name": "most_in_one",
+      "required": false,
+      "stamped": false,
+      "type": "number",
+      "unit": "share"
+     },
+     {
+      "above": 0.0,
+      "below": null,
+      "can_try": false,
+      "choices": null,
+      "default": 1.0,
+      "help": {
+       "el": "Τα υπόλοιπα μένουν σε μετρητά.",
+       "en": "The rest stays in cash."
+      },
+      "label": {
+       "el": "Χρήματα προς χρήση",
+       "en": "Money to use"
+      },
+      "maximum": 1.0,
+      "minimum": null,
+      "name": "share",
+      "required": false,
+      "stamped": false,
+      "type": "number",
+      "unit": "share"
+     }
+    ],
+    "start": {},
+    "trade_name": {
+     "el": "Στόχος μεταβλητότητας",
+     "en": "Volatility targeting"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Τίτλοι προς κατοχή",
+       "en": "Stocks to hold"
+      },
+      "name": "picks",
+      "required": true,
+      "suggested": [],
+      "takes": "picks"
+     }
+    ],
+    "kind": "size.stop",
+    "lane": "how_much",
+    "name": {
+     "el": "Ανάλογα με το stop",
+     "en": "By the stop"
+    },
+    "named_inputs": null,
+    "named_suggested": [],
+    "offered": true,
+    "outputs": [
+     "targets"
+    ],
+    "question": "how_much",
+    "sentence": {
+     "el": "Μετρά κάθε αγορά ώστε το stop της να κοστίζει περίπου το ίδιο μέρος του χαρτοφυλακίου. Μια τιμή μπορεί να προσπεράσει το stop, οπότε η ζημιά μπορεί να είναι μεγαλύτερη.",
+     "en": "Sizes each buy so that its stop would cost about the same part of the portfolio. A price can fall through a stop, so a loss can be larger."
+    },
+    "settings": [
+     {
+      "above": 0.0,
+      "below": null,
+      "can_try": false,
+      "choices": null,
+      "default": 0.01,
+      "help": {
+       "el": "Με 1% και stop 8% κάτω από την τιμή, ένας τίτλος παίρνει το 12,5% των χρημάτων.",
+       "en": "With 1% and a stop 8% below the price, a stock gets 12.5% of the money."
+      },
+      "label": {
+       "el": "Περίπου τόση ζημιά στο stop",
+       "en": "Lose about this much at the stop"
+      },
+      "maximum": 0.1,
+      "minimum": null,
+      "name": "risk",
+      "required": false,
+      "stamped": false,
+      "type": "number",
+      "unit": "share"
+     },
+     {
+      "above": 0.0,
+      "below": null,
+      "can_try": false,
+      "choices": null,
+      "default": 0.25,
+      "help": {
+       "el": "Καμία αγορά δεν ξεπερνά αυτό το μέρος του χαρτοφυλακίου.",
+       "en": "No buy is larger than this part of the portfolio."
+      },
+      "label": {
+       "el": "Το πολύ σε έναν τίτλο",
+       "en": "At most in one stock"
+      },
+      "maximum": 1.0,
+      "minimum": null,
+      "name": "most_in_one",
+      "required": false,
+      "stamped": false,
+      "type": "number",
+      "unit": "share"
+     },
+     {
+      "above": 0.0,
+      "below": null,
+      "can_try": false,
+      "choices": null,
+      "default": 1.0,
+      "help": {
+       "el": "Τα υπόλοιπα μένουν σε μετρητά.",
+       "en": "The rest stays in cash."
+      },
+      "label": {
+       "el": "Χρήματα προς χρήση",
+       "en": "Money to use"
+      },
+      "maximum": 1.0,
+      "minimum": null,
+      "name": "share",
+      "required": false,
+      "stamped": false,
+      "type": "number",
+      "unit": "share"
+     }
+    ],
+    "start": {},
+    "trade_name": {
+     "el": "Σταθερό ρίσκο ανά συναλλαγή",
+     "en": "Fixed risk per trade"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
+       "el": "Τίτλοι προς κατοχή",
+       "en": "Stocks to hold"
+      },
+      "name": "picks",
+      "required": true,
+      "suggested": [
+       "decide.hold"
+      ],
+      "takes": "picks"
+     },
+     {
+      "label": {
+       "el": "Μοιρασιά κατά",
+       "en": "Split by"
+      },
+      "name": "score",
+      "required": true,
+      "suggested": [
+       "measure.score"
+      ],
+      "takes": "score"
+     }
+    ],
+    "kind": "size.score",
+    "lane": "how_much",
+    "name": {
+     "el": "Ανάλογα με τη βαθμολογία",
+     "en": "By score"
+    },
+    "named_inputs": null,
+    "named_suggested": [],
+    "offered": true,
+    "outputs": [
+     "targets"
+    ],
+    "question": "how_much",
+    "sentence": {
+     "el": "Μοιράζει τα χρήματα των αγορών κάθε ημέρας με μια βαθμολογία. Η υψηλότερη παίρνει περισσότερα.",
+     "en": "Splits the money of each day's buys by a score. A higher score gets more."
+    },
+    "settings": [
+     {
+      "above": 0.0,
+      "below": null,
+      "can_try": false,
+      "choices": null,
+      "default": 0.25,
+      "help": {
+       "el": "Καμία αγορά δεν ξεπερνά αυτό το μέρος του χαρτοφυλακίου.",
+       "en": "No buy is larger than this part of the portfolio."
+      },
+      "label": {
+       "el": "Το πολύ σε έναν τίτλο",
+       "en": "At most in one stock"
+      },
+      "maximum": 1.0,
+      "minimum": null,
+      "name": "most_in_one",
+      "required": false,
+      "stamped": false,
+      "type": "number",
+      "unit": "share"
+     },
+     {
+      "above": 0.0,
+      "below": null,
+      "can_try": false,
+      "choices": null,
+      "default": 1.0,
+      "help": {
+       "el": "Τα υπόλοιπα μένουν σε μετρητά.",
+       "en": "The rest stays in cash."
+      },
+      "label": {
+       "el": "Χρήματα προς χρήση",
+       "en": "Money to use"
+      },
+      "maximum": 1.0,
+      "minimum": null,
+      "name": "share",
+      "required": false,
+      "stamped": false,
+      "type": "number",
+      "unit": "share"
+     }
+    ],
+    "start": {},
+    "trade_name": {
+     "el": "Στάθμιση κατά σήμα",
+     "en": "Signal weighting"
+    },
+    "version": 1
+   },
+   {
+    "asset_class": null,
+    "hindsight": null,
+    "inputs": [
+     {
+      "label": {
        "el": "Πόσα από τον καθένα",
        "en": "How much of each"
       },
       "name": "weights",
       "required": true,
       "suggested": [
-       "size.equal"
+       "size.equal",
+       "size.volatility",
+       "size.stop",
+       "size.score"
       ],
       "takes": "targets"
      }
@@ -3209,6 +3826,13 @@
     "text": {
      "el": "Πόσο κινείται;",
      "en": "How much does it move?"
+    }
+   },
+   {
+    "id": "expected",
+    "text": {
+     "el": "Τι περιμένει ένα μοντέλο;",
+     "en": "What does a model expect?"
     }
    },
    {

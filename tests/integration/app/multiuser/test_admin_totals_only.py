@@ -347,7 +347,7 @@ async def test_no_mcp_tool_shows_an_admin_another_persons_book(client, people, b
     )
     ids = bob_book | dict.fromkeys(
         ("draft", "subscription", "job", "connection", "watchlist", "screen", "ranking", "tick")
-        + ("ranking_model",),
+        + ("ranking_model", "proposal"),
         "none",
     )
     problems: list[str] = []

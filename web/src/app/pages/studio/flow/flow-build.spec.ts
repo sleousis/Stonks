@@ -195,6 +195,60 @@ describe('FlowBuild, the step list', () => {
     await sent();
   });
 
+  it('splits the money another way without wiring anything again (REQ-FLOW-BLOCK-8)', async () => {
+    await setup();
+    const form = await open('Equal parts');
+    const picker = form.querySelector<HTMLSelectElement>('#size-kind')!;
+    expect([...picker.options].map((o) => o.value)).toEqual([
+      'size.equal',
+      'size.volatility',
+      'size.stop',
+      'size.score',
+    ]);
+    change(picker, 'size.volatility');
+    const edits = await sent();
+    expect(edits.map((e) => e.op)).toEqual(['remove_block', 'add_block', 'connect']);
+    expect(edits[1]).toMatchObject({
+      block: { id: 'size', kind: 'size.volatility', in: { picks: 'hold' } },
+    });
+    expect(edits[2]).toMatchObject({ to: 'out', input: 'weights', from: 'size' });
+  });
+
+  it('shows what each held stock takes, the biggest first (REQ-FLOW-BLOCK-8)', async () => {
+    await setup();
+    const flow = fixture.componentInstance.editor.flow()!;
+    await tick(SETTLE_MS + 5);
+    (await nextRequest(controller, `/api/studio/drafts/${DRAFT}/flow/values`, 'POST')).flush({
+      status: 'ready',
+      revision: flow.revision,
+      ticker: 'AAA.US',
+      day: '2026-03-31',
+      days: ['2026-03-31'],
+      names: [{ ticker: 'AAA.US', chosen_by: 'stonks', has_bars: true }],
+      shown: 1,
+      total: 1,
+      missing: [],
+      blocks: [
+        {
+          id: 'size',
+          kind: 'holdings',
+          holdings: {
+            places: 5,
+            held: ['AAA.US', 'BBB.US'],
+            weight: 0.2,
+            weights: { 'AAA.US': 0.125, 'BBB.US': 0.25 },
+          },
+        },
+      ],
+    });
+    await settle();
+    const form = await open('Equal parts');
+    const sizes = [...form.querySelectorAll('.size')].map((s) =>
+      s.textContent!.replace(/\s+/g, ' ').trim(),
+    );
+    expect(sizes).toEqual(['BBB.US25%', 'AAA.US12.5%']);
+  });
+
   /** A ready answer for one stock that was not bought, with the reason. */
   function notBought(revision: string, over: Partial<FlowValues> = {}): FlowValues {
     return {

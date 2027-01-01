@@ -276,3 +276,61 @@ A constructor turns the strategies' signals into target weights (`portfolio/`). 
 Every constructor takes `long_only`, `max_gross`, `min_net`, `max_net` and `neutral` (`none`, `dollar` or `beta`). A book that may short runs its constructor with `long_only = false`. Gross may then go above 1.0 (up to 4.0, and never above the global `max_gross`, which defaults to 1.0), net stays inside `[min_net, max_net]`, and `dollar` or `beta` shrinks the bigger leg until the legs match. `beta` works on `equal_weight_top_n` and `vol_target`. A book that cannot short always runs long-only at no more than 1.0 gross.
 
 `[production.construction]` sets the constructor for every book. A portfolio's `portfolios.construction_json` is merged on top, and a backtest picks one in `BacktestConfig.construction`.
+
+## Rebuilt from blocks
+
+These examples can be drawn in the Studio and hold the same names on the same days. `tests/integration/test_examples_as_flows.py` rebuilds each one and compares the two backtests. That is 9 of 49. The others need something no block does yet, and the table names it.
+
+`momentum` is compared on one name, and `tsmom` with a daily decision. `factor` is compared with its default figure. One more limit: a strategy made of blocks sizes with its How much block, so the amounts can differ where the example sizes in its own way.
+
+| Example | Block that is missing |
+|----|--------------|
+| `ath_trend` | an all-time high over the whole history of a name |
+| `buy_and_hold` | Rebuilt |
+| `donchian_breakout` | Rebuilt |
+| `dual_momentum` | pick between names by a rule about other names |
+| `earnings_drift` | earnings surprise |
+| `ewmac_trend` | several forecasts added up, with sizes that aim at one level of swing for the whole portfolio |
+| `factor` | Rebuilt |
+| `feature_regime_filter` | a filter around another strategy |
+| `filing_events` | company filings as an event |
+| `fixed_mix` | a typed share per name, traded back to when it drifts |
+| `flag_pennant` | chart patterns |
+| `forecast_blend` | weights fitted after costs |
+| `forecast_signal` | the chance of a rise that a forecast gives |
+| `harmonic_xabcd` | chart patterns |
+| `head_shoulders` | chart patterns |
+| `intraday_momentum` | the time of day in a session |
+| `intraday_orb` | the time of day in a session |
+| `intraday_vwap_reversion` | the average price paid in the session (VWAP) |
+| `intramarket_difference` | a figure of one named market subtracted from another |
+| `investments_swing` | chart patterns, selling in parts, and a monthly risk budget |
+| `last_trade_filter` | a filter around another strategy |
+| `latent_regime_filter` | a trained model of market states |
+| `learning_ranker` | a model trained on your own data |
+| `low_vol_defensive` | Rebuilt |
+| `ls_momentum` | going short on a ranked list (only pairs can short) |
+| `ma_crossover` | Rebuilt |
+| `macro_regime_filter` | interest rates and other economy figures |
+| `market_profile_sr` | the volume traded at each price |
+| `market_structure_break` | swing highs and lows |
+| `market_switch` | two sets of names, picked by one answer about the market |
+| `momentum` | Rebuilt |
+| `pairs_reversion` | a hedge ratio fitted to the two stocks (the pair block compares averages) |
+| `pip_miner` | a model trained on your own data |
+| `quality_value` | figures clipped to a range before they are added up |
+| `quant_momentum` | a second ranking among the names the first one kept |
+| `quant_value` | the accounting screens for fraud and distress |
+| `regime_filter` | a filter around another strategy |
+| `rsi2_reversion` | Rebuilt |
+| `rsi_pca` | a model trained on your own data |
+| `seasonality` | Rebuilt |
+| `stocks_on_the_move` | a second trading rhythm that only resizes what is held |
+| `trailing_stop` | a filter around another strategy |
+| `trendline_breakout` | a line fitted to recent highs or lows |
+| `trendline_meta_label` | a model trained on your own data |
+| `tsmom` | Rebuilt |
+| `tvl_deviation` | the money locked in a crypto network (TVL) |
+| `visibility_graph_path` | the path length of a price graph |
+| `volatility_hawkes` | a memory of past swings that fades (Hawkes process) |
+| `vsa` | the size of the day's range against its volume, fitted day by day |

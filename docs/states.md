@@ -118,6 +118,8 @@ address in the table: `web/src/app/page-states.spec.ts`.
 | `/strategies/:id` | `strategies/strategy-detail.page` | "says No limits recorded when nothing is on record (REQ-STRAT-INV-5)" | "labels its figures with source, period and why they are old (REQ-STRAT-STATE-5)" | "says You for your own change (REQ-UX-AUDIT-1)" |
 | `/strategies/:id/tearsheet` | `strategies/tearsheet.page` | **No test yet** | **No test yet** | "lays monthly returns out by year, newest first, with the year compounded" |
 | `/studio/:id` | `studio/draft.page` | "opens a rule draft on its map, with nothing to save (REQ-FLOW-MAP-1)" | "keeps the edits, saves nothing more and offers both choices" | "says a chat created the draft, with a link back to it (CHAT-TOOL-10)" |
+| `/studio/copy/:token` | `studio/copy.page` | "says a used link does not work any more" | One read, whole or not at all | "says who built it and what it carries, and copies only on a tap" |
+| `/studio/suggestion/:id` | `studio/suggestion.page` | "says so when the suggestion is gone" | "cannot accept on a strategy that changed since" | "accepts as one change and hands its undo to the draft page" |
 | `/studio` | `studio/studio.page` | "shows an empty state that explains drafts" | The list is read whole or not at all | "lists drafts with their status" |
 | `/orders/approvals` | `tickets/tickets.page` | "says so when nothing waits" | "answers a stale approve with \"This was not done\" and reads the list again (REQ-UX-MONEY-11)" | "shows each waiting order as a live ticket, grouped by run" |
 | `/orders/:clientId` | `trades/trade-order.page` | **No test yet** | "keeps the typed note and says why it was not added (REQ-BOOKS-ST-5)" | "renders the order as a ticket with the shortfall broken down" |

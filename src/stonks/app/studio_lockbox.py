@@ -243,6 +243,12 @@ _UNCLEAN_LIST = Words(
     "Δεν είναι καθαρός έλεγχος: η λίστα τίτλων έγινε στις {day}, ενώ ήταν γνωστό μέρος αυτών "
     "των μηνών.",
 )
+_UNCLEAN_MODEL = Words(
+    "Not a clean check: its forecasting model learned from prices up to {day}, so it may already "
+    "know part of these months.",
+    "Δεν είναι καθαρός έλεγχος: το μοντέλο πρόβλεψης έμαθε από τιμές έως {day}, οπότε ίσως "
+    "ξέρει ήδη μέρος αυτών των μηνών.",
+)
 _UNCLEAN_UNDATED = Words(
     "Not a clean check: nobody knows when its list of stocks was made.",
     "Δεν είναι καθαρός έλεγχος: κανείς δεν ξέρει πότε έγινε η λίστα τίτλων του.",
@@ -269,13 +275,22 @@ class StudioLockbox:
         rules = self._rules(draft_id)
         tested = None if rules is None else self._standard_run(draft_id, rules)
         with self._ctx.state() as state:
-            return self._view(state, draft, rules, tested, principal)
+            view = self._view(state, draft, rules, tested, principal)
+        if principal is not None and principal.via == "assistant" and view.opened is not None:
+            # that it was opened is said, what it showed is the person's (REQ-FLOW-AI-5)
+            view.opened = view.opened.model_copy(update={"result": None})
+        return view
 
-    def _list_made_on(self, state: Any, draft_id: str) -> date | None:
-        """The day a list of names that does not change with time was made."""
+    def _known_days(self, state: Any, draft_id: str) -> tuple[date | None, date | None]:
+        """The day a list of stocks that does not change with time was made,
+        and the last day a forecasting model may already know."""
         _, document = self._studio.flow.document(draft_id, state=state)
-        made = [n.made_on for n in notes_of(document) if n.made_on]
-        return date.fromisoformat(max(made)) if made else None
+        notes = notes_of(document)
+
+        def latest(days: list[str | None]) -> date | None:
+            return max((date.fromisoformat(d) for d in days if d), default=None)
+
+        return latest([n.made_on for n in notes]), latest([n.known_until for n in notes])
 
     def _draft(self, state: Any, draft_id: str, principal: Principal | None) -> Any:
         missing = f"no draft with id {draft_id!r}"
@@ -335,6 +350,7 @@ class StudioLockbox:
                     wait("hypothesis")
                 if tested is None:
                     wait("lab_run")
+        made_on, known_until = self._known_days(state, draft["id"])
         times = 0 if start is None else self._times(state, draft["owner_id"], start, end)
         return LockboxCheckView(
             can_open=not waits,
@@ -345,7 +361,8 @@ class StudioLockbox:
             times=times,
             times_text=Text.of(_times_words(times)),
             **self._clean(
-                self._list_made_on(state, draft["id"]),
+                made_on,
+                known_until,
                 start,
                 times,
                 opened=opened is not None,
@@ -366,6 +383,7 @@ class StudioLockbox:
     def _clean(
         self,
         made_on: date | None,
+        known_until: date | None,
         start: date | None,
         times: int,
         *,
@@ -380,6 +398,8 @@ class StudioLockbox:
             why.append(Text.of(_UNCLEAN_TIMES.fill(n=n)))
         if made_on is not None and start is not None and made_on >= start:
             why.append(Text.of(_UNCLEAN_LIST.fill(day=str(made_on))))
+        if known_until is not None and start is not None and known_until >= start:
+            why.append(Text.of(_UNCLEAN_MODEL.fill(day=str(known_until))))
         if undated:
             why.append(Text.of(_UNCLEAN_UNDATED))
         if earlier_unknown:

@@ -50,7 +50,7 @@ HELD_BACK_REASON = (
 #: Arguments the server alone sets: only the person confirms, and a draft's
 #: retry key names one call, so a key the model repeats never brings back an
 #: older draft.
-SERVER_ARGUMENTS: frozenset[str] = frozenset({"confirm", "retry_key"})
+SERVER_ARGUMENTS: frozenset[str] = frozenset({"confirm", "retry_key", "asked"})
 
 
 def draft_retry_key(*parts: object) -> str:

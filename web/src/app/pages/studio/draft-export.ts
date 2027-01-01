@@ -11,9 +11,11 @@ import {
 } from '@angular/core';
 
 import { StudioService } from '../../api/studio.service';
+import { formatDateTime } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { CopyButton } from '../../shared/ui/copy-button';
 import { saveFile } from '../../shared/ui/export-button';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { say } from './flow/flow-model';
@@ -37,10 +39,10 @@ export function fileName(name: string): string {
   selector: 'app-draft-export',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(keydown.escape)': 'closed.emit()' },
-  imports: [ErrorState, LoadingState, TranslatePipe],
+  imports: [CopyButton, ErrorState, LoadingState, TranslatePipe],
   template: `
     <section class="sheet-box" aria-labelledby="export-title">
-      <h2 id="export-title" tabindex="-1">{{ 'Export as a file' | t }}</h2>
+      <h2 id="export-title" tabindex="-1">{{ 'Export or send a copy' | t }}</h2>
       @if (preview.error(); as err) {
         <app-error-state
           [title]="'Could not read what would go along' | t"
@@ -91,7 +93,7 @@ export function fileName(name: string): string {
                   (change)="notes.set($any($event.target).checked)"
                 />
                 <span>
-                  {{ 'Put my notes in the file too' | t }}
+                  {{ 'Send my notes along too' | t }}
                   <span class="quote">{{ p.notes }}</span>
                 </span>
               </label>
@@ -108,8 +110,37 @@ export function fileName(name: string): string {
           </div>
         </div>
       }
+      @if (sent(); as s) {
+        <div class="link" role="status">
+          <p>
+            <strong>{{ 'The link is ready.' | t }}</strong>
+            {{
+              'Pass it to one other member of this server. It opens once, until {when}. You see it only now.'
+                | t: { when: s.until }
+            }}
+          </p>
+          <code>{{ s.url }}</code>
+          <div class="actions">
+            <app-copy-button [text]="s.url" [label]="'Link' | t" />
+            <button type="button" class="btn" id="copy-stop" [disabled]="busy()" (click)="stop()">
+              {{ 'Stop the link' | t }}
+            </button>
+          </div>
+        </div>
+      }
       <div class="actions">
-        <button type="button" class="btn" (click)="closed.emit()">{{ 'Cancel' | t }}</button>
+        <button type="button" class="btn" (click)="closed.emit()">
+          {{ (sent() ? 'Done' : 'Cancel') | t }}
+        </button>
+        <button
+          type="button"
+          class="btn"
+          id="copy-send"
+          [disabled]="busy() || !preview.hasValue()"
+          (click)="send()"
+        >
+          {{ (sent() ? 'Make another link' : 'Send to another member') | t }}
+        </button>
         <button
           type="button"
           class="btn btn-primary"
@@ -194,6 +225,21 @@ export function fileName(name: string): string {
       white-space: pre-line;
       overflow-wrap: anywhere;
     }
+    .link {
+      display: grid;
+      gap: var(--space-2);
+      p {
+        max-width: 65ch;
+        margin: 0;
+      }
+      code {
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--radius-md);
+        background: var(--sunk);
+        font-size: var(--text-sm);
+        overflow-wrap: anywhere;
+      }
+    }
     .actions {
       display: flex;
       flex-wrap: wrap;
@@ -233,6 +279,41 @@ export class DraftExport {
       ? t('1 check, signed by this server')
       : t('{n} checks, signed by this server', { n });
   });
+
+  /** The link just made. It is never shown again (REQ-FLOW-SHARE-2). */
+  protected readonly sent = signal<{ url: string; until: string } | null>(null);
+
+  protected async send(): Promise<void> {
+    if (this.busy() || !this.preview.hasValue()) return;
+    this.busy.set(true);
+    try {
+      if (!(await this.ensureSaved()())) return;
+      const { path, expires_at } = await this.studio.sendCopy(this.draftId(), this.notes());
+      this.sent.set({
+        url: new URL(path, this.doc.location.origin).href,
+        until: formatDateTime(expires_at),
+      });
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** Every open link of this draft stops, so one passed on by mistake is safe. */
+  protected async stop(): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    try {
+      await this.studio.stopCopies(this.draftId());
+      this.sent.set(null);
+      this.toasts.success(t('The links of this strategy no longer open.'));
+    } catch {
+      // The error interceptor already showed the API's message.
+    } finally {
+      this.busy.set(false);
+    }
+  }
 
   protected async save(): Promise<void> {
     if (this.busy() || !this.preview.hasValue()) return;

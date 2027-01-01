@@ -3,6 +3,7 @@ import { Injectable } from '@angular/core';
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
 import {
+  acceptFlowProposal,
   compareDraftVersions,
   createDraft,
   createDraftFromStrategy,
@@ -18,6 +19,7 @@ import {
   getDraft,
   getDraftChecks,
   getDraftFlow,
+  getFlowProposal,
   getFlowValues,
   getDraftJobs,
   getDraftLockbox,
@@ -32,16 +34,22 @@ import {
   listDraftRevisions,
   listDraftUpgrades,
   listDrafts,
+  listFlowProposals,
   listStudioTemplates,
   moveDraftPracticeEnd,
   openDraftLockbox,
   openStudioFirstVisit,
   previewDraftExport,
+  previewStrategyCopy,
   quickTestDraft,
   registerDraft,
+  rejectFlowProposal,
   restoreDraftRevision,
+  sendDraftCopy,
   startDraftBacktest,
   startDraftLabRun,
+  stopDraftCopies,
+  takeStrategyCopy,
   updateDraft,
   validateDraft,
   validateRuleSpec,
@@ -210,6 +218,44 @@ export class StudioService {
   /** A strategy file as a new draft of yours (REQ-FLOW-SHARE-1). */
   import(file: Record<string, unknown>) {
     return unwrap(importDraft({ body: { file } }));
+  }
+
+  /** A link another member opens once for a copy of their own (REQ-FLOW-SHARE-2). */
+  sendCopy(draftId: string, notes: boolean) {
+    return unwrap(sendDraftCopy({ path: { draft_id: draftId }, body: { notes } }));
+  }
+
+  /** Closes every link of the draft that nobody used yet. */
+  stopCopies(draftId: string) {
+    return unwrap(stopDraftCopies({ path: { draft_id: draftId } }));
+  }
+
+  /** What a copy another member sent holds. The page shows a failure itself. */
+  copyPreview(token: string) {
+    return unwrap(previewStrategyCopy({ path: { token }, headers: SILENT_HEADERS }));
+  }
+
+  takeCopy(token: string) {
+    return unwrap(takeStrategyCopy({ path: { token } }));
+  }
+
+  /** A change the assistant suggested, before and after (REQ-FLOW-AI-1). */
+  suggestion(id: string) {
+    return unwrap(getFlowProposal({ path: { proposal_id: id }, headers: SILENT_HEADERS }));
+  }
+
+  /** The suggestions for a draft that wait for an answer (quiet on failure). */
+  async suggestions(draftId: string) {
+    const query = { draft_id: draftId };
+    return (await unwrap(listFlowProposals({ query, headers: SILENT_HEADERS }))).items;
+  }
+
+  acceptSuggestion(id: string) {
+    return unwrap(acceptFlowProposal({ path: { proposal_id: id }, headers: SILENT_HEADERS }));
+  }
+
+  rejectSuggestion(id: string) {
+    return unwrap(rejectFlowProposal({ path: { proposal_id: id } }));
   }
 
   /** The final check of a strategy and what it waits for (REQ-FLOW-HONEST-8). */

@@ -27,6 +27,7 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { PermissionNote } from '../../shared/ui/permission-note';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
+import { DescribeLink } from './describe-link';
 import { say } from './flow/flow-model';
 import { blankSpec } from './rule-spec';
 
@@ -106,6 +107,7 @@ interface StartOption {
   selector: 'app-studio-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    DescribeLink,
     GuardedSection,
     RouterLink,
     PageHeader,

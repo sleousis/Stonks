@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from contextlib import nullcontext
 from dataclasses import asdict
 from datetime import UTC, datetime
@@ -26,7 +26,7 @@ from pydantic import BaseModel, Field
 
 from stonks.app.context import AppContext
 from stonks.app.draft_history import actor_of, record_revision
-from stonks.app.errors import ConflictError, NotFoundError, ValidationError
+from stonks.app.errors import ConflictError, NotFoundError, SaidError, ValidationError
 from stonks.app.ownership import check_owner
 from stonks.app.universe_access import UniverseAccess
 from stonks.auth.principal import Principal
@@ -60,6 +60,7 @@ from stonks.strategies.flow.catalogue import (
 from stonks.strategies.flow.clock import clock_words
 from stonks.strategies.flow.document import BlockView
 from stonks.strategies.flow.edits import MAX_EDITS, parse_edits
+from stonks.strategies.flow.finding import compact, every_block, find_blocks
 from stonks.strategies.flow.needs import needs_of
 from stonks.strategies.flow.notes import notes_of
 from stonks.strategies.flow.suggest import suggested
@@ -75,6 +76,20 @@ DraftFormat = Literal["rules", "blocks"]
 _NAMED = 3
 
 
+#: The assistant suggests, and only its person changes a strategy.
+SUGGEST_INSTEAD = Words(
+    "The assistant changes no strategy itself. Suggest the change with propose_flow_edits, and "
+    "the person accepts it.",
+    "Ο βοηθός δεν αλλάζει ο ίδιος στρατηγική. Προτείνει την αλλαγή και το άτομο την αποδέχεται.",
+)
+
+
+def only_suggests(principal: Principal | None) -> None:
+    """Refuse a change of rules that comes from the assistant (REQ-FLOW-AI-1)."""
+    if principal is not None and principal.via == "assistant":
+        raise SaidError(SUGGEST_INSTEAD.en, SUGGEST_INSTEAD.el)
+
+
 # ---- words and the catalogue ---------------------------------------------------
 
 
@@ -87,6 +102,31 @@ class Text(BaseModel):
     @classmethod
     def of(cls, words: Words) -> Self:
         return cls(en=words.en, el=words.el)
+
+
+class IdeaBlocks(BaseModel):
+    """The blocks for one part of an idea."""
+
+    idea: str
+    kinds: list[str] = Field(description="Best match first, described in `blocks`.")
+    missing: list[MissingThing] = Field(description="What in it no block can do.")
+
+
+class MissingThing(BaseModel):
+    id: str
+    name: Text
+
+
+class FoundBlocks(BaseModel):
+    """Blocks for an idea in plain words, short enough for a small model."""
+
+    ideas: list[IdeaBlocks]
+    blocks: list[dict[str, Any]] = Field(
+        description="Each kind with what it gives, reads (`in`) and sets (`set`, with bounds)."
+    )
+    every_block: dict[str, str] = Field(
+        description="Every kind there is with its name. What none of them does cannot be built."
+    )
 
 
 class CatalogueType(BaseModel):
@@ -312,6 +352,9 @@ class FlowNote(BaseModel):
     block: str
     text: Text
     made_on: str | None
+    known_until: str | None = Field(
+        default=None, description="The last day a trained model behind the block may already know."
+    )
 
 
 class _Flow(BaseModel):
@@ -332,6 +375,11 @@ class DraftFlow(_Flow):
         description="`rules` until the first change, then `blocks` for good."
     )
     view: dict[str, BlockView] = Field(description="Where each block sits. Never a rule.")
+    came_from: Literal["file", "member"] | None = Field(
+        default=None,
+        description="Whose words its name, notes and hypothesis are when they are not its "
+        "owner's: from a `file`, or from another `member`.",
+    )
     left_out: list[str] = Field(
         description="Parts of an unfinished version 1 draft that no block can hold. They stay in "
         "the draft until the first change."
@@ -441,6 +489,23 @@ class StudioFlow:
             limits=LIMITS,
         )
 
+    def find(self, ideas: Sequence[str]) -> FoundBlocks:
+        """The blocks for each part of an idea, and what no block can do."""
+        found = [find_blocks(i) for i in ideas]
+        kinds = {b.kind: b for f in found for b in f.blocks}
+        return FoundBlocks(
+            ideas=[
+                IdeaBlocks(
+                    idea=f.idea,
+                    kinds=[b.kind for b in f.blocks],
+                    missing=[MissingThing(id=m.id, name=Text.of(m.name)) for m in f.missing],
+                )
+                for f in found
+            ],
+            blocks=[compact(b) for b in kinds.values()],
+            every_block=every_block(),
+        )
+
     def schema(self) -> dict[str, Any]:
         return document_schema()
 
@@ -467,7 +532,7 @@ class StudioFlow:
 
     def get(self, draft_id: str, principal: Principal | None = None) -> DraftFlow:
         with self._ctx.state() as state:
-            row = _rule_row(state, draft_id, principal)
+            row = rule_row(state, draft_id, principal)
         return DraftFlow(**_draft_flow(row, self._fills()))
 
     def document(
@@ -477,20 +542,21 @@ class StudioFlow:
         adds: the preview worker checks what it shows (REQ-FLOW-LIVE-7). Read
         through ``state`` when the caller has one open."""
         with nullcontext(state) if state is not None else self._ctx.state() as opened:
-            row = _rule_row(opened, draft_id, principal)
+            row = rule_row(opened, draft_id, principal)
         return revision_of(row), open_row(row)[0].document
 
     def edit(
         self, draft_id: str, request: FlowEditRequest, principal: Principal | None = None
     ) -> SavedFlow:
         """Apply all of the edits or none, and store the result."""
+        only_suggests(principal)
         with self._ctx.state() as state, state.transaction():
-            row = _rule_row(state, draft_id, principal)
+            row = rule_row(state, draft_id, principal)
             revision = revision_of(row)
             if request.revision != revision:
                 raise DraftChangedError(revision)
             before = open_row(row)[0]
-            applied = _apply(before, request.edits)
+            applied = apply_to(before, request.edits)
             named = stored_list(applied.state.document)
             if named is not None and named != stored_list(before.document):
                 self._check_list(named, None if principal is None else principal.user_id)
@@ -499,7 +565,7 @@ class StudioFlow:
             if changed:  # a change of layout alone is not a new version
                 who = principal.actor if principal is not None else None
                 record_revision(state, draft_id, "edited", actor=actor_of(who, row["owner_id"]))
-            row = _rule_row(state, draft_id, principal)
+            row = rule_row(state, draft_id, principal)
         return SavedFlow(**_draft_flow(row, self._fills()), undo=applied.undo)
 
     # ---- for the rest of the Studio --------------------------------------------
@@ -508,7 +574,7 @@ class StudioFlow:
         """The rules a draft made of blocks runs as. ``None`` for a draft that
         is still version 1 rules. Problems are :class:`FlowUnfinishedError`."""
         with self._ctx.state() as state:
-            row = _rule_row(state, draft_id, None)
+            row = rule_row(state, draft_id, None)
         if row["flow_json"] is None:
             return None
         result = check(open_row(row)[0].document.as_json())
@@ -532,7 +598,7 @@ class StudioFlow:
             self._check_list(named, owner_id)
         # As edits on an empty document, so Stonks dates a typed list itself.
         empty = FlowState(FlowDocument())
-        applied = _apply(empty, parse_edits(diff(empty, FlowState(result.document))))
+        applied = apply_to(empty, parse_edits(diff(empty, FlowState(result.document))))
         return _columns(applied)
 
     def replace(
@@ -548,7 +614,7 @@ class StudioFlow:
         if name is not None:
             edits.append({"op": "set_text", "name": name})
         if edits:
-            _store(state, row["id"], _apply(before, parse_edits(edits)), document=True)
+            _store(state, row["id"], apply_to(before, parse_edits(edits)), document=True)
 
 
 def rules_as_blocks(state: Any, row: Any, *, name: str | None, spec: dict[str, Any]) -> bool:
@@ -563,7 +629,7 @@ def rules_as_blocks(state: Any, row: Any, *, name: str | None, spec: dict[str, A
     texts = {"name": name or before.document.name}
     after = FlowState(opened.document.model_copy(update=texts))
     edits = parse_edits(diff(FlowState(before.document), after))
-    _store(state, row["id"], _apply(before, edits), document=True)
+    _store(state, row["id"], apply_to(before, edits), document=True)
     return True
 
 
@@ -636,7 +702,7 @@ def revision_of(row: Any) -> str:
 # ---- helpers -------------------------------------------------------------------
 
 
-def _rule_row(state: Any, draft_id: str, principal: Principal | None) -> Any:
+def rule_row(state: Any, draft_id: str, principal: Principal | None) -> Any:
     """The draft's row: another person's is not found, before anything in it
     is read (REQ-FLOW-SAFE-2)."""
     missing = f"no draft with id {draft_id!r}"
@@ -670,14 +736,16 @@ def document_of(row: Any) -> FlowDocument:
     return open_row(row)[0].document
 
 
-def _apply(before: FlowState, edits: list[FlowEdit]) -> Applied:
+def apply_to(before: FlowState, edits: list[FlowEdit], *, today: str | None = None) -> Applied:
+    """All of ``edits`` on ``before``, or :class:`FlowError` with every
+    problem. The one way a strategy document changes, whoever asks."""
     for edit in edits:
         if edit.op == "set_text" and edit.name is not None:
             edit.name = edit.name.strip()
             if not edit.name:
                 raise ValidationError("name must not be blank")
     try:
-        return apply_edits(before, edits, today=datetime.now(UTC).date().isoformat())
+        return apply_edits(before, edits, today=today or datetime.now(UTC).date().isoformat())
     except FlowRefused as exc:
         raise FlowError(exc.problems) from None
 
@@ -755,6 +823,7 @@ def _draft_flow(row: Any, fills: Literal["next_open", "close"] = "next_open") ->
         "revision": revision_of(row),
         "format": "blocks" if is_blocks(row) else "rules",
         "view": state.view,
+        "came_from": row["came_from"],
         "left_out": list(left_out),
         **_flow(state.document, fills),
     }
@@ -766,7 +835,12 @@ def _flow(document: FlowDocument, fills: Literal["next_open", "close"]) -> dict[
         "clock": Text.of(clock_words(document.decides.interval, fills)),
         "check": FlowCheck.of(check(document.as_json())),
         "notes": [
-            FlowNote(block=n.block, text=Text.of(n.text), made_on=n.made_on)
+            FlowNote(
+                block=n.block,
+                text=Text.of(n.text),
+                made_on=n.made_on,
+                known_until=n.known_until,
+            )
             for n in notes_of(document)
         ],
     }
@@ -787,7 +861,11 @@ def _block(block: Block) -> CatalogueBlock:
                 can_try=words.can_try,
                 choices=None
                 if choices is None
-                else [CatalogueChoice(id=c, name=Text.of(words.choices[c])) for c in choices],
+                else [
+                    CatalogueChoice(id=c, name=Text.of(words.choices[c]))
+                    for c in choices
+                    if block.offers(name, c)
+                ],
                 **fact,
             )
         )

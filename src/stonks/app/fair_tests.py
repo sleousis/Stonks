@@ -39,7 +39,7 @@ from stonks.app.studio_flow import document_of
 from stonks.core.interval import Interval
 from stonks.lab.backtesting import LAB_INITIAL_CASH
 from stonks.lab.governance import add_months
-from stonks.lab.lineage import Lineage, LineageStore, Look
+from stonks.lab.lineage import Carried, Lineage, LineageStore, Look
 from stonks.lab.trials import LineageEvidence
 from stonks.logging import get_logger
 from stonks.store.state import SqliteState
@@ -457,13 +457,20 @@ class FairTests:
     # ---- drafts ----------------------------------------------------------------
 
     def start_draft(
-        self, draft_id: str, *, copy_of: str | None = None, strategy_id: str | None = None
+        self,
+        draft_id: str,
+        *,
+        copy_of: str | None = None,
+        strategy_id: str | None = None,
+        carried: Carried | None = None,
     ) -> None:
         """Give a new rule draft its lineage: the one of the draft it is a
         copy of, else of the same strategy its maker had before, else a new
         one whose practice end is fixed now. ``strategy_id`` is the registered
         strategy its rules came from: a maker's own goes on counting, and one
-        of somebody else keeps back the months its author's tests keep back."""
+        of somebody else keeps back the months its author's tests keep back.
+        ``carried`` is the past of a copy another member sent: it starts a
+        lineage of its own with those numbers (REQ-FLOW-SHARE-2)."""
         with self._state.transaction():
             rows = self._state.sql(
                 "SELECT owner_id, spec_json FROM strategy_drafts WHERE id = ?", [draft_id]
@@ -474,6 +481,8 @@ class FairTests:
             except ValueError:
                 meaning = None
             same = self._of_draft(copy_of)
+            if carried is not None:
+                same = self._store.start_from(owner, carried)
             if same is None and meaning is not None:
                 same = self._same(owner, meaning)
             if same is None:
@@ -524,6 +533,21 @@ class FairTests:
             if past.seen_until is not None:
                 self._store.saw_until(lineage.id, past.seen_until)
 
+    def carried(self, draft_id: str) -> Carried:
+        """The past a copy of the draft takes along, as it is now."""
+        self._store.settle_stopped()
+        lineage = self._of_draft(draft_id)
+        if lineage is None:
+            raise ValidationError("only a rule draft counts its checks")
+        lineage = self._with_practice_end(lineage)
+        return Carried(
+            checks=self._store.n_looks(lineage.id) + lineage.checks_before,
+            unknown=lineage.earlier_unknown,
+            practice_end=lineage.practice_end,
+            seen_until=lineage.seen_until,
+            lockbox_opened_at=lineage.lockbox_opened_at,
+        )
+
     def past_of(self, draft_id: str) -> Past | None:
         """What a file of the draft says of its past."""
         lineage = self._of_draft(draft_id)
@@ -531,6 +555,18 @@ class FairTests:
             return None
         seen = self._store.n_looks(lineage.id) + lineage.earlier_checks
         return Past(lineage.id, seen, lineage.seen_until)
+
+    def known(
+        self, strategy: Any, params: Any, *, owner: str | None, strategy_id: str | None = None
+    ) -> str | None:
+        """The lineage a test of ``strategy`` would count in, when it has one
+        already. Writes no look and starts none."""
+        rule = rule_inside(strategy, params)
+        if rule is None:
+            return None
+        same = self._same(owner, rule.meaning, from_draft=False)
+        same = same or self._of_own_strategy(owner, strategy_id)
+        return same.id if same is not None else None
 
     def lineage_of(self, draft_id: str) -> str | None:
         """The id of the draft's lineage: shared by its copies and versions."""

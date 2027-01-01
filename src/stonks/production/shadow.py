@@ -48,6 +48,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from stonks.core.corporate_actions import CorporateActions
 from stonks.core.entries import EntryFill
 from stonks.core.protocols import Strategy
+from stonks.core.sizes import decide_for_book
 from stonks.core.types import Fill, Order, Portfolio
 from stonks.execution.orders import make_client_id
 from stonks.fx.units import price_scales
@@ -300,7 +301,8 @@ def _evaluate_one(
         )
         portfolio.price_units = price_scales(lake, list(prices))
     if picks or held_tickers(portfolio.positions):
-        decided = strategy.decide(picks, portfolio, prices, as_of)
+        # a model book follows one strategy and never shorts
+        decided = decide_for_book(strategy, picks, portfolio, prices, as_of, alone=True)
         if failure is not None:
             keep = unscored_holdings(
                 portfolio, {strategy_id: failure}, {}, [strategy_id], decided=decided

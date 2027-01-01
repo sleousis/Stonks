@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Protocol
 
 from stonks.assistant.chat_store import MessageRow
 from stonks.assistant.events import ChatEvent
+from stonks.assistant.figures.facts import ToolData
 from stonks.assistant.tools import ToolInfo
 
 Emit = Callable[[ChatEvent], None]
@@ -40,6 +41,33 @@ Suggest = Callable[[str, str, int | None, list[str]], dict[str, Any] | None]
 SkillLoader = Callable[[str], str | None]
 #: The company names of tickers, for the figure check.
 NamesFor = Callable[[Sequence[str]], Mapping[str, str]]
+
+
+@dataclass(frozen=True)
+class BeforeTest:
+    """What the chat says before a tool tests a strategy (REQ-FLOW-AI-4)."""
+
+    en: str
+    el: str
+    #: The assistant tested it often enough today: the person says yes first.
+    must_ask: bool = False
+
+
+class InBoth(Protocol):
+    """One text in both console languages."""
+
+    @property
+    def en(self) -> str: ...
+    @property
+    def el(self) -> str: ...
+
+
+class Looks(Protocol):
+    """How often strategies were checked, and what their tests showed."""
+
+    def before(self, tool: str, arguments: Mapping[str, Any]) -> BeforeTest | None: ...
+    def after(self, tools: Sequence[ToolData]) -> InBoth | None: ...
+
 
 #: The ending of a turn the app paused to restart (REQ-OPS-CD-53).
 PAUSED_UPDATE = "paused_update"
@@ -143,6 +171,9 @@ class TurnState:
     draft_ids: list[str] = field(default_factory=list[str])
     changes: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     external_seen: bool = False
+    #: What the server added at the end of the answer. The figure check reads
+    #: the model's own text without it.
+    server_note: str = ""
     model_digest: str | None = None
     context_dropped: int = 0
     #: The next reasoning segment of the turn, and the open one's start.

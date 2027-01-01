@@ -894,7 +894,7 @@ def _older_messages_leave_the_prompt(tmp: Path) -> tuple[Harness, str]:
     h, cid = _set(
         tmp,
         model,
-        num_ctx=4096,
+        num_ctx=6144,
         max_tokens=256,
         turn_kw={"system_extra": "\nExtra.", "system_tail": "\nNow is now."},
         input_kw={"notes": ("A standing note.",)},

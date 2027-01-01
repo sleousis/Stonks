@@ -16,7 +16,7 @@ import json
 import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
-from typing import Annotated, Any, Literal, get_args
+from typing import Annotated, Any, ClassVar, Literal, get_args
 
 from pydantic import (
     BaseModel,
@@ -192,6 +192,28 @@ class FormulaIndicator(_PriceIndicator):
         return str(formula_node(value))
 
 
+class ForecastIndicator(_Indicator):
+    """The change a forecasting model expects over the next ``horizon`` bars,
+    from the last ``context`` bars (REQ-FLOW-BLOCK-10,
+    :mod:`stonks.strategies.rules.forecast`)."""
+
+    kind: Literal["forecast"]
+    model: str = Field(default="theta", max_length=64)
+    horizon: int = Field(default=5, ge=1, le=63)
+    context: int = Field(default=128, ge=32, le=MAX_PERIOD)
+    #: It reads the candles the strategy decides on.
+    every: ClassVar[None] = None
+
+    @field_validator("model")
+    @classmethod
+    def _known(cls, value: str) -> str:
+        from stonks.features.forecasters import forecaster_names
+
+        if value not in forecaster_names():
+            raise ValueError(f"Stonks has no forecasting model {value!r}")
+        return value
+
+
 class ScoreIndicator(_Indicator):
     """Another indicator of all names of one day against each other
     (REQ-FLOW-BLOCK-3, :mod:`stonks.strategies.rules.score`)."""
@@ -216,6 +238,7 @@ Indicator = Annotated[
     | KamaIndicator
     | FundamentalIndicator
     | FormulaIndicator
+    | ForecastIndicator
     | ScoreIndicator,
     Field(discriminator="kind"),
 ]
@@ -313,14 +336,58 @@ class RankSpec(_Strict):
     order: Literal["desc", "asc"] = "desc"
 
 
+class _OwnSizing(_Strict):
+    """Sizes the rules work out themselves (REQ-FLOW-BLOCK-8). They hold only
+    in a portfolio that follows this one strategy."""
+
+    #: The most one stock may take of the portfolio as it is bought.
+    cap: float = Field(default=0.25, gt=0.0, le=1.0)
+
+
+class VolatilitySizing(_OwnSizing):
+    """``swing`` over a name's own yearly volatility: a calm name gets more."""
+
+    kind: Literal["volatility"]
+    swing: float = Field(default=0.03, gt=0.0, le=1.0)
+    period: int = Field(default=20, ge=2, le=MAX_PERIOD)
+
+
+class StopSizing(_OwnSizing):
+    """The size that loses ``risk`` of the portfolio when the closest stop
+    sells at its own price."""
+
+    kind: Literal["stop"]
+    risk: float = Field(default=0.01, gt=0.0, le=0.1)
+
+
+class ScoreSizing(_OwnSizing):
+    """The money of one decision, split by a score of the names it buys."""
+
+    kind: Literal["score"]
+    by: IndicatorId
+
+
+OwnSizing = Annotated[VolatilitySizing | StopSizing | ScoreSizing, Field(discriminator="kind")]
+
+
 class Sizing(_Strict):
     """Equal weight: each new position gets ``allocation * equity /
     max_positions`` (capped by cash). At most ``top_k`` new entries per
-    decision (default: as many as free slots)."""
+    decision (default: as many as free slots). ``own`` sizes each buy another
+    way, and then ``allocation`` is the most that is invested in all."""
 
     max_positions: int = Field(default=5, ge=1, le=100)
     top_k: int | None = Field(default=None, ge=1, le=100)
     allocation: float = Field(default=1.0, gt=0.0, le=1.0)
+    own: OwnSizing | None = Field(default=None, exclude_if=lambda v: v is None)
+
+
+class PairRule(_Strict):
+    """The two stocks of the rules trade as a pair, half the money each
+    (REQ-FLOW-BLOCK-11)."""
+
+    #: Sell the expensive one short, where the portfolio allows it too.
+    short: bool = False
 
 
 class RiskExits(_Strict):
@@ -437,6 +504,8 @@ class RuleSpec(_Strict):
     breadth: BreadthGate | None = Field(default=None, exclude_if=lambda v: v is None)
     #: How often the rules decide. Stops act on every bar (REQ-FLOW-BLOCK-6).
     schedule: Rhythm | None = Field(default=None, exclude_if=lambda v: v is None)
+    #: The rules trade two stocks against each other.
+    pair: PairRule | None = Field(default=None, exclude_if=lambda v: v is None)
     #: The version of each kind of block these rules were made from, for the
     #: record: a strategy on trial keeps them (REQ-FLOW-TEST-5).
     blocks: dict[str, int] = Field(default_factory=dict, exclude_if=lambda v: not v)
@@ -582,8 +651,27 @@ def _semantic_issues(spec: RuleSpec) -> Iterator[SpecIssue]:
             yield SpecIssue(where, "the condition is too large")
         else:
             yield from _condition_issues(spec.breadth.condition, where, known)
+    yield from _sizing_issues(spec, kinds)
     yield from _tunable_issues(spec)
     yield from _regime_issues(spec)
+
+
+def _sizing_issues(spec: RuleSpec, kinds: Mapping[str, Any]) -> Iterator[SpecIssue]:
+    own = spec.sizing.own
+    if isinstance(own, StopSizing) and not (
+        spec.risk.stop_loss_pct is not None or spec.risk.has_trailing_stop
+    ):
+        yield SpecIssue("sizing.own", "sizing by the stop needs a stop")
+    if isinstance(own, ScoreSizing) and not isinstance(kinds.get(own.by), ScoreIndicator):
+        yield SpecIssue("sizing.own.by", f"{own.by!r} is not a score")
+    if spec.pair is None:
+        return
+    if len(set(spec.universe.tickers or ())) != 2:
+        yield SpecIssue("universe.tickers", "a pair needs exactly two stocks")
+    if own is not None:
+        yield SpecIssue("sizing.own", "a pair is bought in halves and takes no other sizes")
+    if spec.sizing.max_positions != 1:
+        yield SpecIssue("sizing.max_positions", "a pair holds one bought stock at a time")
 
 
 def _longer_issues(spec: RuleSpec, ind: _PriceIndicator, where: str) -> Iterator[SpecIssue]:

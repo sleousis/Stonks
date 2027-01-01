@@ -63,13 +63,18 @@ FIELDS: dict[str, dict[str, bool]] = {
         "regime": True,
         "breadth": True,
         "schedule": True,
+        "pair": True,
         # a record of what drew the rules, never read by a decision
         "blocks": False,
         "off": False,
     },
     "UniverseFilter": {"asset_classes": True, "tickers": True, "universe_id": True},
     "RankSpec": {"by": True, "order": True},
-    "Sizing": {"max_positions": True, "top_k": True, "allocation": True},
+    "Sizing": {"max_positions": True, "top_k": True, "allocation": True, "own": True},
+    "VolatilitySizing": {"cap": True, "kind": True, "swing": True, "period": True},
+    "StopSizing": {"cap": True, "kind": True, "risk": True},
+    "ScoreSizing": {"cap": True, "kind": True, "by": True},
+    "PairRule": {"short": True},
     "RiskExits": {
         "stop_loss_pct": True,
         "take_profit_pct": True,
@@ -131,6 +136,13 @@ def meaning_form(spec: Any) -> dict[str, Any]:
     # every bar of daily rules is a day already
     if rule.schedule is not None and (rule.schedule, rule.interval) != ("day", "1d"):
         form["schedule"] = rule.schedule
+    if sizing.own is not None:
+        own = sizing.own.model_dump(mode="json")
+        if "by" in own:
+            own["by"] = defined[own["by"]]
+        form["own_sizing"] = {k: float(v) if isinstance(v, int) else v for k, v in own.items()}
+    if rule.pair is not None:
+        form["pair"] = rule.pair.model_dump(mode="json")
     if rule.tunables:
         form["tunables"] = sorted(
             [_tunable_place(rule, t.path), float(t.low), float(t.high)] for t in rule.tunables

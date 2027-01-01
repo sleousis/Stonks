@@ -210,6 +210,11 @@ class AssistantStatusView(Camel):
     limits: LimitsView
     remote_model: RemoteModelView | None = None
     eval: EvalStatusView = Field(default_factory=lambda: EvalStatusView(verified=False))
+    building: Literal["on", "trying_out"] = Field(
+        default="trying_out",
+        description="Building a strategy from words: `on` once this model was measured right often"
+        " enough in both languages, `trying_out` until then.",
+    )
     role: str
     is_admin: bool = False
     max_steps: int = 8

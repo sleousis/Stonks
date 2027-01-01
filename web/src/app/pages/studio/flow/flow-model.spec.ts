@@ -46,6 +46,42 @@ describe('the step list model', () => {
     expect(sentenceOf(block('size'), d, CATALOGUE)).toContain('100%');
   });
 
+  it('says how each way to size splits the money (REQ-FLOW-BLOCK-8)', () => {
+    const d = doc();
+    const size = d.blocks!.find((b) => b.id === 'size')!;
+    size.kind = 'size.volatility';
+    size.set = { most_in_one: 0.3 };
+    expect(sentenceOf(size, d, CATALOGUE)).toBe(
+      'Less money in stocks that move more, at most 30% in one.',
+    );
+    size.kind = 'size.stop';
+    size.set = { risk: 0.02 };
+    expect(sentenceOf(size, d, CATALOGUE)).toBe(
+      'A stock that hits its stop costs 2% of the money, with at most 25% in one.',
+    );
+  });
+
+  it('says which model a forecast asks, and how far ahead (REQ-FLOW-BLOCK-10)', () => {
+    const d = doc();
+    const measure = d.blocks!.find((b) => b.kind.startsWith('measure.'))!;
+    measure.kind = 'measure.forecast';
+    measure.set = { horizon: 5 };
+    expect(sentenceOf(measure, d, CATALOGUE)).toBe(
+      'What “Half the trend goes on (Theta)” expects, 5 days ahead.',
+    );
+  });
+
+  it('says when a pair buys and sells (REQ-FLOW-BLOCK-11)', () => {
+    const d = doc();
+    const pair = { id: 'pair', kind: 'decide.pairs', v: 1, set: { also_short: true } };
+    d.blocks = [...d.blocks!.filter((b) => b.kind !== 'decide.hold'), pair];
+    expect(sentenceOf(pair, d, CATALOGUE)).toBe(
+      'Buys the one that fell behind by 8%, and sells once the gap is under 1%. It also sells the other one short.',
+    );
+    expect(sellsWords(d)).toBe('Sells when the two are close again.');
+    expect(neverSells(d)).toBe(false);
+  });
+
   it('says the market filter of a Hold in words (REQ-STRAT-STUDIO-21)', () => {
     const d = doc();
     const hold = d.blocks!.find((b) => b.id === 'hold')!;

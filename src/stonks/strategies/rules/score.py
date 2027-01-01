@@ -3,7 +3,9 @@
 A score is the place of a name among the names a strategy may choose from on
 the day, on a scale a person can read: ``place`` runs from just above 0 (the
 lowest) to 1 (the highest), ``distance`` says how many usual spreads a name
-sits from the average of the day, below 0 or above it. A name with no value
+sits from the average of the day, below 0 or above it. ``gap`` is how far a
+name is from the average of the others, in the number's own unit: what a pair
+of two stocks trades (REQ-FLOW-BLOCK-11). A name with no value
 that day is skipped: it gets no score and moves nobody else's.
 """
 
@@ -19,7 +21,7 @@ from stonks.strategies._common import staleness_limit
 
 __all__ = ["ScoreHow", "aligned", "score_day", "score_panel"]
 
-ScoreHow = Literal["place", "distance"]
+ScoreHow = Literal["place", "distance", "gap"]
 SCORE_HOWS: tuple[ScoreHow, ...] = get_args(ScoreHow)
 
 
@@ -45,6 +47,11 @@ def score_panel(panel: np.ndarray, how: ScoreHow) -> np.ndarray:
     for i, row in enumerate(panel):
         known = np.isfinite(row)
         values = np.sort(row[known])
+        if how == "gap":
+            if len(values) > 1:
+                others = (values.sum() - row[known]) / (len(values) - 1)
+                out[i, known] = row[known] - others
+            continue
         if len(values) < 2 or values[0] == values[-1]:
             continue
         spread = values.std()

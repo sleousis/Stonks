@@ -12,6 +12,9 @@
     </button>
   }
   @if (!creating() && canLab()) {
+    <app-describe-link actions />
+  }
+  @if (!creating() && canLab()) {
     <button actions type="button" class="btn btn-primary" (click)="openCreate()">
       {{ 'New draft' | t }}
     </button>

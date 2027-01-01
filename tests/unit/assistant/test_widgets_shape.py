@@ -10,7 +10,13 @@ from .chat_support import harness, run
 
 def test_shapers_are_discovered_with_fallbacks_last():
     kinds = [m.KIND for m in widgets.shapers()]
-    assert set(kinds[:-2]) == {"pnl", "positions", "price_chart", "run_card"}
+    assert set(kinds[:-2]) == {
+        "pnl",
+        "positions",
+        "price_chart",
+        "run_card",
+        "flow_suggestion",
+    }
     assert kinds[-2:] == ["table", "empty"]
 
 

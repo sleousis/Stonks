@@ -25,7 +25,7 @@ from stonks.app.errors import NotFoundError
 from stonks.app.studio_flow import Text, off_names
 from stonks.auth.principal import Principal
 from stonks.portfolio.settings import ConstructionSettings
-from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH
+from stonks.strategies.rule_based import RULE_STRATEGY_CLASS_PATH, asks_to_short
 
 __all__ = ["FollowNotes", "PortfolioNotes", "follow_notes", "has_own_sizes"]
 
@@ -40,6 +40,15 @@ class PortfolioNotes(BaseModel):
     scores_differ: bool = Field(
         description="The portfolio gives the money to the best raw score, and the strategy's score "
         "is not on one scale with the other strategies there."
+    )
+    own_sizes_ignored: bool = Field(
+        default=False,
+        description="The strategy works out its own sizes, and the portfolio uses equal parts "
+        "because it does not follow this strategy alone.",
+    )
+    shorts_not_allowed: bool = Field(
+        default=False,
+        description="The strategy also sells short, and the portfolio does not allow it.",
     )
 
 
@@ -67,6 +76,7 @@ def follow_notes(context: AppContext, principal: Principal, strategy_id: str) ->
         for sub in SubscriptionRepository(state).list_for_user(principal.scope):
             if sub.portfolio_id and sub.enabled and sub.mode.places_orders:
                 others.setdefault(sub.portfolio_id, set()).add(sub.strategy_id)
+        sizes, shorts = _rule_facts(handle.class_path, handle.params)
         base = context.settings.production.construction.as_mapping()
         out = []
         for portfolio in PortfolioRepository(state).list(principal.scope):
@@ -75,10 +85,15 @@ def follow_notes(context: AppContext, principal: Principal, strategy_id: str) ->
             merged = merge_construction(base, portfolio.construction)
             own = ConstructionSettings.from_mapping(merged).is_single_winner
             mixed = own and bool(others.get(portfolio.id, set()) - {strategy_id})
-            if not own or mixed:
+            no_shorts = shorts and not portfolio.allow_short
+            if not own or mixed or no_shorts:
                 out.append(
                     PortfolioNotes(
-                        portfolio_id=portfolio.id, own_exits_ignored=not own, scores_differ=mixed
+                        portfolio_id=portfolio.id,
+                        own_exits_ignored=not own,
+                        scores_differ=mixed,
+                        own_sizes_ignored=(sizes or shorts) and mixed,
+                        shorts_not_allowed=no_shorts,
                     )
                 )
         return FollowNotes(portfolios=out, off=off)
@@ -94,6 +109,18 @@ def _switched_off(class_path: str, params: dict[str, Any]) -> list[str]:
             return [str(k) for k in (spec.get("off") or [])] if isinstance(spec, dict) else []
         inner, params = params.get("inner_class_path"), params.get("inner_params") or {}
     return []
+
+
+def _rule_facts(class_path: str, params: dict[str, Any]) -> tuple[bool, bool]:
+    """Whether the rules work out a size per name, and whether they may short."""
+    inner: Any = class_path
+    while inner:
+        if inner == RULE_STRATEGY_CLASS_PATH:
+            spec = params.get("spec")
+            own = isinstance(spec, dict) and (spec.get("sizing") or {}).get("own") is not None
+            return own, asks_to_short(params)
+        inner, params = params.get("inner_class_path"), params.get("inner_params") or {}
+    return False, False
 
 
 def has_own_sizes(class_path: str, params: dict[str, Any]) -> bool:

@@ -1,0 +1,10 @@
+kind = "new"
+link = "/studio"
+
+[title]
+en = "Choose how much money goes into each stock"
+el = "Επιλέξτε πόσα χρήματα μπαίνουν σε κάθε μετοχή"
+
+[body]
+en = "In the Studio, a strategy can now put less money in stocks that jump around, set each amount by how far the stop is, or give more to the better score. You can also trade two rivals against each other, or ask a model what it expects next. Your portfolio's limits always have the last word."
+el = "Στο Studio, μια στρατηγική μπορεί πλέον να βάζει λιγότερα χρήματα σε μετοχές με απότομες κινήσεις, να ορίζει κάθε ποσό ανάλογα με την απόσταση του ορίου ζημίας ή να δίνει περισσότερα στην καλύτερη βαθμολογία. Μπορείτε ακόμη να βάλετε δύο ανταγωνιστές τον έναν απέναντι στον άλλον ή να ρωτήσετε ένα μοντέλο τι περιμένει. Τα όρια του χαρτοφυλακίου σας έχουν τον τελευταίο λόγο."

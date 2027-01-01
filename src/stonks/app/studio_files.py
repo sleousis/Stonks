@@ -114,7 +114,7 @@ class ImportedDraft(BaseModel):
 
 
 @dataclass(frozen=True)
-class _Outgoing:
+class Outgoing:
     document: dict[str, Any]
     private: list[PrivateList]
 
@@ -128,7 +128,7 @@ class StudioFiles:
 
     def preview(self, draft_id: str, principal: Principal | None = None) -> ExportPreview:
         _, document = self._studio.flow.document(draft_id, principal)
-        going = self._outgoing(document, notes=True)
+        going = self.outgoing(document, notes=True)
         checks = self._studio.checks(draft_id, principal)
         return ExportPreview(
             name=document.name,
@@ -144,7 +144,7 @@ class StudioFiles:
         self, draft_id: str, body: ExportRequest, principal: Principal | None = None
     ) -> StrategyFile:
         _, document = self._studio.flow.document(draft_id, principal)
-        going = self._outgoing(document, notes=body.notes)
+        going = self.outgoing(document, notes=body.notes)
         with self._ctx.state() as state, state.transaction():
             past = FairTests(self._ctx.settings, state).past_of(draft_id)
             owner = state.sql("SELECT owner_id FROM strategy_drafts WHERE id = ?", [draft_id])
@@ -170,7 +170,7 @@ class StudioFiles:
             )
         return StrategyFile(document=going.document, private_lists=going.private, checks=line)
 
-    def _outgoing(self, document: FlowDocument, *, notes: bool) -> _Outgoing:
+    def outgoing(self, document: FlowDocument, *, notes: bool) -> Outgoing:
         raw = document.as_json()
         if not notes:
             raw.pop("description", None)
@@ -181,7 +181,7 @@ class StudioFiles:
                 if b["kind"] == NamesStored.kind:
                     b["set"] = {k: v for k, v in b.get("set", {}).items() if k != "universe"}
                     private.append(hidden.model_copy(update={"block": b["id"]}))
-        return _Outgoing(raw, private)
+        return Outgoing(raw, private)
 
     def private_list(self, document: FlowDocument) -> PrivateList | None:
         """The stored list the document names, when not everybody may see it."""
@@ -212,10 +212,10 @@ class StudioFiles:
             raise _said(_NEWER if _newer(file.get("version")) else _NOT_A_FILE)
         as_sent = document
         document = json.loads(json.dumps(document))
-        missing = self._forget_lists(document, file.get("private_lists"), owner_id)
+        missing = self.forget_lists(document, file.get("private_lists"), owner_id)
         name = str(document.get("name") or "").strip()[:100] or "Imported strategy"
         draft: Draft = self._studio.create_draft(
-            DraftCreate(name=name, flow=document), owner_id=owner_id, actor=actor, imported=True
+            DraftCreate(name=name, flow=document), owner_id=owner_id, actor=actor, came_from="file"
         )
         # read once the document was accepted, so it has no loop to follow
         past = _proven(file.get("checks"), as_sent)
@@ -231,7 +231,7 @@ class StudioFiles:
             missing_lists=missing,
         )
 
-    def _forget_lists(
+    def forget_lists(
         self, document: dict[str, Any], told: Any, owner_id: str | None
     ) -> list[PrivateList]:
         """Take a list this person cannot use out of the document, so the

@@ -16,6 +16,7 @@ from stonks.assistant.turn.offers import Offers
 from stonks.assistant.turn.own_tools import OwnTools
 from stonks.assistant.turn.results import Results
 from stonks.assistant.turn.rules import Rules
+from stonks.assistant.turn.strategy_tests import StrategyTests
 from stonks.assistant.turn.tool_run import ToolRunner
 from stonks.assistant.turn.types import SessionCheck
 from stonks.assistant.turn.words import BAD_JSON, SKIPPED
@@ -41,6 +42,7 @@ class ToolSteps:
         runner: ToolRunner,
         closing: Closing,
         session_check: SessionCheck | None,
+        tests: StrategyTests,
     ) -> None:
         self.ctx = ctx
         self._writer = writer
@@ -53,11 +55,13 @@ class ToolSteps:
         self._runner = runner
         self._closing = closing
         self._session_check = session_check
+        self._tests = tests
 
     async def step(self, turn: ModelTurn, infos: dict[str, ToolInfo]) -> None:
         s = self.ctx.state
         parent = self._writer.ensure_message()
         self.ctx.store.update_message(parent, tool_calls=turn.tool_calls)
+        self._tests.announce(turn.tool_calls)
         self._writer.close_text(status="complete")
         for call in turn.tool_calls:
             s.open_calls[call.id] = call.name
@@ -138,6 +142,7 @@ class ToolSteps:
         if not writes and self._cards.portfolio_unclear(info, arguments):
             return self._cards.ask_portfolio(call, info, arguments)
         arguments = self._fill.retry_key(call, info, arguments)
+        arguments = self._fill.asked(info, arguments)
         refusal = self._rules.refusal(info, arguments)
         if refusal is not None:
             self._results.refuse(call, refusal, badge=badge)

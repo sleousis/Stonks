@@ -59,6 +59,14 @@ leave the pipeline priced in the instrument's currency again (limit, stop
 and decision price), as the broker and the ledger expect. Without a book
 currency or rates nothing is converted.
 
+Sizes of its own (REQ-FLOW-BLOCK-8, -9)
+---------------------------------------
+Every strategy decides through :func:`stonks.core.sizes.decide_for_book`,
+which tells it whether the book follows it alone and may short. Rules with
+sizes of their own use them only when alone. Sizes that no book may trade
+raise :class:`~stonks.core.sizes.SizesRefused`: the tick then fails this book
+only, as for a failed constructor. The orders still pass every step below.
+
 Shorts (roadmap 16.1)
 ---------------------
 A short opens only when the book allows it (``BookInput.allow_short``) and
@@ -89,6 +97,7 @@ import pandas as pd
 
 from stonks.backtest.costs import CostModel, CostModelSettings
 from stonks.config import RiskPolicy
+from stonks.core.sizes import decide_for_book, drop_lone_shorts
 from stonks.core.types import Order, Portfolio
 from stonks.execution.orders import SideToken, classify_all, make_client_id, side_token
 from stonks.features.library import log_prices
@@ -217,6 +226,14 @@ class BookInput:
         if self.strategy_weights is None:
             return list(signals)
         return [s for s in signals if float(self.strategy_weights.get(s, 0.0)) > 0.0]
+
+    def follows_one(self, signals: Mapping[str, Any]) -> bool:
+        """Whether the book follows a single strategy, which may then pick
+        its own sizes (REQ-FLOW-BLOCK-9). One that sent nothing today or
+        failed counts: it is still followed."""
+        if self.strategy_weights is None:
+            return len({*signals, *self.unscored}) == 1
+        return sum(float(w) > 0.0 for w in self.strategy_weights.values()) == 1
 
 
 class Decider(Protocol):
@@ -420,11 +437,17 @@ def _single_winner(
     if strategies is None:
         raise ValueError("the single_winner route needs the strategies that decide")
     decider = strategies(winner)
-    decided = [
-        # a limit the strategy set itself is not the price band's
-        with_asked(o) if o.order_type == "limit" else o
-        for o in decider.decide(picks, book.portfolio, dict(market.prices), market.as_of)
-    ]
+    asked = decide_for_book(
+        decider,
+        picks,
+        book.portfolio,
+        dict(market.prices),
+        market.as_of,
+        alone=book.follows_one(signals),
+        may_short=book.allow_short,
+    )
+    # a limit the strategy set itself is not the price band's
+    decided = [with_asked(o) if o.order_type == "limit" else o for o in asked]
     if book.allow_short:
         decided = _split_at_zero(decided, book.portfolio, _supports_short(decider))
     keep = unscored_holdings(
@@ -451,6 +474,8 @@ def _single_winner(
         else o
         for o in risk.orders
     ]
+    # a short leg goes only with its bought leg, whatever cut that one
+    orders = drop_lone_shorts(orders, book.portfolio.positions, lambda o: _opens(o, book.portfolio))
     return PipelineResult(
         orders=orders,
         target_book=target,

@@ -31,6 +31,7 @@ SECRET_LINKS = {
     "createTelegramLinkCode",
     "inviteUser",
     "reinviteUser",
+    "sendDraftCopy",
 }
 
 

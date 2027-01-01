@@ -1097,10 +1097,10 @@ mcp = ["list_drafts", "create_draft", "get_draft", "update_draft"]
 id = "studio.flow"
 domain = "studio"
 title = "A strategy as blocks: catalogue, read and change a draft"
-routes = ["GET /api/studio/blocks", "GET /api/studio/drafts/{draft_id}/flow", "POST /api/studio/drafts/{draft_id}/flow/edits"]
+routes = ["GET /api/studio/blocks", "GET /api/studio/blocks/find", "GET /api/studio/drafts/{draft_id}/flow", "POST /api/studio/drafts/{draft_id}/flow/edits"]
 console = ["getBlockCatalogue", "getDraftFlow", "editDraftFlow"]
 cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
-mcp = ["get_block_catalogue", "get_draft_flow", "edit_draft_flow"]
+mcp = ["get_block_catalogue", "find_strategy_blocks", "get_draft_flow", "edit_draft_flow"]
 
 [[capability]]
 id = "studio.flow_values"
@@ -1182,6 +1182,33 @@ routes = ["GET /api/studio/drafts/{draft_id}/export", "POST /api/studio/drafts/{
 console = ["previewDraftExport", "exportDraft", "importDraft"]
 cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
 mcp = { limited = "a person looks at what leaves with a file first, and create_draft takes a flow" }
+
+[[capability]]
+id = "studio.copies"
+domain = "studio"
+title = "Send a copy of a strategy to another member, look at one and take it"
+routes = ["POST /api/studio/drafts/{draft_id}/copies", "DELETE /api/studio/drafts/{draft_id}/copies", "GET /api/studio/copies/{token}", "POST /api/studio/copies/{token}"]
+console = ["sendDraftCopy", "stopDraftCopies", "previewStrategyCopy", "takeStrategyCopy"]
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = { limited = "a person looks at what leaves first, and a person takes what comes from someone else" }
+
+[[capability]]
+id = "studio.suggestions"
+domain = "studio"
+title = "Suggested changes to a strategy: make, list and read"
+routes = ["POST /api/studio/proposals", "GET /api/studio/proposals", "GET /api/studio/proposals/{proposal_id}"]
+console = ["listFlowProposals", "getFlowProposal"]
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = ["propose_flow_edits", "get_flow_proposal"]
+
+[[capability]]
+id = "studio.suggestion_answer"
+domain = "studio"
+title = "Accept or turn down a suggested change"
+routes = ["POST /api/studio/proposals/{proposal_id}/accept", "POST /api/studio/proposals/{proposal_id}/reject"]
+console = ["acceptFlowProposal", "rejectFlowProposal"]
+cli = { limited = "the Studio is an authoring UI, the CLI names classes" }
+mcp = { limited = "only the trader accepts a change to a strategy" }
 
 [[capability]]
 id = "studio.first_visit"

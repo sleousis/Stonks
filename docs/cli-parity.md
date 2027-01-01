@@ -529,11 +529,14 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/stream/engine-books/{book_id}/stop` | - |
 | `POST /api/stream/engine/start` | - |
 | `POST /api/stream/engine/stop` | - |
+| `POST /api/studio/copies/{token}` | - |
 | `POST /api/studio/drafts` | - |
 | `POST /api/studio/drafts/from-strategy/{strategy_id}` | - |
 | `DELETE /api/studio/drafts/{draft_id}` | - |
 | `PATCH /api/studio/drafts/{draft_id}` | - |
 | `POST /api/studio/drafts/{draft_id}/backtests` | - |
+| `DELETE /api/studio/drafts/{draft_id}/copies` | - |
+| `POST /api/studio/drafts/{draft_id}/copies` | - |
 | `POST /api/studio/drafts/{draft_id}/disable` | - |
 | `POST /api/studio/drafts/{draft_id}/duplicate` | - |
 | `POST /api/studio/drafts/{draft_id}/enable` | - |
@@ -552,6 +555,9 @@ A dash means no command: the console, MCP or another program calls the route.
 | `POST /api/studio/first-visit` | - |
 | `POST /api/studio/flow/check` | - |
 | `POST /api/studio/imports` | - |
+| `POST /api/studio/proposals` | - |
+| `POST /api/studio/proposals/{proposal_id}/accept` | - |
+| `POST /api/studio/proposals/{proposal_id}/reject` | - |
 | `POST /api/studio/spec/validate` | - |
 | `POST /api/subscriptions` | - |
 | `PATCH /api/subscriptions/{subscription_id}` | - |

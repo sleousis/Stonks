@@ -97,7 +97,9 @@ _FAMILIES: tuple[tuple[re.Pattern[str], Callable[[str], bool] | None], ...] = (
     ),
     (
         re.compile(r"\b(?:draft|strategy|rule)\b", re.IGNORECASE),
-        lambda tool: tool in ("create_draft", "update_draft", "validate_draft"),
+        lambda tool: (
+            tool in ("create_draft", "propose_flow_edits", "update_draft", "validate_draft")
+        ),
     ),
 )
 

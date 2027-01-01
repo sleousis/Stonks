@@ -59,6 +59,10 @@ describe('DraftPage', () => {
     controller
       .match((r) => r.url.startsWith('/api/assistant/created-objects'))
       .forEach((r) => r.flush([]));
+    controller
+      .match((r) => r.url.startsWith('/api/studio/proposals'))
+      .forEach((r) => r.flush({ items: [], total: 0, limit: 50, offset: 0 }));
+    controller.match('/api/assistant/status');
     controller.match('/api/lab/cost-models').forEach((r) => r.flush([]));
     controller.match('/api/lab/survival-presets').forEach((r) => r.flush([]));
     controller.match('/api/lab/lockbox').forEach((r) => r.flush(lockboxView()));

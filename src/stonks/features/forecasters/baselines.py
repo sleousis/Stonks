@@ -21,7 +21,7 @@ Bands are normal in log space, so the close quantiles are log-normal.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from statistics import NormalDist
 from typing import ClassVar
 
@@ -95,6 +95,17 @@ class _LogBaseline(Forecaster):
     def _one(self, y: np.ndarray, h: int, levels: tuple[float, ...]) -> Forecast:
         raise NotImplementedError
 
+    def expected_returns(self, columns: Mapping[str, np.ndarray], horizon: int) -> np.ndarray:
+        """All contexts side by side: thousands take well under a second."""
+        y = np.log(np.asarray(columns["close"], dtype=float))
+        if len(y) == 0:
+            return np.empty(0)
+        return self._moves(y, self._check_horizon(horizon))
+
+    def _moves(self, y: np.ndarray, h: int) -> np.ndarray:
+        """The move of the median over ``h`` bars, for every row of ``y``."""
+        raise NotImplementedError
+
 
 class RandomWalkForecaster(_LogBaseline):
     name: ClassVar[str] = "random_walk"
@@ -104,6 +115,9 @@ class RandomWalkForecaster(_LogBaseline):
         steps = np.arange(1, h + 1)
         sigma = float(np.std(np.diff(y), ddof=1))
         return _log_normal(float(np.exp(y[-1])), np.full(h, y[-1]), sigma * np.sqrt(steps), levels)
+
+    def _moves(self, y: np.ndarray, h: int) -> np.ndarray:
+        return np.zeros(len(y))
 
 
 class DriftForecaster(_LogBaseline):
@@ -116,6 +130,27 @@ class DriftForecaster(_LogBaseline):
         sigma = float(np.std(diffs, ddof=1))
         centre = y[-1] + float(np.mean(diffs)) * steps
         return _log_normal(float(np.exp(y[-1])), centre, sigma * np.sqrt(steps), levels)
+
+    def _moves(self, y: np.ndarray, h: int) -> np.ndarray:
+        return (y[:, -1] - y[:, 0]) / (y.shape[1] - 1) * h
+
+
+def _sum_rows(values: np.ndarray) -> np.ndarray:
+    """The sum of each row, added from left to right whatever the number of
+    rows, so one row alone gives the same bits."""
+    return np.cumsum(values, axis=1)[:, -1]
+
+
+def _ses_rows(y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """``(alpha, level)`` of :func:`_best_ses` for every row of ``y``."""
+    level = np.repeat(y[:, :1], len(_ALPHAS), axis=1)
+    sse = np.zeros_like(level)
+    for t in range(1, y.shape[1]):
+        err = y[:, t : t + 1] - level
+        sse += err * err
+        level += _ALPHAS * err
+    best = np.argmin(sse, axis=1)
+    return _ALPHAS[best], level[np.arange(len(y)), best]
 
 
 def _ses_scale(sigma: float, alpha: float, h: int) -> np.ndarray:
@@ -133,6 +168,10 @@ class EtsForecaster(_LogBaseline):
             float(np.exp(y[-1])), np.full(h, level), _ses_scale(sigma, alpha, h), levels
         )
 
+    def _moves(self, y: np.ndarray, h: int) -> np.ndarray:
+        _, level = _ses_rows(y)
+        return level - y[:, -1]
+
 
 class ThetaForecaster(_LogBaseline):
     name: ClassVar[str] = "theta"
@@ -146,3 +185,11 @@ class ThetaForecaster(_LogBaseline):
         steps = np.arange(1, h + 1)
         drift = slope / 2.0 * (steps - 1 + 1.0 / alpha - (1.0 - alpha) ** n / alpha)
         return _log_normal(float(np.exp(y[-1])), level + drift, _ses_scale(sigma, alpha, h), levels)
+
+    def _moves(self, y: np.ndarray, h: int) -> np.ndarray:
+        alpha, level = _ses_rows(y)
+        n = y.shape[1]
+        t = np.arange(n, dtype=float) - (n - 1) / 2.0
+        slope = _sum_rows((y - y[:, :1]) * t) / float(np.sum(t * t))
+        drift = slope / 2.0 * (h - 1 + 1.0 / alpha - (1.0 - alpha) ** n / alpha)
+        return level + drift - y[:, -1]

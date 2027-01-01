@@ -23,7 +23,7 @@ from __future__ import annotations
 import importlib.util
 import math
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, ClassVar
@@ -189,6 +189,17 @@ class Forecaster(ABC):
         weights id and their revision (REQ-ADV-FCAST-16). A baseline has no
         weights, so the code identity in the manifest covers it."""
         return {"model": self.name, "model_id": None, "revision": None}
+
+    def expected_returns(self, columns: Mapping[str, np.ndarray], horizon: int) -> np.ndarray:
+        """The forecast log return of many contexts at once. ``columns`` holds
+        ``(contexts, bars)`` arrays with no missing price. Every row is worked
+        out on its own, so a context alone and among others gives the same
+        number."""
+        rows = len(columns["close"])
+        contexts = [
+            pd.DataFrame({name: values[i] for name, values in columns.items()}) for i in range(rows)
+        ]
+        return np.array([f.log_return() for f in self.predict_batch(contexts, horizon)])
 
     @abstractmethod
     def predict_batch(

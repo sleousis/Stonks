@@ -31,6 +31,8 @@ from stonks.strategies.rules.spec import (
     RiskExits,
     RuleSpec,
     ScoreIndicator,
+    ScoreSizing,
+    VolatilitySizing,
     referenced_indicators,
 )
 
@@ -46,7 +48,34 @@ def window_size(spec: RuleSpec) -> int:
     need = max(window_bars(ind) for ind in spec.indicators)
     if spec.risk.has_trailing_stop:
         need = max(need, spec.risk.trailing_stop_period + 1)
+    if isinstance(spec.sizing.own, VolatilitySizing):
+        need = max(need, spec.sizing.own.period + 1)
     return need + 1
+
+
+def yearly_volatility(bars: pd.DataFrame, period: int, bars_per_year: float) -> float | None:
+    """How much the closes of the last ``period`` moves swing in a year, or
+    ``None`` with too few bars or a price that never moved."""
+    if bars is None or len(bars) < period + 1:
+        return None
+    close = bars["close"].iloc[-(period + 1) :].astype(float).to_numpy()
+    if not np.all(np.isfinite(close)) or np.any(close <= 0):
+        return None
+    annual = float(np.diff(np.log(close)).std(ddof=1)) * math.sqrt(bars_per_year)
+    return annual if math.isfinite(annual) and annual > 1e-9 else None
+
+
+def stop_distance(risk: RiskExits, width: float | None, close: float) -> float | None:
+    """How far below ``close`` the nearest stop of a buy at ``close`` sits, as
+    a share of it. ``None`` while a trailing stop has no width yet: the size
+    would then rest on a stop that is not the nearest."""
+    if risk.has_trailing_stop and width is None:
+        return None
+    found = [] if risk.stop_loss_pct is None else [risk.stop_loss_pct]
+    if width is not None and close > 0:
+        found.append(width / close)
+    nearest = min(found, default=0.0)
+    return nearest if math.isfinite(nearest) and nearest > 0 else None
 
 
 def stop_width(risk: RiskExits, bars: pd.DataFrame, bars_per_year: float) -> float | None:
@@ -84,6 +113,8 @@ def read_indicators(spec: RuleSpec) -> set[str]:
     used = used_indicators(spec)
     if spec.breadth is not None:
         used |= referenced_indicators(spec.breadth.condition)
+    if isinstance(spec.sizing.own, ScoreSizing):
+        used.add(spec.sizing.own.by)
     return used | {ind.of for ind in spec.scores if ind.id in used}
 
 
