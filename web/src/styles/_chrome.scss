@@ -319,7 +319,9 @@
     inset: auto 0 0;
     z-index: var(--z-sticky);
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    // Each name gets its own width plus an equal share: with equal fifths the
+    // long Greek names ran into each other at 320px.
+    grid-template-columns: repeat(5, auto);
     height: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom));
     padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     border-top: 1px solid var(--rule);

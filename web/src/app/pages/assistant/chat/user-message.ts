@@ -298,6 +298,8 @@ export function localLine(m: ChatMessage): string | null {
     }
     .meta {
       display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
       align-items: center;
       gap: var(--space-1);
       min-height: 28px;

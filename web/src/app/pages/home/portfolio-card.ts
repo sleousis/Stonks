@@ -283,6 +283,7 @@ export { splitMoney } from '../../core/format/format';
     }
     .head {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: var(--space-2) var(--space-3);
       min-height: var(--touch-min);

@@ -254,6 +254,59 @@ def test_every_trader_page_keeps_the_phone_rules(browse, stack):
     assert not found, "\n".join(found)
 
 
+def _leaves_the_screen(page: Page) -> list[str]:
+    """Words past the edge of the screen, also where a box cuts them off."""
+    return page.evaluate(
+        """() => {
+          const words = document.createTreeWalker(document.querySelector('main') ?? document.body, 4);
+          const out = [];
+          while (words.nextNode()) {
+            const e = words.currentNode.parentElement, text = words.currentNode.textContent.trim();
+            if (!text || e.closest('.visually-hidden, .table-scroll, script, style')) continue;
+            if (!e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+            const range = document.createRange();
+            range.selectNodeContents(words.currentNode);
+            const right = Math.max(...[...range.getClientRects()].map((r) => r.right));
+            if (right > innerWidth + 1) out.push(`"${text.slice(0, 30)}" ends at ${Math.round(right)} px`);
+          }
+          return out;
+        }"""
+    )
+
+
+def test_greek_words_stay_on_a_narrow_phone(browse, stack):
+    """WCAG 1.4.10 at 320 px: Greek runs longer, so headings and their links take two lines."""
+    person = _trader(stack, "phone-greek")
+    _portfolio(stack, person, "Greek phone")
+    v = browse(person)
+    assert v.api("PUT", "/api/auth/me/language", data={"language": "el"}).ok
+    v.page.evaluate("() => localStorage.setItem('stonks.language', 'el')")
+    found: list[str] = []
+    page = v.go("/")
+    _settle(page, "/")
+    page.set_viewport_size({"width": 320, "height": 568})
+    expect(page.locator("#home-portfolio")).to_be_visible()
+    found += [f"Today: {p}" for p in sideways_scroll(page) + _leaves_the_screen(page)]
+    gaps = page.locator("nav.bottom-nav").evaluate(
+        """(nav) => {
+          const ends = [...nav.querySelectorAll('.tab')].map((tab) => {
+            const range = document.createRange();
+            range.selectNode([...tab.childNodes].find((n) => n.nodeType === 3 && n.data.trim()));
+            return range.getBoundingClientRect();
+          });
+          return ends.slice(1).map((r, i) => r.left - ends[i].right);
+        }"""
+    )
+    assert len(gaps) == 4
+    found += [f"the names in the bottom bar are {g:.1f} px apart" for g in gaps if g < 4]
+
+    page.context.clear_cookies()
+    page = v.go("/signup")
+    expect(page.locator(".door-stamp")).to_have_text("Λογαριασμός")
+    found += [f"sign-up: {p}" for p in sideways_scroll(page) + _leaves_the_screen(page)]
+    assert not found, "\n".join(found)
+
+
 # ---- money pages --------------------------------------------------------------
 
 

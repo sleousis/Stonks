@@ -175,7 +175,7 @@ export type QuestionAnswer =
     }
     .actions {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
       gap: var(--space-2);
       margin-top: var(--space-3);
     }
