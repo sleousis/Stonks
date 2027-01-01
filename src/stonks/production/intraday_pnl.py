@@ -56,7 +56,7 @@ from stonks.production.corporate_actions import ActionsFor, load_corporate_actio
 from stonks.production.intraday_pnl_settings import IntradayPnlSettings
 from stonks.production.ledger import ledger_columns, ledger_filter
 from stonks.production.share_basis import share_basis
-from stonks.store.bars import prices_relation
+from stonks.store.newest_bars import read_newest
 from stonks.store.state import SqliteState
 
 if TYPE_CHECKING:
@@ -437,13 +437,17 @@ def lake_reference_prices(lake: Any) -> ReferencePrices:
     def read(tickers: Sequence[str], day: date) -> dict[str, float]:
         if not tickers:
             return {}
-        df = lake.sql(
-            "SELECT ticker, date, close FROM ("
-            " SELECT ticker, date, close,"
-            " row_number() OVER (PARTITION BY ticker ORDER BY date DESC)"
-            f" AS rn FROM {prices_relation(lake, tickers)} WHERE ticker = ANY(?) AND date < ?)"
-            " WHERE rn = 1",
-            [sorted(set(tickers)), day],
+        df = read_newest(
+            lake,
+            tickers,
+            day - timedelta(days=1),
+            lambda relation, names: lake.sql(
+                "SELECT ticker, date, close FROM (SELECT ticker, date, close,"
+                " row_number() OVER (PARTITION BY ticker ORDER BY date DESC) AS rn"
+                f" FROM {relation} WHERE ticker = ANY(?) AND date < ?)"
+                " WHERE rn = 1",
+                [names, day],
+            ),
         )
         scales = price_scales(lake, tickers)
         actions = load_corporate_actions(lake, tickers)

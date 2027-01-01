@@ -29,6 +29,7 @@ from typing import Any
 from stonks.assistant.figures import measures
 from stonks.assistant.figures.facts import Fact
 from stonks.assistant.model import ToolSpec
+from stonks.portfolio.lots import LOT_PROFILES, LotRule
 
 COMPUTE_TOOL = "compute_figure"
 
@@ -41,6 +42,7 @@ INPUT_REL_SLACK = 1e-6
 YEAR_DAYS = 365.25
 #: The shortest period a yearly return says something about.
 MIN_YEAR_SHARE = 0.25
+_WHOLE_SHARES = LotRule(LOT_PROFILES["whole"])
 
 
 class ComputeError(ValueError):
@@ -108,7 +110,8 @@ def _return(n: dict[str, Any]) -> dict[str, Any]:
 
 def _position_size(n: dict[str, Any]) -> dict[str, Any]:
     _above_zero(n, "price")
-    shares = math.floor(n["equity"] * n["weight_pct"] / 100.0 / n["price"])
+    wanted = n["equity"] * n["weight_pct"] / 100.0 / n["price"]
+    shares = int(_WHOLE_SHARES.quantity("", None, wanted, n["price"]))
     return {"value": shares, "unit": "shares", "notional": round(shares * n["price"], 4)}
 
 

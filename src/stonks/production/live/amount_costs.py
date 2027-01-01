@@ -3,13 +3,16 @@
 
 Broker paper trades a paper book. Real money trades the amount the owner
 set for the portfolio (``production.live.allocation``). Each broker-paper
-fill is scaled to that amount, rounded down to whole shares, and priced
-with the commission schedule:
+fill is scaled to that amount, rounded down to what the broker trades, and
+priced with the commission schedule. Crypto trades in fractions, and so does
+an instrument the broker already filled a fraction of; anything else counts
+in whole shares:
 
 - the **expected yearly cost** is the commission and the market taxes of the
   scaled fills per broker-paper session times 252, as a share of the amount;
 - the **orders that round to zero** are the fills whose scaled size is
-  less than one share: at that amount they would not trade at all.
+  below what the broker trades (one share): at that amount they would not
+  trade at all.
 
 Both only warn (``passed`` is ``None``), above
 ``warn_yearly_cost_share`` and ``warn_zero_share_orders``. A small amount
@@ -25,6 +28,7 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 from stonks.backtest.market_taxes import MarketTaxSettings
+from stonks.portfolio.lots import LOT_PROFILES, InstrumentLot, LotRule
 from stonks.production.live.settings import StageGateSettings
 from stonks.store.state import SqliteState
 
@@ -33,7 +37,7 @@ if TYPE_CHECKING:
 
 #: Sessions in a year.
 SESSIONS_PER_YEAR = 252
-_EPS = 1e-9
+_CRYPTO_SUFFIX = ".CC"
 _NO_TAXES = MarketTaxSettings()
 
 
@@ -60,6 +64,19 @@ class AmountCosts:
         return self.zero_orders / self.fills if self.fills else 0.0
 
 
+def _lots(fills: Sequence[PaperFill]) -> LotRule:
+    """What the broker trades each filled instrument in, as its own fills
+    show. Read from the ledger, so no broker is asked."""
+    parts = {
+        f.ticker
+        for f in fills
+        if f.ticker.endswith(_CRYPTO_SUFFIX) or abs(f.quantity - round(f.quantity)) > 1e-9
+    }
+    return LotRule(
+        LOT_PROFILES["whole"], instruments={t: InstrumentLot(fractional=True) for t in parts}
+    )
+
+
 def amount_costs(
     fills: Sequence[PaperFill],
     *,
@@ -76,15 +93,16 @@ def amount_costs(
 
     scale = amount / paper_value if paper_value > 0 else 0.0
     rates = CommissionSettings()
+    lots = _lots(fills)
     zero = 0
     total = 0.0
     for f in fills:
-        shares = math.floor(abs(f.quantity) * scale + _EPS)
+        shares = lots.quantity(f.ticker, None, abs(f.quantity) * scale, f.price)
         if shares <= 0:
             zero += 1
             continue
         side = "buy" if f.quantity > 0 else "sell"
-        trade = Trade(ticker=f.ticker, side=side, quantity=float(shares), price=f.price)
+        trade = Trade(ticker=f.ticker, side=side, quantity=shares, price=f.price)
         total += commission_fee(schedule, trade, f.price, rates)
         total += shares * f.price * taxes.bps(f.ticker, side) / 10_000.0
     yearly = total / sessions * SESSIONS_PER_YEAR if sessions > 0 else 0.0
@@ -154,7 +172,7 @@ def amount_checks(
     )
     zero_text = (
         f"at {allocation.amount:,.0f} {cur}, {costs.zero_orders} of {costs.fills} broker-paper"
-        f" orders ({costs.zero_share:.0%}) would be less than one share and not trade"
+        f" orders ({costs.zero_share:.0%}) would be too small to trade"
     )
     return [
         GateCheck(

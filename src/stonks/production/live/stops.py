@@ -54,17 +54,17 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time
 from typing import TYPE_CHECKING, Any, cast
 
 import pandas as pd
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.corporate_actions import CorporateActions
-from stonks.core.timeutil import as_datetime, day_start
+from stonks.core.timeutil import as_datetime
 from stonks.core.types import Fill, Order, OrderSide, Portfolio
 from stonks.execution.brokers.base import (
     OrderCanceller,
@@ -89,7 +89,7 @@ from stonks.production.ledger import ledger_columns
 from stonks.production.live.practice import own_fills
 from stonks.production.rules._stop_settings import ProtectiveStopSettings
 from stonks.production.share_basis import order_in_new_shares, share_basis
-from stonks.store.bars import bars_relation
+from stonks.store.newest_bars import read_newest
 
 if TYPE_CHECKING:
     from stonks.backtest.simulated_broker import SimulatedBroker
@@ -116,6 +116,8 @@ CANCEL_WORDS: Mapping[str, str] = {
 NO_ANSWER_YET = "another order for it has no answer from the broker yet"
 #: Why a position gets no stop while the splits cannot be read.
 SPLITS_UNREAD = "a split may have changed it and the data was not readable"
+#: Why it gets none in a run that lost the broker after its orders.
+ACCOUNT_UNREAD = "the account could not be read after its orders were sent"
 
 #: The settings of one strategy (``None``: the whole book).
 SettingsFor = Callable[[str | None], ProtectiveStopSettings]
@@ -542,31 +544,79 @@ def load_atr(
     ``as_of``, in the major currency unit (pounds, not pence) and in the
     shares of ``as_of``: a bar from before a split of ``actions`` is not a
     price jump. A ticker with too few bars has no ATR."""
-    from stonks.features.indicators import atr as wilder_atr
+    return atr_from_bars(read_stop_bars(lake, tickers, as_of, window), window, actions)
+
+
+@dataclass(frozen=True)
+class StopBars:
+    """The daily bars stops are measured on: everything a stop plan needs
+    from the lake. A simulated book reads them before the transaction that
+    writes its stops, so no lake read holds up the state database's other
+    writers."""
+
+    as_of: date
+    #: ``ticker, date, high, low, close``, oldest first.
+    frame: pd.DataFrame
+    #: Quoted price to major unit, where they differ.
+    scales: Mapping[str, float]
+
+
+def read_stop_bars(
+    lake: DuckDBLake | None, tickers: Sequence[str], as_of: date, window: int
+) -> StopBars | None:
+    """The bars of ``tickers`` that an ATR over ``window`` days reads."""
     from stonks.fx.units import price_scales
 
     if lake is None or not tickers:
-        return {}, {}
-    df = lake.sql(
-        f"""
-        SELECT ticker, timestamp, high, low, close FROM (
-            SELECT ticker, timestamp, high, low, close,
-                   row_number() OVER (PARTITION BY ticker ORDER BY timestamp DESC) AS rn
-              FROM {bars_relation(lake, tickers, "1d")}
-             WHERE interval = '1d' AND ticker = ANY(?) AND timestamp < ?)
-         WHERE rn <= ? ORDER BY ticker, timestamp
-        """,
-        [sorted(set(tickers)), day_start(as_of + timedelta(days=1)), window * 3 + 1],
+        return None
+    bars = _atr_bars(window)
+    df = read_newest(
+        lake,
+        tickers,
+        as_of,
+        lambda relation, names: lake.sql(
+            f"""
+            SELECT ticker, date, high, low, close FROM (
+                SELECT ticker, date, high, low, close,
+                       row_number() OVER (PARTITION BY ticker ORDER BY date DESC) AS rn
+                  FROM {relation}
+                 WHERE ticker = ANY(?) AND date <= ?)
+             WHERE rn <= ? ORDER BY ticker, date
+            """,
+            [names, as_of, bars],
+        ),
+        bars=bars,
     )
+    return StopBars(as_of=as_of, frame=df, scales=price_scales(lake, tickers))
+
+
+def _atr_bars(window: int) -> int:
+    """Wilder's average settles over a few windows."""
+    return window * 3 + 1
+
+
+def atr_from_bars(
+    bars: StopBars | None,
+    window: int,
+    actions: CorporateActions,
+    tickers: Collection[str] | None = None,
+) -> tuple[dict[str, float], dict[str, float]]:
+    """:func:`load_atr` of the bars read (of ``tickers`` only when given)."""
+    from stonks.features.indicators import atr as wilder_atr
+
     atrs: dict[str, float] = {}
     closes: dict[str, float] = {}
-    scales = price_scales(lake, tickers)
-    for ticker, group in df.groupby("ticker", sort=True):
+    if bars is None:
+        return atrs, closes
+    for ticker, rows in bars.frame.groupby("ticker", sort=True):
         name = str(ticker)
-        scale = scales.get(name, 1.0) / pd.Series(
+        if tickers is not None and name not in tickers:
+            continue
+        group = rows.tail(_atr_bars(window))
+        scale = bars.scales.get(name, 1.0) / pd.Series(
             [
-                actions.split_factor(name, after=as_datetime(t).date(), through=as_of)
-                for t in group["timestamp"]
+                actions.split_factor(name, after=as_datetime(t).date(), through=bars.as_of)
+                for t in group["date"]
             ],
             index=group.index,
         )
@@ -595,10 +645,15 @@ def book_settings(policy: Any, overrides: Mapping[str, Any]) -> SettingsFor:
     return for_strategy
 
 
+def enabled_settings(policy: Any, overrides: Mapping[str, Any]) -> list[ProtectiveStopSettings]:
+    """The settings of the book and of each strategy slice that turn stops on."""
+    settings = book_settings(policy, overrides)
+    return [found for sid in (None, *overrides) if (found := settings(sid)).enabled]
+
+
 def any_enabled(policy: Any, overrides: Mapping[str, Any]) -> bool:
     """Whether the book or any strategy slice turns stops on."""
-    settings = book_settings(policy, overrides)
-    return settings(None).enabled or any(settings(sid).enabled for sid in overrides)
+    return bool(enabled_settings(policy, overrides))
 
 
 # ---- planning a book ---------------------------------------------------------------------
@@ -615,11 +670,14 @@ def plan_book(
     actions: CorporateActions | None,
     tick_id: str | None = None,
     unsure: AbstractSet[str] = frozenset(),
+    unsure_why: str = SPLITS_UNREAD,
+    bars: StopBars | None = None,
 ) -> StopPlan:
     """The stop plan of one book: its own ``positions`` in the shares of
     ``as_of``, its recorded fills and its working stops, both carried over
     the splits of ``actions``. A position in ``unsure`` keeps the stop it has
-    and gets no new one."""
+    and gets no new one (``unsure_why``). ``bars``: read before (:class:`StopBars`), and the
+    lake is then left alone."""
     working = load_working_stops(state, portfolio_id, actions, on=as_of)
     fills = load_ledger_fills(state, portfolio_id, actions, on=as_of)
     holdings = holdings_from_fills(fills, positions)
@@ -638,11 +696,12 @@ def plan_book(
         as_of=as_of,
         actions=share_basis(state, portfolio_id, actions, on=as_of).actions,
         tick_id=tick_id,
+        bars=bars,
     )
     return replace(
         plan,
         keep=(*plan.keep, *kept),
-        unprotected=(*plan.unprotected, *((t, SPLITS_UNREAD) for t in sorted(bare))),
+        unprotected=(*plan.unprotected, *((t, unsure_why) for t in sorted(bare))),
     )
 
 
@@ -658,6 +717,7 @@ def _plan_sure(
     as_of: date,
     actions: CorporateActions,
     tick_id: str | None,
+    bars: StopBars | None,
 ) -> StopPlan:
     if not protected and not working:
         return StopPlan()
@@ -666,7 +726,11 @@ def _plan_sure(
     closes: dict[str, float] = {}
     for window in sorted(windows):
         names = [t for t in protected if settings_for(holdings[t].strategy_id).atr_window == window]
-        got_atr, got_close = load_atr(lake, names, as_of, window, actions)
+        got_atr, got_close = (
+            load_atr(lake, names, as_of, window, actions)
+            if bars is None
+            else atr_from_bars(bars, window, actions, names)
+        )
         atr.update(got_atr)
         closes.update(got_close)
     return plan_stops(

@@ -39,7 +39,7 @@ from stonks.logging import get_logger
 from stonks.production.decay import DecaySettings, evaluate_decay, expected_ir
 from stonks.production.monitor_settings import RiskMonitorSettings
 from stonks.production.prices import load_history
-from stonks.store.bars import prices_relation
+from stonks.store.newest_bars import read_newest
 from stonks.store.state import SqliteState
 
 __all__ = [
@@ -536,18 +536,23 @@ def _marks(lake: Any, tickers: Sequence[str], as_of: date) -> dict[str, float]:
 
     if not tickers:
         return {}
-    df = lake.sql(
-        "SELECT ticker, close FROM ("
-        " SELECT ticker, close, row_number() OVER (PARTITION BY ticker ORDER BY date DESC) AS rn"
-        f" FROM {prices_relation(lake, tickers)} WHERE ticker = ANY(?) AND date <= ?)"
-        " WHERE rn = 1",
-        [sorted(set(tickers)), as_of],
+    df = read_newest(
+        lake,
+        tickers,
+        as_of,
+        lambda relation, names: lake.sql(
+            "SELECT ticker, close FROM (SELECT ticker, close,"
+            " row_number() OVER (PARTITION BY ticker ORDER BY date DESC) AS rn"
+            f" FROM {relation} WHERE ticker = ANY(?) AND date <= ?)"
+            " WHERE rn = 1",
+            [names, as_of],
+        ),
     )
     scales = price_scales(lake, tickers)
     return {
-        str(r.ticker): float(r.close) * scales.get(str(r.ticker), 1.0)
-        for r in df.itertuples(index=False)
-        if r.close
+        str(ticker): float(close) * scales.get(str(ticker), 1.0)
+        for ticker, close in zip(df["ticker"], df["close"], strict=True)
+        if close
     }
 
 

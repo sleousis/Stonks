@@ -11,6 +11,7 @@ fill counts as the strategy's stop-out."""
 from __future__ import annotations
 
 import json
+import traceback
 from dataclasses import replace
 from datetime import UTC, datetime
 
@@ -25,6 +26,7 @@ from stonks.production.live.trades import closed_trades
 from stonks.production.risk import RiskPolicy
 from stonks.production.rules.settings import RuleSettings
 from stonks.production.tick import _drop_open_order_conflicts, load_tick_plan, run_tick
+from stonks.store.lake import DuckDBLake
 
 DAY1, DAY2 = modes.DAY1, modes.DAY2
 STOPS_ON = RiskPolicy(rules=RuleSettings.model_validate({"protective_stops": {"enabled": True}}))
@@ -275,3 +277,21 @@ def test_a_dry_run_places_no_stop(world):
     run_tick(world.state, world.lake, world.registry, SETTINGS_ON, as_of=DAY1, plan=plan,
              dry_run=True)  # fmt: skip
     assert stops(world, world.sim) == [] and world.book.resting == {}
+
+
+def test_no_book_reads_the_lake_while_it_holds_the_state_database(world, monkeypatch):
+    """The transaction that writes a book's day holds the write lock, and a
+    slow read of the lake inside it stops every order placed meanwhile."""
+    read = DuckDBLake.con.fget
+    inside: list[str] = []
+
+    def spy(lake):
+        if world.state.con.in_transaction:
+            inside.append("".join(traceback.format_stack(limit=6)))
+        return read(lake)
+
+    monkeypatch.setattr(DuckDBLake, "con", property(spy))
+    tick(world, DAY1)  # entries and their first stops
+    tick(world, DAY2)  # a day that only holds
+    assert len(stops(world, world.sim)) >= 1
+    assert inside == []

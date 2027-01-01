@@ -748,13 +748,15 @@ def test_rule21_every_book_run_records_the_limits_it_applied(world):
     world.users.set_risk_policy(world.alice.user_id, {"max_weight_per_ticker": 0.05}, actor="t")
     result = world.tick(DAY1)
     [sim] = [r for r in result.portfolios if r.portfolio_id == world.sim]
-    limits = sim.summary["risk_limits"]
+    named = sim.summary["risk_limits_hash"]
+    [stored] = world.state.sql("SELECT limits_json FROM risk_limit_sets WHERE hash = ?", [named])
+    limits = json.loads(stored["limits_json"])
     assert limits["policy"]["max_weight_per_ticker"] == 0.05
     assert limits["policy"]["rules"]["live_notional_caps"]["max_order_notional"] == 5000.0
     assert limits["strategies"]["bh_up"]["max_weight_per_ticker"] == 0.05
     [row] = world.state.sql("SELECT summary_json FROM tick_runs WHERE id = ?", [result.tick_id])
-    stored = json.loads(row["summary_json"])["portfolios"][world.sim]["risk_limits"]
-    assert stored == limits
+    stored = json.loads(row["summary_json"])["portfolios"][world.sim]
+    assert stored["risk_limits_hash"] == named
 
 
 # ---- REQ-DATA-INT-3: the owner hears when data held their orders ------------------

@@ -75,7 +75,8 @@ class TickSummary(BaseModel):
     risk_adjustments: list[RiskAdjustmentView] = []
     #: The risk limits the book applied (REQ-PORT-RULE-21): ``policy`` is the
     #: book's merged policy, ``strategies`` each strategy slice's. Null in
-    #: the list of runs: read the one run for it.
+    #: the list of runs: read the one run for it. A run stores the hash of
+    #: the set (``production.risk_limit_sets``), and its page reads the set.
     risk_limits: dict[str, Any] | None = None
     shadow: list[ShadowOutcomeView] = []
     shadow_error: str | None = None

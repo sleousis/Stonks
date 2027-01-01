@@ -44208,7 +44208,7 @@ export type TradePlanView = {
     /**
      * Quantity
      *
-     * Whole shares whose loss at the stop fits the risk.
+     * The size whose loss at the stop fits the risk, in what the portfolio trades.
      */
     quantity: number;
     /**

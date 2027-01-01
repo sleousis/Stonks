@@ -29,6 +29,7 @@ from stonks.core.progress import step
 from stonks.core.types import AssetClass
 from stonks.execution.brokers.base import BrokerMode
 from stonks.production.own_lists import names_of, own_lists, own_universe_ids
+from stonks.production.risk_limit_sets import LIMITS_HASH_KEY, LIMITS_KEY, with_limits
 from stonks.production.settings_builder import build_tick_runtime
 from stonks.production.tick import BackdatedTickError, TickResult, run_tick
 from stonks.production.tick_failures import PreTickError, tick_row_added, tick_row_count
@@ -198,6 +199,9 @@ class TickService:
         orders = [o for pid in books for o in self._all_orders(tick_id, pid)]
         orders.sort(key=lambda o: str(o.created_at), reverse=True)
         view = _row_to_view(rows[0], visible, show_overrides=_reads_settings(who))
+        if view.summary:
+            with self._ctx.state() as state:
+                view.summary = with_limits(state, view.summary)
         self._name_model_currencies(view)
         return TickRunDetail(**view.model_dump(), orders=orders)
 
@@ -438,7 +442,7 @@ def _row_to_view(
 #: What only one run's own page needs: every limit the book applied and the
 #: price day of every holding. They are most of a summary's bytes, so a list
 #: of runs leaves them out, for the run and for each of its portfolios.
-DETAIL_KEYS = frozenset({"risk_limits", "bar_sessions"})
+DETAIL_KEYS = frozenset({LIMITS_KEY, LIMITS_HASH_KEY, "bar_sessions"})
 
 
 def _without_details(summary: dict[str, Any]) -> dict[str, Any]:

@@ -560,6 +560,7 @@ class Backtester:
                 last_bar[ticker] = as_of
 
         bars_since_rebalance: int | None = None
+        marks: dict[str, float] = {}
         for as_of, bars in bars_by_ts.items():
             # a cancel (or the job memory guard) stops the run here, within
             # one bar (the 2026-12-08 incident: nothing could stop it)
@@ -578,7 +579,7 @@ class Backtester:
 
             # 1. fill orders queued on a previous bar at this bar's open
             if pending:
-                pending = self._fill_pending(pending, bars, as_of)
+                pending = self._fill_pending(pending, bars, as_of, marks)
 
             # 2. mark-to-market prices: this bar's closes, carried forward
             for ticker, bar in bars.items():
@@ -908,7 +909,11 @@ class Backtester:
 
     @timed("filling")
     def _fill_pending(
-        self, pending: list[Order], bars: dict[str, _Bar], as_of: datetime
+        self,
+        pending: list[Order],
+        bars: dict[str, _Bar],
+        as_of: datetime,
+        marks: Mapping[str, float],
     ) -> list[Order]:
         """Fill queued orders whose ticker has an open at this bar; return
         the orders still waiting for their ticker's next bar, plus the
@@ -917,7 +922,9 @@ class Backtester:
         The broker sees this (fill) bar's volume, high and low. That is not
         look-ahead: they only price and bound the execution of a fill that
         happens inside this bar, and no strategy decision ever reads them.
-        The ``MarketStats`` it sees come from earlier bars only."""
+        The ``MarketStats`` it sees come from earlier bars only. ``marks`` are
+        the last closes before this bar: what a holding with no open here
+        counts at in a margin account."""
         opens = {t: b.open for t, b in bars.items() if b.open is not None and b.open > 0}
         fx = self.money.at_open(as_of)
         rates: dict[str, float] = {}
@@ -934,6 +941,8 @@ class Backtester:
                 {t: p * rates.get(t, 1.0) for t, p in side.items()} for side in (opens, highs, lows)
             )
             in_book["rates"] = rates
+        if self._config.allow_short:
+            in_book["marks"] = marks
         self._broker.set_prices(
             opens, as_of=as_of, volumes=volumes, highs=highs, lows=lows, stats=stats, **in_book
         )

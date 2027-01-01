@@ -8,7 +8,8 @@ tick. Every tick result, ledger row (orders, fills, snapshots, shadow books,
 tick runs), the P&L series and the rendered HTML report must be identical,
 byte for byte. The one exception is the panel of an approved strategy: it
 reads the strategy's own sleeve (REQ-STRAT-GATE-17), which only the upgraded
-install keeps, so the sleeves are checked on their own.
+install keeps, so the sleeves are checked on their own. The risk limits of a
+run are compared in full, wherever each schema keeps them.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from stonks.production import tick as tick_mod
 from stonks.production.golive import load_paper_period
 from stonks.production.pnl import load_pnl
 from stonks.production.risk import RiskPolicy
+from stonks.production.risk_limit_sets import with_limits
 from stonks.production.risk_metrics import PORTFOLIO_BOOK
 from stonks.production.tick import TickSettings, run_tick
 from stonks.registry import artifact as artifact_mod
@@ -100,6 +102,15 @@ def _install(root: Path, monkeypatch) -> tuple[SqliteState, StrategyRegistry]:
     return state, registry
 
 
+def _result(state: SqliteState, result: tick_mod.TickResult) -> dict:
+    """A run's result with its risk limits in full: the old schema keeps them
+    in the summary, today's stores each set once and names it."""
+    out = dataclasses.asdict(result)
+    for book in out["portfolios"]:
+        book["summary"] = with_limits(state, book["summary"])
+    return out
+
+
 def _snapshot(state: SqliteState, registry: StrategyRegistry) -> dict:
     out: dict = {}
     for table, cols in LEDGER.items():
@@ -109,6 +120,10 @@ def _snapshot(state: SqliteState, registry: StrategyRegistry) -> dict:
         out[table] = [
             tuple(r[c] for c in legacy) if legacy else tuple(dict(r).items()) for r in rows
         ]
+    out["tick_runs"] = [
+        (*row, json.dumps(with_limits(state, json.loads(summary)), sort_keys=True))
+        for *row, summary in out["tick_runs"]
+    ]
     out["pnl"] = [dataclasses.astuple(r) for r in load_pnl(state)]
     report = build_report(
         state,
@@ -141,9 +156,10 @@ def _scenario(root: Path, lake, monkeypatch, ids: _TickIds, *, upgrade: bool) ->
         for sid, status in STATUS_PLAN.get(i, []):
             seed_status(registry, sid, status)
         result = run_tick(state, lake, registry, settings, as_of=day)
-        results.append(dataclasses.asdict(result))
+        results.append(_result(state, result))
     # A same-day re-run is a no-op either way.
-    results.append(dataclasses.asdict(run_tick(state, lake, registry, settings, as_of=DAYS[-1])))
+    again = run_tick(state, lake, registry, settings, as_of=DAYS[-1])
+    results.append(_result(state, again))
     snap = _snapshot(state, registry)
     if upgrade:
         for table in ("orders", "fills", "portfolio_snapshots"):

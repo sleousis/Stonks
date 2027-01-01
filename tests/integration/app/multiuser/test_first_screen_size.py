@@ -121,3 +121,24 @@ def test_the_list_of_runs_leaves_the_limits_to_the_run_itself(client, people, ol
             listed["summary"]["portfolios"][book]
         ) == {"risk_limits", "bar_sessions"}
         assert listed["summary"]["portfolios"][book]["fills"] == 2
+
+
+def test_a_run_that_names_its_limits_shows_them_in_full(client, people, settings, old_books):
+    from stonks.production.risk_limit_sets import limits_entry
+
+    limits = {"policy": RiskPolicy().model_dump(mode="json"), "strategies": {}}
+    with SqliteState(settings.state.path) as state:
+        entry = limits_entry(state, limits)
+        books = {book: {"fills": 1, **entry} for book in old_books}
+        state.execute(
+            "INSERT INTO tick_runs (id, started_at, finished_at, status, summary_json)"
+            " VALUES ('tick_named', '2020-01-02T21:00:00+00:00', '2020-01-02T21:00:01+00:00',"
+            " 'ok', ?)",
+            [json.dumps({"portfolios": books})],
+        )
+    headers = people["alice"]["headers"]
+    one = client.get("/api/ticks/tick_named", headers=headers).json()["summary"]["portfolios"]
+    assert one[old_books[0]] == {"fills": 1, "risk_limits": limits}
+    runs = client.get("/api/ticks?limit=100", headers=headers).json()["items"]
+    [listed] = [r for r in runs if r["id"] == "tick_named"]
+    assert listed["summary"]["portfolios"][old_books[0]] == {"fills": 1}

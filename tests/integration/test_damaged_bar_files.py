@@ -112,7 +112,7 @@ def _stored(lake: DuckDBLake, ticker: str = "BAD.US") -> pd.DataFrame:
 
 
 def test_the_other_tickers_keep_their_prices(lake):
-    _zero(_part(lake.bars_root, 2025))
+    _zero(_part(lake.bars_root, LAST.year))
     book = load_prices(lake, NAMES, ["GOOD.US"], LAST, max_staleness_days=5)
     assert set(book.prices) == {"GOOD.US"}
     assert book.fresh == {"GOOD.US"}
@@ -120,9 +120,16 @@ def test_the_other_tickers_keep_their_prices(lake):
 
 
 def test_a_held_ticker_without_readable_prices_is_never_left_out_of_the_book(lake):
-    _zero(_part(lake.bars_root, 2025))
+    _zero(_part(lake.bars_root, LAST.year))
     with pytest.raises(BarPartitionUnreadable, match=r"BAD\.US"):
         load_prices(lake, NAMES, ["BAD.US"], LAST, max_staleness_days=5)
+
+
+def test_a_damaged_old_year_costs_a_holding_nothing_but_its_history(lake):
+    """The last close is in another file."""
+    _zero(_part(lake.bars_root, 2024))
+    book = load_prices(lake, NAMES, ["BAD.US"], LAST, max_staleness_days=5)
+    assert book.prices["BAD.US"] == 100.0
 
 
 def test_a_failure_no_damaged_file_explains_is_raised_as_it_is(lake, monkeypatch):

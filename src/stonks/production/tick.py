@@ -64,7 +64,7 @@ from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, S
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
-from time import perf_counter
+from time import perf_counter, sleep
 from typing import Any, Literal, cast, get_args
 from urllib.parse import quote
 
@@ -199,10 +199,13 @@ from stonks.production.live.runaway import runaway_reason
 from stonks.production.live.settings import LiveSettings
 from stonks.production.live.stages import get_stage, trades_real_money
 from stonks.production.live.stops import (
-    any_enabled,
+    ACCOUNT_UNREAD,
+    StopBars,
     book_settings,
+    enabled_settings,
     load_working_stops,
     plan_book,
+    read_stop_bars,
     record_paper_plan,
     send_stop_plan,
     stops_recorded,
@@ -246,6 +249,7 @@ from stonks.production.prices_job import prices_job_note
 from stonks.production.quit_rule import QuitRuleSettings
 from stonks.production.ranker import Ranker, SignalSet, StrategyPool
 from stonks.production.risk import RiskPolicy, build_risk_context, needs_risk_context
+from stonks.production.risk_limit_sets import limits_entry
 from stonks.production.rules import RiskAdjustment, RiskContext
 from stonks.production.shadow import (
     evaluate_books,
@@ -595,6 +599,11 @@ class BookResult:
     orders_placed: int
     fills: int
     summary: dict[str, Any] = field(default_factory=dict)
+    #: Why the account could not be read after its orders went out, when
+    #: that alone made the run partial.
+    read_error: Exception | None = None
+    #: What stopped the book (``status == "error"``).
+    failure: Exception | None = None
 
 
 @dataclass(frozen=True)
@@ -724,16 +733,7 @@ def _run_tick(
             )
         except Exception as close_exc:  # pragma: no cover - best effort
             log.error("tick.close_failed", error=str(close_exc))
-        _safe_notify(
-            notifier,
-            Notification(
-                level="error",
-                title="trading run failed",
-                message=f"{type(exc).__name__}: {exc}",
-                fields={"tick_id": tick_id, "as_of": as_of.isoformat(), "status": "error"},
-            ),
-            log,
-        )
+        _safe_notify(notifier, _failed_notification(exc, tick_id, as_of), log)
         raise
     finally:
         _RUNNING.discard(tick_id)
@@ -741,6 +741,10 @@ def _run_tick(
         # submit, stop and cancel jobs of another process could not connect.
         for broker in reversed(opened):
             close_broker(broker)
+    failure = _default_book_failure(plan, result)
+    if failure is not None:
+        _safe_notify(notifier, _failed_notification(failure, tick_id, as_of), log)
+        raise failure
     if result.status == "partial":
         _safe_notify(notifier, _partial_notification(result, as_of), log)
     if not dry_run:
@@ -804,6 +808,27 @@ def _table_columns(state: SqliteState, table: str) -> set[str]:
     return {r["name"] for r in state.sql(f"PRAGMA table_info({table})")}
 
 
+def _failed_notification(error: BaseException, tick_id: str, as_of: date) -> Notification:
+    return Notification(
+        level="error",
+        title="trading run failed",
+        message=f"{type(error).__name__}: {error}",
+        fields={"tick_id": tick_id, "as_of": as_of.isoformat(), "status": "error"},
+    )
+
+
+def _default_book_failure(plan: TickPlan, result: TickResult) -> Exception | None:
+    """What stopped the default book when it is the only one: the run then
+    fails for the person or the schedule that started it. It fails at the
+    end, once the model books, the signals and the hooks had their day."""
+    if len(plan.books) != 1:
+        return None
+    [book], [outcome] = plan.books, result.portfolios
+    if not (book.legacy or book.portfolio_id == DEFAULT_PORTFOLIO_ID):
+        return None
+    return outcome.failure
+
+
 def _partial_notification(result: TickResult, as_of: date) -> Notification:
     """The operator alert of a partial tick: the books that failed with
     their errors (TO-12), and those whose orders raised at the broker."""
@@ -812,9 +837,12 @@ def _partial_notification(result: TickResult, as_of: date) -> Notification:
         for b in result.portfolios
         if b.status == "error"
     }
-    raised = [b.portfolio_id for b in result.portfolios if b.status == "partial"]
+    partial = [b for b in result.portfolios if b.status == "partial"]
+    raised = [b.portfolio_id for b in partial if b.read_error is None]
+    unread = [b.portfolio_id for b in partial if b.read_error is not None]
     parts = [f"book {pid} failed: {err}" for pid, err in failed.items()]
-    if raised or not failed:
+    parts += [f"the account of book {pid} could not be read after its orders" for pid in unread]
+    if raised or not parts:
         parts.append("one or more orders raised at the broker; see logs")
     fields: dict[str, Any] = {
         "tick_id": result.tick_id,
@@ -825,6 +853,8 @@ def _partial_notification(result: TickResult, as_of: date) -> Notification:
         fields["failed_portfolios"] = failed
     if raised:
         fields["broker_errors_in"] = raised
+    if unread:
+        fields["accounts_unread"] = unread
     return Notification(
         level="warning",
         title="trading run partially failed",
@@ -1112,11 +1142,8 @@ def _run_tick_body(
             with run.limited(settings.book_timeout_seconds, "the portfolio run", _BOOK_LIMIT):
                 outcome = _run_book(run, book)
         except Exception as exc:
-            # The default book alone fails the tick as the old single book
-            # did (the entrypoint reports the error), other books are
-            # isolated from each other.
-            if single and (book.legacy or book.portfolio_id == DEFAULT_PORTFOLIO_ID):
-                raise
+            # one book's failure never costs the others, the model books or
+            # the signals their day (see _default_book_failure)
             log.error(
                 "tick.portfolio_failed",
                 portfolio_id=book.portfolio_id,
@@ -1130,16 +1157,18 @@ def _run_tick_body(
                 orders_placed=0,
                 fills=0,
                 summary={"error": str(exc), "error_type": type(exc).__name__},
+                failure=exc,
             )
             outcome = _pause_on_broker_error(run, book, outcome, exc)
         else:
             if outcome.status == "partial":
                 outcome = _pause_on_broker_error(
-                    run, book, outcome, "an order raised at the broker"
+                    run, book, outcome, outcome.read_error or "an order raised at the broker"
                 )
         outcome = _pause_inactive_auto(run, book, outcome)
         outcome = replace(
-            outcome, summary={**outcome.summary, "risk_limits": applied_limits(book.spec)}
+            outcome,
+            summary={**outcome.summary, **limits_entry(state, applied_limits(book.spec))},
         )
         results.append(outcome)
         _record_portfolio_run(run, book, outcome, started_at)
@@ -1602,7 +1631,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             portfolio_id=scope,
             as_of=as_of,
             make_broker=lambda held_now: _paper_broker(held_now, settings, book),
-            actions=actions,
+            actions=splits,
             hold=_halt_hold(state, as_of, book),
             before_day=events.through if events is not None else None,
         )
@@ -1751,27 +1780,48 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         view, _ = managed_view(held_now, owned)
         return dict(view.positions)
 
-    def sync_stops(positions: Mapping[str, float], verdict: Any) -> dict[str, Any]:
+    stops_wanted = enabled_settings(book.spec.risk, book.spec.risk_overrides)
+
+    def stop_bars(positions: Mapping[str, float]) -> StopBars | None:
+        """What a simulated book's stops read from the lake. Read before the
+        transaction that writes them: every other writer of the state
+        database waits for that one to end."""
+        if not stops_on or dry_run or not stops_wanted:
+            return None
+        window = max(s.atr_window for s in stops_wanted)
+        return read_stop_bars(lake, held_tickers(positions), as_of, window)
+
+    def sync_stops(
+        positions: Mapping[str, float],
+        verdict: Any,
+        bars: StopBars | None = None,
+        unsure: Collection[str] = (),
+    ) -> dict[str, Any]:
         """Place, resize and cancel this book's protective stops for its
         own ``positions`` (19.10). At a real broker the stops are sent now.
         A simulated book writes them to the ledger, so call it inside the
-        transaction that writes the snapshot, after this run's fills."""
+        transaction that writes the snapshot, after this run's fills, with
+        the :func:`stop_bars` read before it. A position in ``unsure`` (an
+        order may have changed it since ``positions`` was read) keeps the
+        stop it has."""
         if not stops_on or dry_run:
             return {}
-        wanted = any_enabled(book.spec.risk, book.spec.risk_overrides)
-        if not wanted and not load_working_stops(state, portfolio_id, splits, on=as_of):
+        if not stops_wanted and not load_working_stops(state, portfolio_id, splits, on=as_of):
             return {}
         if verdict is not None and verdict.halt == "all":
             return {"stops": {"paused": "a halt holds new orders"}}
         stop_plan = plan_book(
             state,
-            lake,
+            lake if external else None,
             portfolio_id=portfolio_id,
             positions=positions,
             settings_for=stop_settings,
             as_of=as_of,
             actions=splits,
             tick_id=tick_id,
+            unsure=frozenset(unsure),
+            unsure_why=ACCOUNT_UNREAD,
+            bars=bars,
         )
         if stop_plan.empty and not stop_plan.unprotected:
             return {"stops": {"kept": len(stop_plan.keep)}} if stop_plan.keep else {}
@@ -1832,6 +1882,8 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             halt_summary = halted(verdict)
             if external:
                 stop_summary = sync_stops(own_view(account), verdict)
+            bars = None if external else stop_bars(portfolio.positions)
+            marks = snapshot_marks(prices)
             with state.transaction():
                 record_open_fills(state, paper, portfolio_id=scope)
                 for order, fill in stop_fills:
@@ -1840,11 +1892,9 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 write_as_filled(state, stop_fills)
                 changed = persist_corporate_actions()
                 if not external:
-                    stop_summary = sync_stops(portfolio.positions, verdict)
+                    stop_summary = sync_stops(portfolio.positions, verdict, bars)
                 if changed or applied or stop_fills or paper.outcomes:
-                    _snapshot_portfolio(
-                        state, tick_id, account, snapshot_marks(prices), as_of, portfolio_id=scope
-                    )
+                    _snapshot_portfolio(state, tick_id, account, marks, as_of, portfolio_id=scope)
         log.info("tick.portfolio_noop", reason=reason)
         return result(
             "noop",
@@ -2401,11 +2451,14 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
     hook_summary: dict[str, Any] = {}
     stop_summary: dict[str, Any] = {}
     after = portfolio
+    read_error: Exception | None = None
     if not dry_run and external:
         # Report what the broker made of each submission (e.g. rejected).
         booked = _order_statuses(state, [o.client_id for o, _, _ in outcomes])
         outcomes = [(o, booked.get(o.client_id, st), f) for o, st, f in outcomes]
-        after = broker.fetch_portfolio()
+        after, read_error = _account_after_orders(run, book, broker, account)
+        if read_error is not None:
+            _alert_account_unread(run, portfolio_id, placed)
         marks = dict(prices)
         unpriced = [t for t in held_tickers(after.positions) if t not in marks]
         if unpriced:
@@ -2418,20 +2471,20 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                     max_staleness_days=settings.max_price_staleness_days,
                 ).prices
             )
-        stop_summary = sync_stops(own_view(after), halt)
+        moving = [o.ticker for o, _, _ in outcomes] if read_error is not None else ()
+        stop_summary = sync_stops(own_view(after), halt, unsure=moving)
         if book.spec.allow_short:
             # 19.13: the book's own shorts owe the broker's borrow fee since
             # the last accrual, booked so the P&L sees it the day it is owed
             financing = _live_financing(
                 run, book, located, own_view(after), marks, since, asset_classes
             )
+        book_marks = snapshot_marks(marks)
         with state.transaction():
             persist_corporate_actions()
             if financing is not None:
                 record_accrual(state, portfolio_id, as_of, financing, tick_id=tick_id)
-            _snapshot_portfolio(
-                state, tick_id, after, snapshot_marks(marks), as_of, portfolio_id=scope
-            )
+            _snapshot_portfolio(state, tick_id, after, book_marks, as_of, portfolio_id=scope)
             # attribution counts the book's own shares, never the owner's
             if connection:
                 own_after = Portfolio(cash=after.cash, positions=own_view(after))
@@ -2441,6 +2494,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
                 own_after = after
             hook_summary = hooks(own_after, marks)
     elif not dry_run:
+        bars = stop_bars(portfolio.positions)
         with state.transaction():
             record_open_fills(state, paper, portfolio_id=scope)
             for order, order_status, fill in outcomes:
@@ -2461,7 +2515,7 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             persist_corporate_actions()
             if financing is not None:
                 record_accrual(state, portfolio_id, as_of, financing, tick_id=tick_id)
-            stop_summary = sync_stops(portfolio.positions, halt)
+            stop_summary = sync_stops(portfolio.positions, halt, bars)
             whole = merge_holdings(portfolio, manual_holdings) if manual_holdings else portfolio
             if engine_holdings:
                 whole = merge_holdings(whole, engine_holdings)
@@ -2503,8 +2557,8 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
         holdings = (after if external else portfolio).positions
         ended = _end_retired_subscriptions(run, book, retired, retired_owned, holdings)
     exit_strategy_id = winner_id if pipeline.exit_only else None
-    status: TickStatus = "ok" if not any_failure else "partial"
-    return result(
+    status: TickStatus = "ok" if not any_failure and read_error is None else "partial"
+    done = result(
         status,
         None if exit_strategy_id else winner_id,
         placed,
@@ -2553,7 +2607,56 @@ def _run_book(run: _TickRun, book: TickBook) -> BookResult:
             **({"financing": round(sum(e.amount for e in financing), 6)} if financing else {}),
             **stop_summary,
             **hook_summary,
+            **({"account_read_failed": True} if read_error is not None else {}),
         },
+    )
+    return done if any_failure else replace(done, read_error=read_error)
+
+
+#: Reads of the account after its orders went out, and the pause between them.
+_ACCOUNT_READS = 3
+_ACCOUNT_READ_WAIT_SECONDS = 2.0
+
+
+def _account_after_orders(
+    run: _TickRun, book: TickBook, broker: Broker, before: Portfolio
+) -> tuple[Portfolio, Exception | None]:
+    """The account once this run's orders are at the broker. A gateway that
+    drops for a moment is asked again. One that stays away gives ``before``,
+    the account as read when the run began, and the error: the orders are out
+    and in the ledger, so the stops, the snapshot and the records of the day
+    must not be lost with them."""
+    error: Exception | None = None
+    for attempt in range(_ACCOUNT_READS):
+        if attempt:
+            sleep(_ACCOUNT_READ_WAIT_SECONDS)
+        try:
+            return broker.fetch_portfolio(), None
+        except Exception as exc:
+            error = exc
+            run.log.warning(
+                "tick.account_unread",
+                portfolio_id=book.portfolio_id,
+                attempt=attempt + 1,
+                error=str(exc),
+                error_type=type(exc).__name__,
+            )
+    return before, error
+
+
+def _alert_account_unread(run: _TickRun, portfolio_id: str, orders: int) -> None:
+    then = f"{counted(orders, 'order')} went to the broker, and then the" if orders else "The"
+    _alert_owner(
+        run,
+        portfolio_id,
+        category="order",
+        title="The broker stopped answering",
+        body=(
+            f"{then} account could not be read. Today's value is the one from the start of the"
+            " run. The next run reads the account again."
+        ),
+        key=f"account_unread:{portfolio_id}:{run.tick_id}",
+        urgency="high",
     )
 
 

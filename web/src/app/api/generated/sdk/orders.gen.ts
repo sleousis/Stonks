@@ -156,7 +156,8 @@ export const grantOrderOverride = <ThrowOnError extends boolean = false>(options
  * Plan Manual Order
  *
  * Size an entry from the risk you choose (a percent of the book or an
- * amount) and the distance to your stop, in whole shares within the cash.
+ * amount) and the distance to your stop, within the cash, in whole
+ * shares or in fractions, as the portfolio trades it.
  * Nothing is placed.
  */
 export const planManualOrder = <ThrowOnError extends boolean = false>(options: Options<PlanManualOrderData, ThrowOnError>): RequestResult<PlanManualOrderResponses, PlanManualOrderErrors, ThrowOnError> => (options.client ?? client).post<PlanManualOrderResponses, PlanManualOrderErrors, ThrowOnError>({

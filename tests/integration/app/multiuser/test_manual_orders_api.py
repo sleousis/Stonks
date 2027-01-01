@@ -291,7 +291,9 @@ def test_plan_sizes_an_entry_and_the_order_keeps_its_stop(client, people, settin
     )
     assert plan.status_code == 200, plan.text
     got = plan.json()
-    assert got["quantity"] == int(got["risk_budget"] // got["risk_per_share"])
+    # a paper book trades fractions, as its strategies do
+    assert got["quantity"] == pytest.approx(got["risk_budget"] / got["risk_per_share"], abs=1e-6)
+    assert got["risk_amount"] <= got["risk_budget"] + 1e-6
     assert got["entry_is_close"] is True and got["reward_risk"] > 0
     bad = client.post(
         "/api/orders/manual/plan",

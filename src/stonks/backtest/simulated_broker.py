@@ -144,6 +144,8 @@ class SimulatedBroker:
         self._fill_model: FillModel = fill_model or ImmediateFillModel()
         self._settlement_days = settlement_days
         self._prices: dict[str, float] = {}
+        #: ``_prices`` over the last known price of every other holding.
+        self._marks: dict[str, float] = {}
         self._volumes: dict[str, float] = {}
         self._highs: dict[str, float] = {}
         self._lows: dict[str, float] = {}
@@ -208,6 +210,7 @@ class SimulatedBroker:
         lows: Mapping[str, float] | None = None,
         stats: Mapping[str, MarketStats] | None = None,
         rates: Mapping[str, float] | None = None,
+        marks: Mapping[str, float] | None = None,
     ) -> None:
         """Prices orders fill at, and (optionally) the volume, high and low
         of the bar they fill in plus the lagged statistics for pricing the
@@ -216,9 +219,14 @@ class SimulatedBroker:
         Every price is in the book's currency. ``rates`` names the tickers
         that trade in another one, with the book's currency per unit of it:
         their fees are worked out in the market's own money (a least fee of
-        one dollar stays one dollar) and the conversion is charged."""
+        one dollar stays one dollar) and the conversion is charged.
+
+        ``marks`` are the last known prices of what the book holds. A holding
+        without a price of its own is valued at its mark, so what the book
+        may borrow counts every holding. A mark never fills an order."""
         self._rates = dict(rates or {})
         self._prices = dict(prices)
+        self._marks = {**(marks or {}), **self._prices}
         self._volumes = dict(volumes or {})
         self._highs = dict(highs or {})
         self._lows = dict(lows or {})
@@ -490,7 +498,7 @@ class SimulatedBroker:
         current prices (0 for a cash account or a book in good standing)."""
         if self._margin is None:
             return 0.0
-        return self._margin.deficit(self._portfolio, self._prices, self._asset_classes)
+        return self._margin.deficit(self._portfolio, self._marks, self._asset_classes)
 
     def margin_call(self) -> list[tuple[str, float]]:
         """``(ticker, signed quantity to trade)`` closes that cure the
@@ -501,9 +509,9 @@ class SimulatedBroker:
         if deficit <= 0 or self._margin is None:
             return []
         held = [
-            (t, q, self._prices[t])
+            (t, q, self._marks[t])
             for t, q in self._portfolio.positions.items()
-            if q and self._prices.get(t, 0.0) > 0
+            if q and self._marks.get(t, 0.0) > 0
         ]
 
         def pnl(item: tuple[str, float, float]) -> float:
@@ -710,7 +718,7 @@ class SimulatedBroker:
                     )
                 )
             asset_class = self._asset_classes.get(order.ticker, "equity")
-            excess = margin.excess_equity(after_close, self._prices, self._asset_classes)
+            excess = margin.excess_equity(after_close, self._marks, self._asset_classes)
             per_share = margin.initial_requirement(order.ticker, sign, cost.fill_price, asset_class)
             room = max(excess - cost.fee, 0.0) / per_share
             if open_qty > room:

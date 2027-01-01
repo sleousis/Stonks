@@ -79092,9 +79092,9 @@
             "type": "number"
           },
           "quantity": {
-            "description": "Whole shares whose loss at the stop fits the risk.",
+            "description": "The size whose loss at the stop fits the risk, in what the portfolio trades.",
             "title": "Quantity",
-            "type": "integer"
+            "type": "number"
           },
           "reward_risk": {
             "anyOf": [
@@ -134549,7 +134549,7 @@
     },
     "/api/orders/manual/plan": {
       "post": {
-        "description": "Size an entry from the risk you choose (a percent of the book or an\namount) and the distance to your stop, in whole shares within the cash.\nNothing is placed.",
+        "description": "Size an entry from the risk you choose (a percent of the book or an\namount) and the distance to your stop, within the cash, in whole\nshares or in fractions, as the portfolio trades it.\nNothing is placed.",
         "operationId": "planManualOrder",
         "requestBody": {
           "content": {

@@ -226,7 +226,9 @@ class TradePlanView(Priced):
     cash: float
     risk_budget: float = Field(description="The risk you chose, as an amount.")
     risk_per_share: float
-    quantity: int = Field(description="Whole shares whose loss at the stop fits the risk.")
+    quantity: float = Field(
+        description="The size whose loss at the stop fits the risk, in what the portfolio trades."
+    )
     risk_amount: float = Field(description="The loss at the stop for that quantity.")
     notional: float
     reward_risk: float | None = Field(description="The gain at the target over the risk.")

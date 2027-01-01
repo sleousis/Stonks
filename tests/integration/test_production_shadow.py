@@ -218,3 +218,39 @@ def test_shadow_disabled_writes_nothing(env):
     settings = TickSettings(universe=UNIVERSE, initial_cash=10_000.0, shadow_enabled=False)
     run_tick(state, lake, registry, settings, as_of=AS_OF)
     assert state.count_rows("shadow_decisions") == 0
+
+
+def test_a_failed_default_book_costs_the_model_books_and_the_signals_nothing(env, monkeypatch):
+    """The default book alone still fails the run for whoever started it,
+    but only once the rest of the day is written."""
+    from stonks.accounts.models import DEFAULT_PORTFOLIO_ID
+    from stonks.production.portfolio_runs import list_runs
+
+    lake, state, registry = env
+    _register(registry, BuyAndHold({"ticker": "UP.US", "allocation": 1.0}), "active")
+    shadow = _register(registry, BuyAndHold({"ticker": "FLAT.US", "allocation": 0.5}), "shadow")
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("no money today")
+
+    monkeypatch.setattr(tick_mod, "_run_book", broken)
+    sent = []
+
+    class Notifier:
+        def notify(self, notification):
+            sent.append(notification)
+
+    with pytest.raises(RuntimeError, match="no money today"):
+        run_tick(state, lake, registry, SETTINGS, as_of=AS_OF, notifier=Notifier())
+
+    [decision] = state.sql("SELECT strategy_id, ticker FROM shadow_decisions")
+    assert (decision["strategy_id"], decision["ticker"]) == (shadow, "FLAT.US")
+    assert state.count_rows("signals") > 0
+    [row] = state.sql("SELECT status, finished_at, summary_json FROM tick_runs")
+    assert row["status"] == "error" and row["finished_at"] is not None
+    summary = json.loads(row["summary_json"])
+    assert (summary["error"], summary["error_type"]) == ("no money today", "RuntimeError")
+    assert summary["shadow"][0]["status"] == "evaluated"
+    [run] = list_runs(state, DEFAULT_PORTFOLIO_ID)
+    assert run.status == "error"
+    assert [n.title for n in sent] == ["trading run failed"]
