@@ -5,18 +5,17 @@ import { provideRouter } from '@angular/router';
 import { provideApi } from '../../api/provide-api';
 import type { EngineBookView } from '../../api/models';
 import { SessionService } from '../../core/auth/session.service';
-import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
-import { nextRequest, page, tick } from '../../../testing/http';
-import { book } from '../../../testing/portfolio-fixtures';
+import { nextRequest, tick } from '../../../testing/http';
 import { EngineBooksPanel } from './engine-books-panel';
-
-const PAPER = book({ id: 'pf_1', name: 'Intraday paper' });
-const LIVE = book({ id: 'pf_2', name: 'Intraday live', kind: 'broker', trading: 'live' });
 
 function engineBook(over: Partial<EngineBookView> = {}): EngineBookView {
   return {
     id: 'bars_paper',
     portfolio_id: 'pf_1',
+    portfolio_name: 'Intraday paper',
+    currency: 'USD',
+    mode: 'paper',
+    live: false,
     strategies: ['intraday_orb'],
     broker: 'simulated',
     tickers: null,
@@ -63,11 +62,6 @@ describe('EngineBooksPanel', () => {
   afterEach(() => controller.verify());
 
   async function render(items: EngineBookView[], enabled = true) {
-    // The portfolio list gives each book its PAPER or LIVE stamp.
-    const ctx = TestBed.inject(PortfolioContextService);
-    const loaded = ctx.load();
-    (await nextRequest(controller, '/api/portfolios')).flush(page([PAPER, LIVE]));
-    await loaded;
     fixture = TestBed.createComponent(EngineBooksPanel);
     fixture.detectChanges();
     (await nextRequest(controller, '/api/stream/engine-books')).flush({
@@ -101,8 +95,39 @@ describe('EngineBooksPanel', () => {
   });
 
   it('stamps a real-money book LIVE', async () => {
-    const el = await render([engineBook({ id: 'bars_live', portfolio_id: 'pf_2' })]);
-    expect(el.querySelector('.engine-book')!.textContent).toContain('LIVE');
+    const el = await render([engineBook({ id: 'bars_live', live: true, mode: 'auto' })]);
+    const card = el.querySelector('.engine-book')!;
+    expect(card.querySelector('app-mode-stamp')!.textContent).toContain('LIVE');
+    expect(card.classList).toContain('live-frame');
+  });
+
+  it("stamps another person's real-money book LIVE, with its currency and never an id", async () => {
+    // An admin sees every engine book; the portfolio list holds only their own.
+    const el = await render([
+      engineBook({
+        id: 'bob_bars',
+        portfolio_id: 'pf_bob',
+        portfolio_name: null,
+        live: true,
+        mode: 'auto',
+        currency: 'EUR',
+        open_orders: [],
+        open_orders_count: 3,
+      }),
+    ]);
+    const card = el.querySelector('.engine-book')!;
+    expect(card.querySelector('app-mode-stamp')!.textContent).toContain('LIVE');
+    expect(card.classList).toContain('live-frame');
+    expect(card.textContent).toContain('+€125.50');
+    expect(card.textContent).toContain('A portfolio of someone else');
+    expect(card.textContent).not.toContain('pf_bob');
+    // Only how many orders are open: never that there are none.
+    expect(card.textContent).toContain('3 open orders');
+    expect(card.textContent).not.toContain('No open orders.');
+    button(card, 'Stop this engine book').click();
+    fixture.detectChanges();
+    const sheet = el.querySelector('#stop-engine-book-message')!;
+    expect(sheet.textContent).not.toContain('pf_bob');
   });
 
   it('labels a paper book that runs on delayed data', async () => {
@@ -168,10 +193,6 @@ describe('EngineBooksPanel', () => {
   });
 
   it('shows an error with a retry when the books do not load', async () => {
-    const ctx = TestBed.inject(PortfolioContextService);
-    const loaded = ctx.load();
-    (await nextRequest(controller, '/api/portfolios')).flush(page([PAPER]));
-    await loaded;
     fixture = TestBed.createComponent(EngineBooksPanel);
     fixture.detectChanges();
     (await nextRequest(controller, '/api/stream/engine-books')).flush(

@@ -17352,6 +17352,22 @@
             "title": "Id",
             "type": "string"
           },
+          "live": {
+            "description": "The book trades real money (LIVE). False: paper money (PAPER).",
+            "title": "Live",
+            "type": "boolean"
+          },
+          "mode": {
+            "description": "How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.",
+            "enum": [
+              "notify",
+              "paper",
+              "approve",
+              "auto"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
           "open_orders": {
             "items": {
               "$ref": "#/components/schemas/EngineOrderView"
@@ -17391,6 +17407,17 @@
             "title": "Portfolio Id",
             "type": "string"
           },
+          "portfolio_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolio Name"
+          },
           "running": {
             "title": "Running",
             "type": "boolean"
@@ -17422,6 +17449,8 @@
           }
         },
         "required": [
+          "mode",
+          "live",
           "id",
           "portfolio_id",
           "strategies",

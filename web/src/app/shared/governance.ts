@@ -2,6 +2,7 @@ import type { BrokerInfo, GoLiveReport, StatusChangeRequest } from '../api/model
 import { ApiError, errorMessage } from '../core/http/api-error';
 import type { ToastService } from '../core/notify/toast.service';
 import { msg, t } from '../core/i18n/translate';
+import { liveIn } from '../core/portfolio/portfolio-context.service';
 import { LIFECYCLE, modeLabel } from './governance-labels';
 import { isReadOnly } from './ui/portfolio-picker';
 import { OVERRIDE_MIN_REASON } from './override-reason';
@@ -77,6 +78,7 @@ interface BookRef {
   name: string;
   kind?: string;
   trading: string;
+  is_default?: boolean;
   live_stage?: string | null;
 }
 
@@ -129,8 +131,8 @@ export function tradesYourRealMoney(
 /**
  * The caller's portfolios that trade `strategyId` (alerts-only follows left
  * out), each with its PAPER or LIVE stamp and follow mode (STRAT-GATE-12).
- * A portfolio missing from `books` keeps a plain name and a PAPER stamp: the
- * go-live report's real-money count still stamps the ticket LIVE.
+ * A portfolio missing from `books` keeps a plain name and the LIVE stamp:
+ * real money is never hidden behind a list that did not load (`liveIn`).
  */
 export function followerBooks(
   strategyId: string,
@@ -144,7 +146,7 @@ export function followerBooks(
       return {
         name: p?.name ?? t('One of your portfolios'),
         mode: modeLabel(f.mode),
-        live: p?.trading === 'live',
+        live: liveIn(books, f.portfolio_id) ?? true,
         stage: p?.live_stage ?? null,
         readOnly: p ? isReadOnly(p) : false,
       };

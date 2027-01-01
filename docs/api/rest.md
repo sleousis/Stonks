@@ -4928,11 +4928,14 @@ Which economic releases alert you. Turned on or off by the ``economic`` switch i
 | `delayed_data` | boolean | yes |  |
 | `halts` | list[[EngineHaltView](#enginehaltview)] | no |  |
 | `id` | string | yes |  |
+| `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
+| `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
 | `open_orders` | list[[EngineOrderView](#engineorderview)] | no |  |
 | `open_orders_count` | integer | no |  |
 | `pnl` | number \| null | no |  |
 | `pnl_at` | date-time \| null | no |  |
 | `portfolio_id` | string | yes |  |
+| `portfolio_name` | string \| null | no |  |
 | `running` | boolean | yes |  |
 | `stopped` | boolean | yes |  |
 | `strategies` | list[string] | yes |  |

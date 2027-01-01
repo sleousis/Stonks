@@ -27,13 +27,13 @@ import hashlib
 import json
 import secrets
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now
-from stonks.records.ledger import Facts, ledger_sessions, session_facts, session_return
+from stonks.records.ledger import Facts, SessionLedger, session_facts, session_return
 from stonks.store.state import SqliteState
 
 #: What a session entry says about itself, beside the facts of the ledger.
@@ -376,16 +376,34 @@ def declare_record(
     return record
 
 
-def _last_session(entries: Sequence[SealedEntry]) -> str | None:
-    sessions = [e.session for e in entries if e.kind == "session"]
-    return max(sessions) if sessions else None
-
-
 def seal_session(
     state: SqliteState, record_id: str, session: date, *, clock: Clock = SYSTEM_CLOCK
 ) -> SealedEntry:
     """Seal one session of the record from the ledger (REQ-LEAD-SEAL-2)."""
     record = get_record(state, record_id)
+    ledger = SessionLedger(state, record.portfolio_id)
+    return _seal(state, record, session, _sealed_sessions(state, record_id), ledger, clock)
+
+
+def _sealed_sessions(state: SqliteState, record_id: str) -> set[str]:
+    """The sessions the record holds an entry of its own for."""
+    rows = state.sql(
+        "SELECT session FROM record_private WHERE record_id = ? AND kind = 'session'",
+        [record_id],
+    )
+    return {str(r["session"]) for r in rows}
+
+
+def _seal(
+    state: SqliteState,
+    record: Record,
+    session: date,
+    sealed: Collection[str],
+    ledger: SessionLedger,
+    clock: Clock,
+) -> SealedEntry:
+    """:func:`seal_session` with the ledger already read. ``sealed`` names
+    the sessions sealed before this one."""
     if session <= record.declared_on or session < record.start_date:
         raise RecordError(
             f"{session} is before the record starts ({record.start_date}):"
@@ -393,13 +411,11 @@ def seal_session(
         )
     from stonks.records.restores import market_sessions, was_lost
 
-    entries = list_entries(state, record_id)
-    sealed = {e.session for e in entries if e.kind == "session"}
-    key, last = session.isoformat(), _last_session(entries)
+    key, last = session.isoformat(), max(sealed, default=None)
     rebuilt = key not in sealed and was_lost(state, record, session)
     if last is not None and key <= last and not rebuilt:
         raise RecordError(f"{session} is not after the last sealed session {last}")
-    facts = session_facts(state, record.portfolio_id, session, record.versions)
+    facts = ledger.facts(session, record.versions)
     if facts is None:
         raise RecordError(f"the portfolio has no value for {session} yet")
     payload: dict[str, Any] = {"kind": "session", **facts}
@@ -410,7 +426,7 @@ def seal_session(
         missing = [d.isoformat() for d in market_sessions(record, after, session - _DAY)]
         if missing := [d for d in missing if d not in sealed]:
             payload["missing_before"] = missing
-    return _append(state, record_id, payload, key, clock)
+    return _append(state, record.id, payload, key, clock)
 
 
 def _auto_reason(old: Facts, new: Facts) -> str:
@@ -477,28 +493,32 @@ def seal_due(
     the day after, which is corrected next), then seal every new session
     up to ``through``. A session that a restore lost and that the ledger
     holds again is sealed too, marked rebuilt (REQ-LEAD-SEAL-6). Run after
-    each trading run."""
+    each trading run, so the ledger and the chain are read once however many
+    sessions the record has."""
     from stonks.records.restores import was_lost
 
     record = get_record(state, record_id)
+    ledger = SessionLedger(state, record.portfolio_id)
     out: list[SealedEntry] = []
     entries = list_entries(state, record_id)
     effective = effective_facts(entries)
     originals = {e.session: e.seq for e in entries if e.kind == "session"}
     for key in sorted(originals):
-        new = session_facts(state, record.portfolio_id, date.fromisoformat(key), record.versions)
+        new = ledger.facts(date.fromisoformat(key), record.versions)
         old = effective[key]
         if new is None or canonical(new) == canonical(old):
             continue
         payload = _correction(key, originals[key], old, new, None)
         out.append(_append(state, record_id, payload, key, clock))
-    last = max(originals) if originals else None
-    for day in ledger_sessions(state, record.portfolio_id):
+    sealed = set(originals)
+    for day in ledger.sessions():
+        key = day.isoformat()
         if day > through or day <= record.declared_on or day < record.start_date:
             continue
-        if day.isoformat() in originals:
+        if key in sealed:
             continue
-        if last is not None and day.isoformat() <= last and not was_lost(state, record, day):
+        if sealed and key <= max(sealed) and not was_lost(state, record, day):
             continue
-        out.append(seal_session(state, record_id, day, clock=clock))
+        out.append(_seal(state, record, day, sealed, ledger, clock))
+        sealed.add(key)
     return out
