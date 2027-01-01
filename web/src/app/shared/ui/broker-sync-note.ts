@@ -19,6 +19,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { brokerWords } from '../broker-words';
 import { PermissionNote } from './permission-note';
 import { AsOf } from './states';
+import { BusyButton } from './busy-button';
 
 /**
  * Says when the figures read from a broker are old (REQ-EXEC-CONN-12): the
@@ -31,7 +32,7 @@ import { AsOf } from './states';
 @Component({
   selector: 'app-broker-sync-note',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AsOf, PermissionNote, RouterLink, TranslatePipe],
+  imports: [BusyButton, AsOf, PermissionNote, RouterLink, TranslatePipe],
   template: `
     @if (words(); as w) {
       <div
@@ -49,13 +50,7 @@ import { AsOf } from './states';
         </p>
         <div class="note-actions">
           @if (session.can('portfolio.manage')) {
-            <button
-              type="button"
-              class="btn btn-compact"
-              [disabled]="busy()"
-              [attr.aria-busy]="busy()"
-              (click)="retry()"
-            >
+            <button type="button" class="btn btn-compact" [appBusy]="busy()" (click)="retry()">
               {{ busy() ? ('Syncing…' | t) : ('Try again now' | t) }}
             </button>
           } @else {

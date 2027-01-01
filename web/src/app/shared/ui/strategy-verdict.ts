@@ -88,12 +88,6 @@ export const REASONS_SHOWN = 4;
       display: inline-flex;
       max-width: 100%;
     }
-    /* The pill keeps its words on one line, centred in the row: its height is
-       fixed, so a wrapped verdict would clip. Tables drop columns instead. */
-    :host(.compact) app-status-pill {
-      align-items: center;
-      white-space: nowrap;
-    }
     /* The full verdict has no frame of its own: the page puts it in a
        .callout toned by its level (verdictTone). */
     .verdict {
@@ -113,7 +107,6 @@ export const REASONS_SHOWN = 4;
       padding-block: 3px;
       border-radius: var(--r-sheet);
       line-height: 1.3;
-      white-space: normal;
     }
     .reasons {
       display: grid;

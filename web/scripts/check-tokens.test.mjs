@@ -43,12 +43,12 @@ test('flags a button variant without its base class', () => {
   assert.deepEqual(ids('<a class="ask" href="/x">Go</a>', page), []);
 });
 
-test('flags text under 11 px, in styles, SVG and canvas options', () => {
-  assert.deepEqual(ids('.a { font-size: 10.5px; }'), ['floor']);
+test('flags text under 12 px, in styles, SVG and canvas options', () => {
+  assert.deepEqual(ids('.a { font-size: 11.5px; }'), ['floor']);
   assert.deepEqual(ids('.a { font-size: 0.6rem; }'), ['floor']);
   assert.deepEqual(ids('<text font-size="9">', 'src/app/x.html'), ['floor']);
-  assert.deepEqual(ids('const o = { fontSize: 10 };', 'src/app/x.ts'), ['floor']);
-  assert.deepEqual(ids('const o = { fontSize: 11 };', 'src/app/x.ts'), []);
+  assert.deepEqual(ids('const o = { fontSize: 11 };', 'src/app/x.ts'), ['floor']);
+  assert.deepEqual(ids('const o = { fontSize: 12 };', 'src/app/x.ts'), []);
 });
 
 test('a relative size that can shrink below the floor is held up by it', () => {
@@ -114,8 +114,8 @@ test('comments are not checked', () => {
   assert.deepEqual(ids('/* z-index: 3 */\n// font-size: 9px;\n.a { color: var(--ink); }'), []);
 });
 
-test('the type scale itself stays at 11 px or more', () => {
-  assert.deepEqual(scaleProblems('--text-2xs: 0.6875rem;\n--text-sm: var(--text-xs);'), []);
-  assert.match(scaleProblems('--text-tiny: 0.625rem;').join(), /--text-tiny/);
+test('the type scale itself stays at 12 px or more', () => {
+  assert.deepEqual(scaleProblems('--text-2xs: 0.75rem;\n--text-sm: var(--text-xs);'), []);
+  assert.match(scaleProblems('--text-tiny: 0.6875rem;').join(), /--text-tiny/);
   assert.match(scaleProblems('--text-fluid: clamp(10px, 4vw, 2rem);').join(), /--text-fluid/);
 });

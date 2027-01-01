@@ -20,6 +20,7 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import { ModeStamp } from './mode-stamp';
 import { Sheet, TypedConfirm, typedMatches } from './sheet';
 import { StatusPill } from './status-pill';
+import { BusyButton } from './busy-button';
 
 /** What starts trading again: lifting a kill switch, or clearing a breaker. */
 export type RestartAction = 'resume' | 'clear';
@@ -88,7 +89,7 @@ const CHECK_LABEL: Record<string, string> = {
 @Component({
   selector: 'app-resume-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet, TypedConfirm, ModeStamp, StatusPill, RouterLink, TranslatePipe],
+  imports: [BusyButton, Sheet, TypedConfirm, ModeStamp, StatusPill, RouterLink, TranslatePipe],
   template: `
     <app-sheet
       [open]="!!current()"
@@ -250,8 +251,8 @@ const CHECK_LABEL: Record<string, string> = {
               class="btn"
               [class.btn-live]="req.live"
               [class.btn-primary]="!req.live"
-              [disabled]="!canConfirm() || verifying()"
-              [attr.aria-busy]="verifying() || null"
+              [disabled]="!canConfirm()"
+              [appBusy]="verifying()"
             >
               {{ confirmLabel() }}
             </button>

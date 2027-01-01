@@ -30,7 +30,8 @@ export type StatTone = 'gain' | 'loss' | '';
  *
  * A value made of words (a strategy name, a date) wraps instead of running
  * off a narrow cell (UX-27) and is set in the sans, so a phrase like
- * "Too early to tell" does not shout. Figures stay on one line.
+ * "Too early to tell" does not shout. A figure shrinks first and wraps only
+ * when it is still wider than its cell, so nothing is cut.
  *
  * A tile is a cell of a summary strip: put tiles in `.summary-strip` (or
  * the older `.stat-strip`), which draws the 2px ink rule on top and the 1px
@@ -131,14 +132,15 @@ export type StatTone = 'gain' | 'loss' | '';
       margin-top: var(--space-1);
     }
     .value {
-      /* Shrinks on narrow cells instead of breaking a figure across lines. */
+      /* Shrinks on narrow cells before a figure breaks across lines. */
       font-family: var(--font-mono);
-      font-size: clamp(var(--text-lead), 13cqi, var(--text-stat));
+      font-size: clamp(var(--text-control), 13cqi, var(--text-stat));
       font-weight: var(--weight-semibold);
       font-variant-numeric: tabular-nums slashed-zero;
       letter-spacing: -0.03em;
       line-height: 1.25;
-      white-space: nowrap;
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
     /* The headline figure: split-flap board cells in the condensed figure
        face, like Today. Cells are wider than glyphs, so it shrinks sooner. */
@@ -174,8 +176,6 @@ export type StatTone = 'gain' | 'loss' | '';
       font-weight: var(--weight-semibold);
       font-variant-numeric: tabular-nums;
       letter-spacing: normal;
-      white-space: normal;
-      overflow-wrap: anywhere;
     }
     .detail {
       color: var(--muted);

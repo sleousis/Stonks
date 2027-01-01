@@ -29,6 +29,7 @@ const WORDS = {
       display: block;
     }
     .research-only {
+      max-width: var(--measure);
       margin: 0;
       color: var(--muted);
       font-size: var(--text-sm);

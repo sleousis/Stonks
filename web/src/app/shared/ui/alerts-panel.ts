@@ -8,6 +8,7 @@ import { PrivateTextPipe } from '../../core/privacy/private-text.pipe';
 import { keepLatest } from './data-table/keep-latest';
 import { EmptyState, ErrorState, LoadingState } from './states';
 import { type PillTone, StatusPill } from './status-pill';
+import { BusyButton } from './busy-button';
 
 const LEVELS: Record<string, { tone: PillTone; label: string }> = {
   info: { tone: 'info', label: msg('Info') },
@@ -41,7 +42,15 @@ const SYSTEM_CATEGORIES: ('system' | 'risk')[] = ['system', 'risk'];
 @Component({
   selector: 'app-alerts-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill, LoadingState, EmptyState, ErrorState, TranslatePipe, PrivateTextPipe],
+  imports: [
+    BusyButton,
+    StatusPill,
+    LoadingState,
+    EmptyState,
+    ErrorState,
+    TranslatePipe,
+    PrivateTextPipe,
+  ],
   template: `
     <section class="panel" aria-labelledby="alerts-title">
       <div class="panel-head">
@@ -96,7 +105,8 @@ const SYSTEM_CATEGORIES: ('system' | 'risk')[] = ['system', 'risk'];
             <button
               type="button"
               class="btn"
-              [disabled]="page.offset === 0 || alerts.isLoading()"
+              [disabled]="page.offset === 0"
+              [appBusy]="alerts.isLoading()"
               (click)="offset.set(max(0, page.offset - limit()))"
             >
               {{ 'Newer' | t }}
@@ -113,7 +123,8 @@ const SYSTEM_CATEGORIES: ('system' | 'risk')[] = ['system', 'risk'];
             <button
               type="button"
               class="btn"
-              [disabled]="page.offset + page.items.length >= page.total || alerts.isLoading()"
+              [disabled]="page.offset + page.items.length >= page.total"
+              [appBusy]="alerts.isLoading()"
               (click)="offset.set(page.offset + limit())"
             >
               {{ 'Older' | t }}

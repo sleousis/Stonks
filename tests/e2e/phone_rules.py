@@ -1,7 +1,9 @@
 """The phone rules, measured on the page that is open (REQ-QUAL-LIFT-6).
 
-Every page at 360 to 430 px wide: no sideways page scroll, every control at
-least 44 x 44 px, and nothing a person can press that only shows on hover.
+Every page on a phone, and at 400 % zoom: no sideways page
+scroll, every control at least 44 x 44 px, text in a field at least 16 px (or
+iOS zooms the page), no text under 12 px, and nothing a person can press that
+only shows on hover.
 Each check returns the problems it found, so a sweep can look at every page
 before it fails. ``test_phone_rules.py`` proves each one on a planted fault.
 """
@@ -15,9 +17,14 @@ from playwright.sync_api import Page
 from tests.e2e.a11y import PRESS_SPAN
 
 #: The narrowest and the widest phone the console is made for.
-WIDTHS = (360, 430)
+PHONES = (360, 430)
+#: Every width the rules hold at, with touch: a page at 400 % zoom, and the
+#: phones last, so a check leaves the page as a phone shows it.
+WIDTHS = (320, *PHONES)
 HEIGHT = 800
 TARGET_PX = 44
+FIELD_PX = 16
+TEXT_PX = 12
 
 _CONTROLS = (
     "a[href], button, input:not([type=hidden]), select, textarea, summary,"
@@ -99,6 +106,41 @@ _HOVER_ONLY = """(selector) => {
   return [...found];
 }"""
 
+# What opens a keyboard. A select counts too: iOS zooms into it.
+_SMALL_FIELDS = """(min) => {
+  const root = [...document.querySelectorAll('dialog:modal')].at(-1) ?? document;
+  const quiet = 'input:is([type=hidden], [type=checkbox], [type=radio], [type=range], [type=color],'
+    + ' [type=file], [type=button], [type=submit])';
+  const out = new Set();
+  for (const e of root.querySelectorAll('input, select, textarea')) {
+    if (e.matches(quiet) || !e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+    // The sign-up trap for bots: nobody sees it or can reach it.
+    if (e.closest('[inert]') || (e.tabIndex < 0 && e.closest('[aria-hidden=true]'))) continue;
+    const size = parseFloat(getComputedStyle(e).fontSize);
+    if (size >= min) continue;
+    const name = e.labels?.[0]?.textContent || e.getAttribute('aria-label') || e.id;
+    out.add(`${e.tagName.toLowerCase()} "${name.trim().replace(/\\s+/g, ' ').slice(0, 40)}" ${size} px`);
+  }
+  return [...out];
+}"""
+
+# Every word on the page, also one a screen reader skips: people still see it.
+_SMALL_TEXT = """(min) => {
+  const root = [...document.querySelectorAll('dialog:modal')].at(-1) ?? document.body;
+  const words = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const out = new Map();
+  while (words.nextNode()) {
+    const text = words.currentNode.textContent.trim(), e = words.currentNode.parentElement;
+    if (!text || !e || e.closest('script, style, noscript, .visually-hidden, .skip-link')) continue;
+    const size = parseFloat(getComputedStyle(e).fontSize);
+    if (size >= min - 0.01) continue;
+    if (!e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+    const what = `${e.tagName.toLowerCase()}.${e.getAttribute('class') ?? ''}`;
+    if (!out.has(what)) out.set(what, `${what} "${text.slice(0, 30)}" ${+size.toFixed(2)} px`);
+  }
+  return [...out.values()];
+}"""
+
 _TWO_FRAMES = "() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))"
 
 
@@ -107,12 +149,28 @@ def small_targets(page: Page) -> list[str]:
     return [f"under 44 px: {t}" for t in page.evaluate(_SMALL, [_CONTROLS, TARGET_PX])]
 
 
+def small_fields(page: Page) -> list[str]:
+    """Fields whose text is under 16 px: iOS zooms the page when one gets the focus."""
+    return [f"field text under 16 px: {f}" for f in page.evaluate(_SMALL_FIELDS, FIELD_PX)]
+
+
+def small_text(page: Page) -> list[str]:
+    """Text under 12 px (REQ-UX-DS-5)."""
+    return [f"text under 12 px: {t}" for t in page.evaluate(_SMALL_TEXT, TEXT_PX)]
+
+
 def sideways_scroll(page: Page) -> list[str]:
-    """The page itself is wider than the phone. Wide content may scroll in its own box."""
-    wide, screen = page.evaluate(
-        "() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]"
+    """The page itself is wider than the screen. Wide content may scroll in its own box."""
+    wide, screen, sheet, room = page.evaluate(
+        """() => { const e = document.documentElement;
+        const d = [...document.querySelectorAll('dialog:modal')].at(-1);
+        return [e.scrollWidth, e.clientWidth, d?.scrollWidth ?? 0, d?.clientWidth ?? 0]; }"""
     )
-    return [f"scrolls sideways: {wide} px on a {screen} px phone"] if wide > screen else []
+    found = [f"scrolls sideways: {wide} px on a {screen} px screen"] if wide > screen else []
+    # A dialog scrolls on its own, so the page never shows that it is too wide.
+    if sheet > room:
+        found.append(f"dialog scrolls sideways: {sheet} px in {room} px")
+    return found
 
 
 def hover_only(page: Page) -> list[str]:
@@ -126,6 +184,12 @@ def phone_problems(page: Page, widths: Iterable[int] = WIDTHS) -> list[str]:
     for width in widths:
         page.set_viewport_size({"width": width, "height": HEIGHT})
         page.evaluate(_TWO_FRAMES)
-        problems = sideways_scroll(page) + small_targets(page) + hover_only(page)
+        problems = [
+            *sideways_scroll(page),
+            *small_targets(page),
+            *small_fields(page),
+            *small_text(page),
+            *hover_only(page),
+        ]
         found += [f"{width} px: {p}" for p in problems]
     return found

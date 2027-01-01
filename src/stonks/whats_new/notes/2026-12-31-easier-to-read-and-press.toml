@@ -1,0 +1,9 @@
+kind = "better"
+
+[title]
+en = "Easier to read and easier to press"
+el = "Πιο ευανάγνωστο και πιο εύκολο στο πάτημα"
+
+[body]
+en = "Text is larger on phones, and the smallest labels are larger everywhere. Buttons and fields now fit a finger on tablets and touch laptops too. Long names and amounts in an order ticket move to the next line, where a narrow phone used to cut them off."
+el = "Τα κείμενα μεγάλωσαν στα κινητά και οι πιο μικρές ετικέτες παντού. Κουμπιά και πεδία χωράνε πλέον το δάχτυλο και σε tablet και σε υπολογιστές με οθόνη αφής. Τα μεγάλα ονόματα και ποσά σε ένα δελτίο εντολής αλλάζουν γραμμή, ενώ πριν κόβονταν σε ένα στενό κινητό."

@@ -399,22 +399,6 @@
           </div>
         </details>
       }
-
-      <!-- Phones and tablets: the test is one tap away, always at the bottom. -->
-      <div class="test-bar">
-        <p class="test-bar-words">
-          {{
-            problemCount() === 0
-              ? ('Ready to test.' | t)
-              : problemCount() === 1
-                ? ('1 thing to fix before a test.' | t)
-                : ('{n} things to fix before a test.' | t: { n: problemCount() })
-          }}
-        </p>
-        <button type="button" class="btn btn-primary" (click)="activeTab.set('test')">
-          {{ 'See how it did' | t }}
-        </button>
-      </div>
     }
   </div>
 
@@ -481,6 +465,26 @@
       />
     }
   </div>
+
+  <!-- Phones and tablets: the test is one tap away, always at the bottom. It stands
+       outside the Build panel: a sticky bar never rises above its own container, so
+       in there large words above the panel pushed the bar off the screen. -->
+  @if (activeTab() === 'build' && !isCode()) {
+    <div class="test-bar">
+      <p class="test-bar-words">
+        {{
+          problemCount() === 0
+            ? ('Ready to test.' | t)
+            : problemCount() === 1
+              ? ('1 thing to fix before a test.' | t)
+              : ('{n} things to fix before a test.' | t: { n: problemCount() })
+        }}
+      </p>
+      <button type="button" class="btn btn-primary" (click)="activeTab.set('test')">
+        {{ 'See how it did' | t }}
+      </button>
+    </div>
+  }
 
   <!-- Edits save on their own. This shows only when a save failed. -->
   @if (moved()) {

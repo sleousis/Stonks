@@ -22,7 +22,7 @@ import { DISCLAIMERS, type DisclaimerKind } from './disclaimer-copy';
       display: block;
     }
     p {
-      max-width: 78ch;
+      max-width: var(--measure);
       margin: 0;
       color: var(--muted);
       font-size: var(--text-sm);

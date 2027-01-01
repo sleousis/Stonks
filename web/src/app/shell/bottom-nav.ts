@@ -206,6 +206,7 @@ const THEMES: readonly { value: ThemeMode; label: string }[] = [
       align-items: center;
       justify-content: center;
       gap: 3px;
+      min-width: var(--touch-min);
       min-height: var(--touch-min);
       padding: 0;
       border: 0;

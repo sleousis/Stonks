@@ -222,17 +222,27 @@
   font-size: var(--text-md);
 
   > * {
-    max-width: 68ch;
+    max-width: var(--measure);
   }
 
   > * + * {
     margin-top: var(--space-1);
   }
 
+  // A note beside the content: on a phone it takes the note size.
+  @include bp.phone {
+    padding: var(--space-3);
+    font-size: var(--text-sm);
+  }
+
   .callout-title {
     color: var(--ink);
     font-size: var(--text-md);
     font-weight: var(--weight-semibold);
+
+    @include bp.phone {
+      font-size: var(--text-sm);
+    }
   }
 
   &[data-tone='warn'] {
@@ -247,6 +257,11 @@
     --callout-soft: var(--down-soft);
     color: var(--ink);
   }
+}
+
+// A callout that is one paragraph: the text keeps the measure inside its box.
+p.callout {
+  max-width: calc(var(--measure) + 2 * var(--space-4));
 }
 
 // Band: a one-time prompt or the setup band. Accent soft with an accent line.
@@ -336,6 +351,7 @@
     }
 
     dt {
+      flex-shrink: 99;
       color: var(--ink-2);
     }
 
@@ -345,7 +361,8 @@
       font-size: var(--mono-scale);
       font-variant-numeric: tabular-nums slashed-zero;
       text-align: right;
-      // A long value (Greek, a name) wraps instead of running off a phone.
+      // Long values wrap (`.num` keeps a figure on one line). The label gives
+      // way first, and .whole keeps each figure in a sentence together.
       white-space: normal;
       overflow-wrap: anywhere;
       min-width: 0;
@@ -361,7 +378,6 @@
     dd.ticket-text {
       font-family: inherit;
       font-size: inherit;
-      white-space: normal;
     }
   }
 }

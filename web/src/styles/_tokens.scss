@@ -41,14 +41,18 @@
   --tracking-figure-condensed: 0;
   // Martian Mono's x-height (0.6em) sits well above Archivo's (0.53em), so
   // inline figures (`.num`) run a step smaller to sit level with the text.
-  --mono-scale: 0.92em;
+  // Never under the floor, so a figure inside a figure stays readable too.
+  --mono-scale: max(var(--text-2xs), 0.92em);
 
   // Scale. Stamps are the one uppercase use (--text-2xs).
-  --text-2xs: 0.6875rem; // 11px: stamps, count badges
+  // Nothing is smaller than 12px. Phones step the reading sizes up (below).
+  --text-2xs: 0.75rem; // 12px: stamps, count badges, the floor
   --text-xs: 0.75rem; // 12px: table headers, meta, axis, chips
   --text-sm: 0.78125rem; // 12.5px: secondary row text, helpers
   --text-compact: 0.8125rem; // 13px: group labels and compact buttons
-  --text-md: 0.84375rem; // 13.5px: table cells, controls
+  --text-cell: 0.84375rem; // 13.5px: table cells, on every screen
+  --text-control: 0.84375rem; // 13.5px: buttons and text actions, 15px on phones
+  --text-md: 0.84375rem; // 13.5px: callouts and dense text, 15px on phones
   --text-body: 0.875rem; // 14px: body
   --text-lead: 0.9375rem; // 15px: the standfirst under a title
   --text-section: 1.0625rem; // 17px: section titles
@@ -306,7 +310,36 @@
     --text-title: 1.625rem; // 26px
     --text-figure: 2.5rem; // 40px
     --control-h: var(--touch-min);
+    --control-h-compact: var(--touch-min);
     --input-h: var(--touch-min);
+
+    // Text to read is 16px, notes and callouts are 14px. Tables keep
+    // --text-cell. The rail and other dense text stop at 15px: at 16px the
+    // halt line wraps and pushes the first waiting order off the screen.
+    --text-sm: 0.875rem;
+    --text-compact: 0.875rem;
+    --text-control: 0.9375rem;
+    --text-md: 0.9375rem;
+    --text-body: 1rem;
+    --text-lead: 1rem;
+    --text-section: 1.125rem;
+  }
+}
+
+// Touch at any width (tablets, a laptop with a touch screen): every control
+// that takes its height from a token is a full target.
+@media (pointer: coarse) {
+  :root {
+    --control-h: var(--touch-min);
+    --control-h-compact: var(--touch-min);
+    --input-h: var(--touch-min);
+  }
+}
+
+// Large screens: charts and tables get more room. Text keeps --measure.
+@media (min-width: 1760px) {
+  :root {
+    --content-max: 1680px;
   }
 }
 

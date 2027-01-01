@@ -24,6 +24,7 @@ import { strategyDisplayName } from '../strategy-names';
 import { JobProgress, JobResult } from './job-progress';
 import { PermissionNote } from './permission-note';
 import { StatusPill } from './status-pill';
+import { BusyButton } from './busy-button';
 
 let nextId = 0;
 
@@ -51,15 +52,10 @@ export function retrainSummary(r: RetrainResultView): string {
 @Component({
   selector: 'app-retrain-job',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [JobProgress, PermissionNote, StatusPill, TranslatePipe],
+  imports: [BusyButton, JobProgress, PermissionNote, StatusPill, TranslatePipe],
   template: `
     <form class="retrain" (submit)="$event.preventDefault(); start()">
-      <button
-        type="submit"
-        class="btn"
-        [disabled]="!canRun() || running()"
-        [attr.aria-busy]="running()"
-      >
+      <button type="submit" class="btn" [disabled]="!canRun()" [appBusy]="running()">
         {{ running() ? ('Retraining…' | t) : (label() | t) }}
       </button>
       <!-- The one option folds away beside the button (F139). -->

@@ -15,6 +15,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from './busy-button';
 
 /** One mute switch: the state, the busy flag and the call that flips it. */
 function useMutes() {
@@ -59,7 +60,7 @@ function useMutes() {
 @Component({
   selector: 'app-strategy-mute',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe],
+  imports: [BusyButton, TranslatePipe],
   template: `
     @if (m.prefs.hasValue()) {
       <label class="mute">
@@ -68,7 +69,8 @@ function useMutes() {
           role="switch"
           data-testid="strategy-mute"
           [checked]="m.muted().has(strategyId())"
-          [disabled]="!m.canSet() || m.busy() !== null"
+          [disabled]="!m.canSet()"
+          [appBusy]="m.busy() !== null"
           (change)="m.set(strategyId(), strategyName(), $any($event.target).checked)"
         />
         <span>{{ 'Mute its alerts' | t }}</span>
@@ -112,7 +114,7 @@ export class StrategyMute {
 @Component({
   selector: 'app-strategy-mutes',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe],
+  imports: [BusyButton, TranslatePipe],
   template: `
     @if (followed().length) {
       <section class="panel" aria-labelledby="mutes-title">
@@ -134,7 +136,8 @@ export class StrategyMute {
                     type="checkbox"
                     role="switch"
                     [checked]="m.muted().has(s.id)"
-                    [disabled]="!m.canSet() || m.busy() !== null"
+                    [disabled]="!m.canSet()"
+                    [appBusy]="m.busy() !== null"
                     (change)="m.set(s.id, s.name, $any($event.target).checked)"
                   />
                   <span>{{ 'Mute {name}' | t: { name: s.name } }}</span>

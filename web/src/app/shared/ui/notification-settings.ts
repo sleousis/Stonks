@@ -16,6 +16,7 @@ import {
 import { msg } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { StatusPill } from './status-pill';
+import { BusyButton } from './busy-button';
 
 /**
  * Settings panel: opt in to notifications on this device. The browser's
@@ -24,7 +25,7 @@ import { StatusPill } from './status-pill';
 @Component({
   selector: 'app-notification-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill, TranslatePipe],
+  imports: [BusyButton, StatusPill, TranslatePipe],
   template: `
     <section class="panel" aria-labelledby="notify-title">
       <div class="panel-head">
@@ -70,7 +71,7 @@ import { StatusPill } from './status-pill';
             @switch (svc.push()) {
               @case ('on') {
                 <p class="note ok">{{ 'This device gets notifications.' | t }}</p>
-                <button type="button" class="btn" [disabled]="svc.busy()" (click)="svc.disable()">
+                <button type="button" class="btn" [appBusy]="svc.busy()" (click)="svc.disable()">
                   {{ 'Turn off on this device' | t }}
                 </button>
               }
@@ -101,7 +102,7 @@ import { StatusPill } from './status-pill';
                   <button
                     type="button"
                     class="btn btn-primary"
-                    [disabled]="svc.busy()"
+                    [appBusy]="svc.busy()"
                     (click)="svc.resubscribe()"
                   >
                     {{ 'Turn on again' | t }}
@@ -110,8 +111,7 @@ import { StatusPill } from './status-pill';
                   <button
                     type="button"
                     class="btn btn-primary"
-                    [disabled]="svc.busy()"
-                    [attr.aria-busy]="svc.busy()"
+                    [appBusy]="svc.busy()"
                     (click)="svc.enable()"
                   >
                     {{ svc.busy() ? ('Asking…' | t) : ('Turn on notifications' | t) }}
@@ -139,7 +139,7 @@ import { StatusPill } from './status-pill';
     }
     .lead {
       color: var(--ink-2);
-      max-width: 70ch;
+      max-width: var(--measure);
     }
     /* Notes carry their tone as a tint with a hairline all round. */
     .note {
@@ -171,7 +171,7 @@ import { StatusPill } from './status-pill';
       color: var(--muted);
     }
     .hint.unblock {
-      max-width: 70ch;
+      max-width: var(--measure);
       font-size: var(--text-sm);
       color: var(--ink-2);
     }

@@ -4,7 +4,8 @@
 
 // Buttons ---------------------------------------------------------------
 // One primary, then secondary (the default), then ghost. Height 36 (32
-// compact in rows, 44 on phones), labels never wrap.
+// compact in rows, 44 on phones and touch). Labels stay on one line; on a
+// phone a label longer than its room wraps.
 .btn {
   display: inline-flex;
   align-items: center;
@@ -16,7 +17,7 @@
   border-radius: var(--r-ctl);
   background: var(--raise);
   color: var(--ink);
-  font-size: var(--text-md);
+  font-size: var(--text-control);
   font-weight: var(--weight-label);
   line-height: 1;
   cursor: pointer;
@@ -34,11 +35,11 @@
     height: 16px;
   }
 
-  &:hover:not(:disabled) {
+  &:hover:not(:disabled, [aria-disabled='true']) {
     border-color: var(--rule-control);
   }
 
-  &:active:not(:disabled) {
+  &:active:not(:disabled, [aria-disabled='true']) {
     transform: translateY(1px);
   }
 
@@ -49,6 +50,10 @@
     cursor: not-allowed;
     opacity: 0.5;
     border-style: dashed;
+  }
+
+  &[aria-busy='true'] {
+    cursor: progress;
   }
 
   &.btn-compact {
@@ -62,8 +67,8 @@
     color: var(--on-accent);
     font-weight: var(--weight-semibold);
 
-    &:hover:not(:disabled),
-    &:active:not(:disabled) {
+    &:hover:not(:disabled, [aria-disabled='true']),
+    &:active:not(:disabled, [aria-disabled='true']) {
       background: color-mix(in srgb, var(--accent) 88%, var(--ink));
       border-color: color-mix(in srgb, var(--accent) 88%, var(--ink));
     }
@@ -76,7 +81,7 @@
     border-color: var(--down);
     color: var(--down);
 
-    &:hover:not(:disabled) {
+    &:hover:not(:disabled, [aria-disabled='true']) {
       background: var(--down-soft);
       border-color: var(--down);
     }
@@ -89,8 +94,8 @@
     color: var(--on-down);
     font-weight: var(--weight-semibold);
 
-    &:hover:not(:disabled),
-    &:active:not(:disabled) {
+    &:hover:not(:disabled, [aria-disabled='true']),
+    &:active:not(:disabled, [aria-disabled='true']) {
       background: color-mix(in srgb, var(--down) 88%, var(--ink));
       border-color: color-mix(in srgb, var(--down) 88%, var(--ink));
     }
@@ -103,8 +108,8 @@
     color: var(--on-brass);
     font-weight: var(--weight-semibold);
 
-    &:hover:not(:disabled),
-    &:active:not(:disabled) {
+    &:hover:not(:disabled, [aria-disabled='true']),
+    &:active:not(:disabled, [aria-disabled='true']) {
       background: color-mix(in srgb, var(--brass-fill) 88%, var(--on-brass));
       border-color: color-mix(in srgb, var(--brass-fill) 88%, var(--on-brass));
     }
@@ -117,7 +122,7 @@
     background: transparent;
     color: var(--ink-2);
 
-    &:hover:not(:disabled) {
+    &:hover:not(:disabled, [aria-disabled='true']) {
       border-color: transparent;
       background: var(--sunk);
       color: var(--ink);
@@ -136,7 +141,7 @@
     background: none;
     color: var(--accent);
 
-    &:hover:not(:disabled) {
+    &:hover:not(:disabled, [aria-disabled='true']) {
       text-decoration: underline;
     }
   }
@@ -179,8 +184,8 @@
       flex: none;
       display: inline-grid;
       place-items: center;
-      width: 15px;
-      height: 15px;
+      width: 16px;
+      height: 16px;
       border-radius: 50%;
       background: var(--down);
       color: var(--raise);
@@ -499,6 +504,11 @@ select.input {
   .btn.btn-icon {
     width: var(--touch-min);
   }
+
+  // 16px text stops iOS zooming into a field on focus, on tablets too.
+  .input {
+    font-size: var(--text-lg);
+  }
 }
 
 @include bp.coarse {
@@ -508,9 +518,13 @@ select.input {
 @include bp.phone {
   @include touch-targets;
 
-  // 16px text stops iOS Safari zooming into a field on focus.
-  .input {
-    font-size: var(--text-lg);
+  // A label longer than its room wraps: Greek runs longer than English.
+  .btn {
+    flex-shrink: 0;
+    max-width: 100%;
+    line-height: 1.2;
+    text-align: center;
+    white-space: normal;
   }
 
   // Page header actions on phones: the primary takes the whole row, the

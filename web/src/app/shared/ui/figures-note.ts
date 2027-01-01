@@ -11,6 +11,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { type StrategyFigures, earlyWords, figuresLabel, staleWords } from '../strategy-figures';
 import { StatusPill } from './status-pill';
 import { ValueText } from './value-text';
+import { WholeFigures } from './whole-figures';
 
 /**
  * The line under a strategy's figures: "Paper, Aug 1, 2026 to Sep 25, 2026",
@@ -22,7 +23,7 @@ import { ValueText } from './value-text';
 @Component({
   selector: 'app-figures-note',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusPill, TranslatePipe],
+  imports: [StatusPill, TranslatePipe, WholeFigures],
   template: `
     @let f = figures();
     @if (f?.unavailable) {
@@ -32,7 +33,7 @@ import { ValueText } from './value-text';
       }
     } @else {
       @if (label(); as l) {
-        <span class="label">{{ l }}</span>
+        <app-whole-figures class="label" [text]="l" />
       }
       @if (stale(); as s) {
         <app-status-pill status="stale" [label]="s" />

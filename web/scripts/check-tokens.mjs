@@ -1,6 +1,6 @@
 // Fails when a page draws with its own numbers instead of the design tokens
 // in src/styles/_tokens.scss (REQ-UX-DS-1), or when text can be smaller than
-// 11 px (REQ-UX-DS-5, DESIGN.md The Eleven Pixel Floor Rule), or when a number
+// 12 px (REQ-UX-DS-5, DESIGN.md The Twelve Pixel Floor Rule), or when a number
 // other than the headline figure is set in the condensed face. Reads the
 // styles in .scss files and in components, the SVG in templates and the
 // canvas options in .ts files. Also when a button takes a variant of `.btn`
@@ -22,7 +22,7 @@ const ROOTS = ['src/app', 'src/styles'];
 const TOKENS = 'src/styles/_tokens.scss';
 const SKIP_DIRS = new Set(['generated']);
 /** The smallest text, in px. */
-const FLOOR = 11;
+const FLOOR = 12;
 /** The smallest relative size that needs no floor of its own. */
 const EM_FLOOR = 0.85;
 

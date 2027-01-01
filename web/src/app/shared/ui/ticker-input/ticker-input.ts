@@ -30,6 +30,7 @@ import {
   splitTickers,
   takeTyped,
 } from './ticker-parse';
+import { BusyButton } from '../busy-button';
 
 /** Suggestions asked for while typing. */
 export const SUGGEST_LIMIT = 8;
@@ -61,7 +62,7 @@ type SaveMode = 'new' | 'existing';
 @Component({
   selector: 'app-ticker-input',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TickerSourcePicker, TranslatePipe],
+  imports: [BusyButton, TickerSourcePicker, TranslatePipe],
   styleUrl: './ticker-input.scss',
   host: { '[class.has-error]': '!!error()' },
   template: `
@@ -85,7 +86,7 @@ type SaveMode = 'new' | 'existing';
                 [disabled]="disabled()"
                 (click)="remove(t)"
               >
-                <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true">
+                <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
                   <path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.5" />
                 </svg>
               </button>
@@ -108,7 +109,7 @@ type SaveMode = 'new' | 'existing';
                 [attr.aria-label]="'Remove {ticker}, not found' | t: { ticker: t }"
                 (click)="dropUnknown(t)"
               >
-                <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true">
+                <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
                   <path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.5" />
                 </svg>
               </button>
@@ -212,7 +213,7 @@ type SaveMode = 'new' | 'existing';
         }
       </div>
 
-      @if (hint(); as h) {
+      @if (hintText(); as h) {
         <p class="hint" [id]="ids().hint">{{ h | t }}</p>
       }
       @if (error(); as e) {
@@ -322,8 +323,8 @@ type SaveMode = 'new' | 'existing';
             <button
               type="submit"
               class="btn btn-compact btn-primary"
-              [disabled]="saving() || (saveMode() === 'new' ? !saveName().trim() : !saveTarget())"
-              [attr.aria-busy]="saving()"
+              [disabled]="saveMode() === 'new' ? !saveName().trim() : !saveTarget()"
+              [appBusy]="saving()"
             >
               {{
                 saving()
@@ -438,11 +439,16 @@ export class TickerInput {
   protected readonly describedBy = computed(() => {
     const ids = this.ids();
     const parts = [];
-    if (this.hint()) parts.push(ids.hint);
+    if (this.hintText()) parts.push(ids.hint);
     if (this.error()) parts.push(ids.error);
     if (this.maxNote()) parts.push(ids.max);
     return parts.join(' ') || null;
   });
+
+  /** What the short placeholder has no room for, under the field. */
+  protected readonly hintText = computed(
+    () => this.hint() ?? (this.single() || this.error() ? null : msg('You can also paste a list.')),
+  );
 
   protected readonly placeholderText = computed(() => {
     const p = this.placeholder();
@@ -450,7 +456,7 @@ export class TickerInput {
     if (this.single()) {
       return this.value().length ? t('Type to replace') : t('Ticker or name, e.g. AAPL');
     }
-    return t('Ticker or name, or paste a list');
+    return t('Ticker or name');
   });
 
   /** A search for the current text has answered. */

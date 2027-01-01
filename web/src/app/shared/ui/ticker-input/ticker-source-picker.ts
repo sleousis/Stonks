@@ -25,6 +25,7 @@ import { Sheet } from '../sheet';
 import { EmptyState, ErrorState, LoadingState } from '../states';
 import { countLabel } from './ticker-parse';
 import { PermissionNote } from '../permission-note';
+import { BusyButton } from '../busy-button';
 
 export type SourceKind = 'lists' | 'index' | 'universe';
 
@@ -66,6 +67,7 @@ const POPULAR = ['sp500', 'gspc', 'nasdaq100', 'ndx', 'dow30', 'dji'];
   selector: 'app-ticker-source-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     PermissionNote,
     Sheet,
     PageTabs,
@@ -267,8 +269,8 @@ const POPULAR = ['sp500', 'gspc', 'nasdaq100', 'ndx', 'dow30', 'dji'];
           <button
             type="submit"
             class="btn btn-primary"
-            [disabled]="!chosen() || busy() || (chosen()!.fetches && !canFetch())"
-            [attr.aria-busy]="busy()"
+            [disabled]="!chosen() || (chosen()!.fetches && !canFetch())"
+            [appBusy]="busy()"
           >
             @if (busy()) {
               {{ chosen()?.fetches ? ('Fetching' | t) : ('Reading' | t) }}

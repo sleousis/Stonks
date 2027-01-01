@@ -12,6 +12,7 @@ import { ApiError } from '../../core/http/api-error';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
+import { BusyButton } from './busy-button';
 
 /** Save a blob as a file through a temporary link (no new tab, no artifact viewer). */
 export function saveFile(doc: Document, file: CsvFile): void {
@@ -35,15 +36,14 @@ export function saveFile(doc: Document, file: CsvFile): void {
  */
 @Component({
   selector: 'app-export-button',
-  imports: [TranslatePipe],
+  imports: [BusyButton, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <button
       type="button"
       class="btn"
       [class.btn-tertiary]="ghost()"
-      [disabled]="busy()"
-      [attr.aria-busy]="busy()"
+      [appBusy]="busy()"
       (click)="download()"
     >
       <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">

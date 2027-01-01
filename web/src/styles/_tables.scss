@@ -6,7 +6,7 @@
 .table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--text-md);
+  font-size: var(--text-cell);
 
   th,
   td {
@@ -50,7 +50,10 @@
 // page. Wrap the table: <div class="table-scroll" tabindex="0" role="region"
 // aria-label="Holdings">. Prefer app-data-table, which turns rows into
 // cards on phones; this is for small hand-built tables.
+// It holds its visually hidden words too: without a position of its own they
+// leave the box and widen the page.
 .table-scroll {
+  position: relative;
   max-width: 100%;
   overflow-x: auto;
   overscroll-behavior-x: contain;

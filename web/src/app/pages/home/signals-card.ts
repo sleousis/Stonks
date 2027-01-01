@@ -386,6 +386,7 @@ function weekdayOf(at: string | number, now: number): string | null {
     }
     .head-links {
       display: inline-flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: var(--space-3);
     }

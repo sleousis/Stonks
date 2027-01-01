@@ -55,7 +55,7 @@
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--text-md);
+  font-size: var(--text-cell);
 }
 
 th,
@@ -422,7 +422,7 @@ tbody tr.detail-row:hover > td {
     grid-column: 1 / -1;
 
     dd {
-      max-width: 68ch;
+      max-width: var(--measure);
       font-size: var(--text-body);
       white-space: pre-line;
     }
@@ -490,7 +490,7 @@ dd.num {
 
 // Every measure is zero: one neutral line with the page's reason.
 .zero-note {
-  max-width: 68ch;
+  max-width: var(--measure);
   margin: var(--space-2) 0;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--r-sheet);
@@ -509,7 +509,8 @@ dd.num {
 .tag {
   display: inline-flex;
   align-items: center;
-  height: 22px;
+  max-width: 100%;
+  min-height: 22px;
   padding: 0 6px;
   border: 1px solid var(--rule-control);
   border-radius: var(--r-tag);
@@ -638,7 +639,7 @@ tr.skeleton td {
       padding: 0;
       border: 0;
       color: var(--ink-2);
-      font-size: var(--text-sm);
+      font-size: var(--text-cell);
       text-align: left;
       white-space: normal;
       overflow-wrap: anywhere;

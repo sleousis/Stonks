@@ -5,6 +5,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ModeStamp } from './mode-stamp';
 import { Sheet, TypedConfirm, typedMatches } from './sheet';
 import { SideTag } from './side-tag';
+import { WholeFigures } from './whole-figures';
 
 /**
  * Renders ConfirmService requests in a modal sheet. Mounted once, in the
@@ -14,7 +15,7 @@ import { SideTag } from './side-tag';
 @Component({
   selector: 'app-confirm-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet, TypedConfirm, SideTag, ModeStamp, TranslatePipe],
+  imports: [Sheet, TypedConfirm, SideTag, ModeStamp, WholeFigures, TranslatePipe],
   template: `
     <app-sheet
       [open]="!!request()"
@@ -50,7 +51,7 @@ import { SideTag } from './side-tag';
                       [class.ticket-text]="line.text"
                       [attr.title]="line.title ?? null"
                     >
-                      {{ line.value }}
+                      <app-whole-figures [text]="line.value" />
                     </dd>
                   </div>
                 }
