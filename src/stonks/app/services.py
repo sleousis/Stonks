@@ -28,6 +28,7 @@ from stonks.app.calendar_push import CalendarPushService
 from stonks.app.calendars import CalendarService
 from stonks.app.catalog import CatalogService, LabCatalogSource, StrategySource
 from stonks.app.charts import ChartFetchService
+from stonks.app.company import CompanyService
 from stonks.app.connections import ConnectionsAppService
 from stonks.app.context import AppContext
 from stonks.app.degraded import DegradedService
@@ -388,6 +389,8 @@ class Services:
     calendar_push: CalendarPushService
     #: The instrument page's facts next to the chart (REQ-UNIV-MKT-9).
     instrument: InstrumentService
+    #: A company's accounts, insider trades, analysts and holders (REQ-UNIV-MKT-14).
+    company: CompanyService
     #: Moves, exchanges, index charts and headlines on Today (REQ-UX-TODAY-12).
     today_markets: TodayMarketsService
     #: Quarters, last twelve months and ratios from SEC filings (REQ-LEAD-HIST-12).
@@ -617,6 +620,7 @@ class Services:
             calendar_feeds=calendar_feeds,
             calendar_push=calendar_push,
             instrument=InstrumentService(context, universe_filter=universes.access.visible_ids),
+            company=CompanyService(context),
             today_markets=TodayMarketsService(context),
             filed_accounts=FiledAccountsService(context),
             filing_text=FilingTextService(context),

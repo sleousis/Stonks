@@ -263,6 +263,7 @@ GROUP_CATEGORIES: dict[str, str] = {
     "universes": "universes",
     "factors": "factors",
     "calendars": "calendars",
+    "company": "company",
     "screener": "screener",
 }
 
@@ -286,6 +287,9 @@ DERIVED_ABOUT: dict[str, str] = {
     " a factor formula",
     "calendars": "calendars, read only: earnings, dividends, economic releases, news and"
     " earnings warnings",
+    "company": "one company's stored figures, read only: its accounts (income statement,"
+    " balance sheet, cash flow), insider trades, analyst ratings and estimates, and largest"
+    " holders, also as known on a past day",
     "system": "how Stonks is running, read only: health, the schedule, data loads and"
     " backfill, quarantined prices, statement flags and trading runs",
 }
@@ -793,6 +797,10 @@ LABELS: dict[str, str] = {
     "search_instruments": "Search tickers",
     "list_listings": "List what was listed on a day",
     "get_bars": "Read prices",
+    "get_company_statements": "Read company accounts",
+    "get_company_insiders": "Read insider trades",
+    "get_company_analysts": "Read analyst ratings and estimates",
+    "get_company_holders": "Read the largest holders",
     "get_filed_accounts": "Read accounts from SEC filings",
     "get_filing_text": "Read an SEC filing",
     "get_coverage": "Check data coverage",

@@ -12,6 +12,19 @@ from stonks.api.mounts import Mount
 from stonks.api.routers._jobs_common import JOB_CREATED, accepted
 from stonks.api.safe_json import SafeJSONRoute
 from stonks.api.slow_reads import bounded
+from stonks.app.company import (
+    DEFAULT_PERIODS,
+    DEFAULT_ROWS,
+    MAX_PERIODS,
+    MAX_ROWS,
+    CompanyAnalysts,
+    CompanyHolders,
+    CompanyInsiders,
+    CompanyStatements,
+    Frequency,
+    HolderKind,
+    StatementKind,
+)
 from stonks.app.filed_accounts import (
     DEFAULT_QUARTERS,
     DEFAULT_YEARS,
@@ -49,6 +62,13 @@ router = APIRouter(
     responses=PROBLEM_RESPONSES,
 )
 
+CompanyTicker = Annotated[str, Path(max_length=40, description="instrument id, e.g. AAPL.US")]
+KnownOn = Annotated[
+    date | None,
+    Query(
+        description="Answer with what was known on this day (P12). Default: everything stored now."
+    ),
+]
 IndexId = Annotated[str, Path(max_length=64, pattern=r"^[a-z0-9][a-z0-9_]{0,63}$")]
 
 
@@ -135,6 +155,37 @@ def get_instrument_overview(
 
 
 @router.get(
+    "/instruments/{ticker}/statements",
+    response_model=CompanyStatements,
+    operation_id="getCompanyStatements",
+)
+def get_company_statements(
+    ticker: CompanyTicker,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    statement: StatementKind = "income_statement",
+    frequency: Annotated[Frequency, Query(description="A: years, Q: quarters")] = "A",
+    lines: Annotated[
+        Literal["main", "all"], Query(description="the main lines, or every line stored")
+    ] = "main",
+    limit: Annotated[int, Query(ge=1, le=MAX_PERIODS)] = DEFAULT_PERIODS,
+    as_of: KnownOn = None,
+) -> CompanyStatements:
+    """One financial statement of a company, newest period first, with the
+    source and filing of every figure. On a past day a later restatement is
+    not in it (REQ-UNIV-MKT-14)."""
+    return services.company.statements(
+        principal,
+        ticker,
+        statement=statement,
+        frequency=frequency,
+        lines=lines,
+        limit=limit,
+        as_of=as_of,
+    )
+
+
+@router.get(
     "/instruments/{ticker}/filed-accounts",
     response_model=CompanyFiledAccounts,
     operation_id="getFiledAccounts",
@@ -205,6 +256,56 @@ def get_filing_text(
         limit=limit,
         as_of=as_of,
     )
+
+
+@router.get(
+    "/instruments/{ticker}/insiders",
+    response_model=CompanyInsiders,
+    operation_id="getCompanyInsiders",
+)
+def get_company_insiders(
+    ticker: CompanyTicker,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    limit: Annotated[int, Query(ge=1, le=MAX_ROWS)] = DEFAULT_ROWS,
+    as_of: KnownOn = None,
+) -> CompanyInsiders:
+    """What the company's officers, directors and large owners bought and
+    sold, newest first, with the last 90 days summed. On a past day a trade
+    counts from its report, not from the trade."""
+    return services.company.insiders(principal, ticker, limit=limit, as_of=as_of)
+
+
+@router.get(
+    "/instruments/{ticker}/analysts",
+    response_model=CompanyAnalysts,
+    operation_id="getCompanyAnalysts",
+)
+def get_company_analysts(
+    ticker: CompanyTicker, services: ServicesDep, principal: PrincipalDep, as_of: KnownOn = None
+) -> CompanyAnalysts:
+    """Analyst ratings with the average price target, and the estimates of
+    the coming periods, each with the day Stonks saw it."""
+    return services.company.analysts(principal, ticker, as_of=as_of)
+
+
+@router.get(
+    "/instruments/{ticker}/holders",
+    response_model=CompanyHolders,
+    operation_id="getCompanyHolders",
+)
+def get_company_holders(
+    ticker: CompanyTicker,
+    services: ServicesDep,
+    principal: PrincipalDep,
+    kind: Annotated[HolderKind | None, Query(description="Default: both.")] = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_ROWS)] = DEFAULT_ROWS,
+    as_of: KnownOn = None,
+) -> CompanyHolders:
+    """The largest institutions and funds that hold the shares, by share of
+    the company, each with the period end it reported. On a past day a
+    report counts from when it was due to be public."""
+    return services.company.holders(principal, ticker, kind=kind, limit=limit, as_of=as_of)
 
 
 @router.get("/indices", response_model=list[IndexView], operation_id="listIndices")
