@@ -159,6 +159,8 @@ def test_a_trader_writes_a_rule_strategy_tests_it_and_runs_it_in_the_lab(browse,
     # Test: a backtest on three tickers. No tickers is refused first.
     page.get_by_role("tab", name=re.compile(r"Test")).click()
     test = page.locator("app-draft-test")
+    # The quick test is the main one: the rest folds under it (U-18).
+    test.locator("details.others > summary").click()
     # The starter set of funds fills the field once it loads: clear it.
     clear = test.get_by_role("button", name="Clear all")
     expect(clear).to_be_visible()
@@ -220,6 +222,9 @@ def test_a_trader_writes_a_rule_strategy_tests_it_and_runs_it_in_the_lab(browse,
     # Ship: put it on trial; the strategy page sends you back to the draft to test.
     page.get_by_role("tab", name=re.compile(r"Ship")).click()
     ship = page.locator("app-draft-ship")
+    # What the newest test said stands above the button (U-18).
+    expect(ship.locator(".stand")).to_be_visible()
+    v.check_page("studio-ship")
     ship.get_by_role("button", name="Put on trial").click()
     dialog = page.get_by_role("dialog")
     expect(dialog).to_contain_text("Everyone on this install will see")

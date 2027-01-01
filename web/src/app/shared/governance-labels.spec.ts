@@ -64,7 +64,7 @@ describe('governance labels', () => {
       'Approve each trade',
       'Automatic',
     ]);
-    expect(LIFECYCLE.live.done('X')).toBe('X is approved. People can follow it.');
+    expect(LIFECYCLE.live.done('X')).toBe('X is approved. It trades for the people who follow it.');
   });
 
   it('Studio uses them for every lifecycle step', () => {

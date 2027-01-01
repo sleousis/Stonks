@@ -27,7 +27,7 @@ import { SubscriptionsService, type SubscriptionView } from '../../api/subscript
 import { isoDay } from '../../core/format/format';
 import { mapSettledLimit } from '../../core/http/map-limit';
 import { SessionService } from '../../core/auth/session.service';
-import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
+import { PortfolioContextService, liveIn } from '../../core/portfolio/portfolio-context.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
 import { liveReads } from '../../shared/live-reads';
 import { modeLabel, statusWord } from '../../shared/governance-labels';
@@ -138,6 +138,7 @@ export function withPerformance(
       following: null,
       decision: decisionOf({
         status: s.status,
+        approved_by_override: s.approved_by_override,
         golive_passed: c?.golive_passed ?? null,
         survival_passed: c?.survival_passed ?? null,
         survival_total: c?.survival_total ?? null,
@@ -483,7 +484,8 @@ export class StrategiesPage {
     return followingByStrategy(
       subs,
       this.portfolioCtx.selectedId(),
-      (id) => portfolios.find((p) => p.id === id)?.trading === 'live',
+      // A portfolio the list cannot speak for never reads as paper.
+      (id) => liveIn(portfolios, id) ?? true,
     );
   });
 

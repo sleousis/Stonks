@@ -9,7 +9,7 @@ import {
   listAssistantTaskRuns,
   pauseAssistantTasks,
   runAssistantTask,
-} from './generated/sdk.gen';
+} from './generated/sdk/assistant.gen';
 import type { TaskWrite } from './models';
 
 /** Your repeated questions for the assistant, and how their runs ended. */

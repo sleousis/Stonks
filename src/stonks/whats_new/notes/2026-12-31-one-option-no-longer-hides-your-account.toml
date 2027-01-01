@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/portfolios"
+
+[title]
+en = "One option at Alpaca no longer hides your whole account"
+el = "Ένα δικαίωμα στην Alpaca δεν κρύβει πια όλο τον λογαριασμό σας"
+
+[body]
+en = "If your Alpaca account held an option or a preferred share, Stonks could not read the account at all. It now reads the rest and never trades that holding. Without a price for it, some new purchases can still wait, but sales go out."
+el = "Αν ο λογαριασμός σας στην Alpaca είχε ένα δικαίωμα προαίρεσης ή μια προνομιούχα μετοχή, το Stonks δεν μπορούσε να τον διαβάσει καθόλου. Τώρα διαβάζει τα υπόλοιπα και δεν αγγίζει αυτή τη θέση. Χωρίς τιμή για αυτήν, κάποιες νέες αγορές μπορεί να περιμένουν, αλλά οι πωλήσεις φεύγουν."

@@ -5,14 +5,12 @@ import {
   getBackupResult,
   getRestoreResult,
   listBackups,
-  listQuarantinedBars,
-  listQualityDays,
-  listStatementFlags,
   restoreBackup,
-  reviewStatementFlag,
   startBackup,
   verifyBackup,
-} from './generated/sdk.gen';
+} from './generated/sdk/backups.gen';
+import { listQuarantinedBars, listQualityDays } from './generated/sdk/data-rules.gen';
+import { listStatementFlags, reviewStatementFlag } from './generated/sdk/statements.gen';
 import type {
   ListQuarantinedBarsData,
   ListStatementFlagsData,

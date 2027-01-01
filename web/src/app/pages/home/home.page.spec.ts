@@ -208,6 +208,26 @@ describe('HomePage', () => {
     controller.expectNone('/api/portfolio/totals');
   });
 
+  it('never calls real money paper while the portfolio list could not be read', async () => {
+    await signIn(TRADER);
+    const fixture = TestBed.createComponent(HomePage);
+    fixture.detectChanges();
+    (await nextRequest(controller, '/api/portfolios')).flush(problem(503, 'state_busy'), {
+      status: 503,
+      statusText: 'Unavailable',
+    });
+    (await nextRequest(controller, '/api/portfolio')).flush({ ...PORTFOLIO, live: true });
+    (await nextRequest(controller, '/api/pnl')).flush(PNL);
+    await flushCommon();
+    await flushPersonal();
+    await flushTape();
+    await tick();
+    fixture.detectChanges();
+    const said = fixture.nativeElement.querySelector('.standfirst')?.textContent;
+    expect(said).toContain('your live portfolio fell 1.60%.');
+    expect(said).not.toContain('paper');
+  });
+
   it('shows admins their own portfolio first, with the totals across traders below (M3)', async () => {
     await signIn(ADMIN);
     const fixture = TestBed.createComponent(HomePage);

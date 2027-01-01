@@ -7,7 +7,7 @@ import {
   listSubscriptions,
   subscribe,
   updateSubscription,
-} from './generated/sdk.gen';
+} from './generated/sdk/subscriptions.gen';
 import type { FollowNotes, SubscribeRequest, SubscriptionUpdate, SubscriptionView } from './models';
 
 /*

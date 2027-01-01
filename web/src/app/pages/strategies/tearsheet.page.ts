@@ -14,7 +14,7 @@ import type { ShadowDecisionView, StatusChangeView } from '../../api/models';
 import { StrategiesService } from '../../api/strategies.service';
 import { formatDate, formatDateTime } from '../../core/format/format';
 import { traderChecks } from '../../shared/golive-checks';
-import { statusWord } from '../../shared/governance-labels';
+import { statusWord, strategyStatusWord } from '../../shared/governance-labels';
 import { splitMetrics } from '../../shared/metrics';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
 import { PrintService } from '../../shared/print.service';
@@ -92,7 +92,7 @@ export class TearsheetPage {
     this.shown() ? strategyKindName(this.shown()!.strategy.class_path) : '',
   );
   protected readonly statusWord = computed(() =>
-    this.shown() ? statusWord(this.shown()!.strategy.status) : '',
+    this.shown() ? strategyStatusWord(this.shown()!.strategy) : '',
   );
   protected readonly tiles = computed(() => {
     const sheet = this.shown();

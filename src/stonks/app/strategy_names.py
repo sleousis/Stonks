@@ -28,6 +28,9 @@ from stonks.starter import starter_info
 #: the same as the console's ``STATUS_WORDS``. "Live" is never a strategy
 #: word: it means real money at a broker, a portfolio's stage.
 STATUS_LABELS: dict[str, str] = {"shadow": "On trial", "active": "Approved", "retired": "Retired"}
+#: An approved strategy that went in without a passing approval check has its
+#: own word, so "Approved" always means that it passed (U-14).
+OVERRIDE_LABEL = "Approved by override"
 
 #: The longest strategy name shown. Names other people write are untrusted
 #: text (REQ-STRAT-SEC-10): one line, no hidden characters, capped.
@@ -66,9 +69,31 @@ _ACRONYMS = {
 _NAME_HELP = "The strategy's plain title (a starter's), or null: the console names it from the id."
 
 
-def status_label(status: str | None) -> str | None:
-    """The word people read for a status code, or ``None`` for an unknown one."""
+def status_label(status: str | None, *, override: bool = False) -> str | None:
+    """The word people read for a status code, or ``None`` for an unknown
+    one. ``override`` names an approval without a passing check."""
+    if override and status == "active":
+        return OVERRIDE_LABEL
     return STATUS_LABELS.get(status or "")
+
+
+def approved_by_override(state: Any, strategy_ids: Iterable[str]) -> set[str]:
+    """Those of ``strategy_ids`` that are approved now and whose approval was
+    an override of the approval check, by the status log."""
+    ids = sorted({i for i in strategy_ids if i})
+    if not ids:
+        return set()
+    marks = ",".join("?" * len(ids))
+    return {
+        str(r["strategy_id"])
+        for r in state.sql(
+            "SELECT c.strategy_id FROM status_changes c JOIN strategies s"
+            " ON s.id = c.strategy_id AND s.status = 'active'"
+            " WHERE c.override = 1 AND c.id IN (SELECT MAX(id) FROM status_changes"
+            f" WHERE kind = 'status' AND strategy_id IN ({marks}) GROUP BY strategy_id)",
+            ids,
+        )
+    }
 
 
 def strategy_title(strategy_id: str | None) -> str | None:

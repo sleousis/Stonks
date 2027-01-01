@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/orders"
+
+[title]
+en = "Approvals says when your suggested orders did not load"
+el = "Οι Εγκρίσεις λένε πότε δεν φορτώθηκαν οι προτεινόμενες εντολές"
+
+[body]
+en = "When Stonks could not read your suggested orders, the page said that nothing waits for you. It now says that they did not load and lets you try again. The number in the menu stays as it was."
+el = "Όταν το Stonks δεν μπορούσε να διαβάσει τις προτεινόμενες εντολές σας, η σελίδα έλεγε ότι δεν σας περιμένει τίποτα. Τώρα λέει ότι δεν φορτώθηκαν και μπορείτε να δοκιμάσετε ξανά. Ο αριθμός στο μενού μένει όπως ήταν."

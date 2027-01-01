@@ -20,7 +20,7 @@ import {
   percentText,
   queuedText,
   stepLine,
-} from '../shared/progress-words';
+} from '../shared/job-words';
 import { t } from '../core/i18n/translate';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 

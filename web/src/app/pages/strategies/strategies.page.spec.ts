@@ -29,7 +29,7 @@ function strategy(id: string, status: StrategySummary['status'], cls: string): S
 }
 
 const ALL: StrategySummary[] = [
-  strategy('momentum-v3', 'active', 'MomentumStrategy'),
+  { ...strategy('momentum-v3', 'active', 'MomentumStrategy'), approved_by_override: true },
   strategy('buyhold-spy', 'shadow', 'BuyAndHoldStrategy'),
   strategy('momentum-v1', 'retired', 'MomentumStrategy'),
 ];
@@ -140,6 +140,7 @@ describe('StrategiesPage', () => {
 
   beforeEach(() => {
     canLab = true;
+    subs = SUBS;
     TestBed.configureTestingModule({
       imports: [StrategiesPage],
       providers: [...provideApi(), provideHttpClientTesting(), provideRouter([])],
@@ -158,6 +159,7 @@ describe('StrategiesPage', () => {
   /** Paper summaries answer on their own; `paperFails` makes them fail. */
   let paperFails = false;
   let summaries = PAPER;
+  let subs: object[] = SUBS;
   async function settle(): Promise<void> {
     for (let i = 0; i < 4; i++) {
       await tick(5);
@@ -171,7 +173,7 @@ describe('StrategiesPage', () => {
           req.flush(page(summaries));
         }
       }
-      for (const req of controller.match(isSubs)) req.flush(page(SUBS));
+      for (const req of controller.match(isSubs)) req.flush(page(subs));
       for (const req of controller.match(isBoard)) req.flush(BOARD);
       for (const req of controller.match(isCurve)) {
         req.flush(curve(req.request.url.split('/').at(-2)!));
@@ -487,8 +489,8 @@ describe('StrategiesPage', () => {
     expect(row('momentum-v3').querySelectorAll('app-status-pill').length).toBe(1);
     // Approved without a passing check: a quiet tag, never an orange warning (F15).
     expect(row('momentum-v3').textContent).toContain('Approved');
-    // The override is a governance signal: a short muted tag next to the one pill.
-    expect(row('momentum-v3').textContent).toContain('by override');
+    // An override has its own word, so Approved always means it passed (U-14).
+    expect(row('momentum-v3').textContent).toContain('Approved by override');
     expect(row('momentum-v3').querySelector('[data-tone="warn"]')).toBeNull();
     expect(auditTable(el)).toEqual([]);
     expect(row('buyhold-spy').textContent).toContain('Needs more data');
@@ -528,6 +530,16 @@ describe('StrategiesPage', () => {
       tr.textContent?.includes('momentum-v3'),
     )!;
     expect(row.querySelector('.following')?.textContent).toContain('Paused');
+  });
+
+  it('never stamps an automatic follow PAPER while the portfolio list has not answered', async () => {
+    subs = [{ ...SUBS[0], mode: 'auto', portfolio_id: 'pf_real' }];
+    (await nextRequest(controller, '/api/strategies')).flush(page(ALL));
+    await settle();
+    const row = Array.from(el.querySelectorAll('tbody tr')).find((tr) =>
+      tr.textContent?.includes('momentum-v3'),
+    )!;
+    expect(row.querySelector('app-mode-stamp')?.textContent).toContain('LIVE');
   });
 
   it('filters by search text in the browser and explains no matches', async () => {
@@ -575,7 +587,13 @@ describe('StrategiesPage', () => {
     const pills = [...el.querySelectorAll('app-status-pill')].map((p) => p.textContent?.trim());
     expect(pills.length).toBeGreaterThan(0);
     for (const pill of pills) {
-      expect(['Approved', 'Needs more data', 'Ready to approve', 'Retired']).toContain(pill);
+      expect([
+        'Approved',
+        'Approved by override',
+        'Needs more data',
+        'Ready to approve',
+        'Retired',
+      ]).toContain(pill);
     }
     expect(el.textContent).not.toMatch(/shadow|promot|regist|\bLive\b/);
   });

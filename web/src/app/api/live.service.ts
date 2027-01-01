@@ -1,13 +1,13 @@
 import { Injectable } from '@angular/core';
 
 import { unwrap } from './api-call';
+import { getBrokerGateways } from './generated/sdk/brokers.gen';
 import {
   checkLiveOrders,
   chooseLiveStops,
   confirmLiveDowntime,
   demoteLiveStage,
   getAccountProfile,
-  getBrokerGateways,
   getLiveAllocation,
   getLiveCapabilities,
   getLiveDowntime,
@@ -16,7 +16,6 @@ import {
   getLivePath,
   getLiveRecord,
   getLiveRules,
-  listReconcileReports,
   getLiveStage,
   getLiveStops,
   getOptionDocuments,
@@ -29,7 +28,8 @@ import {
   setOptionsApproval,
   startOptionRealRun,
   tickLivePathStep,
-} from './generated/sdk.gen';
+} from './generated/sdk/live.gen';
+import { listReconcileReports } from './generated/sdk/reconcile.gen';
 import type {
   AccountProfileBody,
   AccountProfileView,
@@ -61,11 +61,9 @@ export class LiveService {
     return unwrap(setLiveAllocation({ path: { portfolio_id: portfolioId }, body }));
   }
 
-  /** The account profile, or null while none is set (the API answers 404). */
-  async profile(portfolioId: string): Promise<AccountProfileView | null> {
-    const result = await getAccountProfile({ path: { portfolio_id: portfolioId } });
-    if (result.error !== undefined && result.response?.status === 404) return null;
-    return unwrap(Promise.resolve(result));
+  /** The account profile, or null while none is set. */
+  profile(portfolioId: string): Promise<AccountProfileView | null> {
+    return unwrap(getAccountProfile({ path: { portfolio_id: portfolioId } }));
   }
 
   setProfile(portfolioId: string, body: AccountProfileBody) {
