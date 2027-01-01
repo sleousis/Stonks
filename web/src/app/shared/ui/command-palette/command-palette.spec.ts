@@ -139,7 +139,7 @@ describe('CommandPalette', () => {
   it('finds a page by Greek words without accents, and by its English name (REQ-UX-NAV-14)', async () => {
     TestBed.inject(CommandRegistry).register([
       {
-        id: 'page.alerts',
+        id: 'page./notifications/price-alerts',
         label: 'Price alerts',
         group: 'Pages',
         keywords: ['notifications'],
