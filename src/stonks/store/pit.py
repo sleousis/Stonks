@@ -95,6 +95,10 @@ WHOLE_LAKE: None = None
 #: Days a share count stays hidden after the period date it carries: a
 #: quarterly count is published with the 10-Q, up to about 45 days later.
 SHARE_COUNT_LAG_DAYS = 45
+#: Days a holder's row stays hidden after the period end it carries: a
+#: manager's quarterly report is due 45 days after the quarter, a fund's
+#: holdings are public 60 days after it.
+HOLDER_LAG_DAYS: Mapping[str, int] = {"institution": 45, "fund": 60}
 _HISTORY_START = datetime(1900, 1, 1)
 _HISTORY_END = datetime(2200, 1, 1)
 
@@ -252,9 +256,12 @@ _READERS: Mapping[str, str] = {
     "get_filed_facts": "get_filed_facts",
     "get_european_facts": "get_european_facts",
     "statement_sources": "get_statement_versions",
+    "statement_with_sources": "get_statement_versions",
     "get_earnings_calendar": "get_earnings_calendar",
     "get_earnings_calendar_as_known": "get_earnings_calendar_as_of",
     "get_analyst_forecasts": "get_analyst_forecast_versions",
+    "get_analyst_ratings": "get_analyst_ratings",
+    "get_institutional_holders": "get_institutional_holders",
     "members_as_of": "members_between",
     "members_between": "members_between",
     "get_universe_membership": "get_universe_membership",
@@ -516,8 +523,6 @@ class PointInTimeLake:
         """The vendor's rows known at the decision with the SEC's figures as
         filed in place of its values (REQ-LEAD-HIST-12), and, ``with_sources``,
         where each value came from."""
-        from stonks.store.statement_sources import overlay_sec_figures, sec_figures
-
         full = self._versions(table, ticker, 90, False)
         filing, ends, seen_at = self._cached(
             ("statement_stamps", table, ticker),
@@ -529,16 +534,8 @@ class PointInTimeLake:
         facts = self._sec_facts(ticker)
 
         def merge() -> tuple[pd.DataFrame, pd.DataFrame | None]:
-            known = known_versions(full, self._reach, pd.Series(filed))
-            grades = pd.Series(known[GRADE]) if GRADE in known.columns else None
-            picked = known.drop(columns=["available_date", GRADE], errors="ignore")
-            figures = (
-                sec_figures(facts.known(), table, picked.columns)
-                if facts is not None
-                else pd.DataFrame()
-            )
-            return overlay_sec_figures(
-                picked, figures, vendor_grades=grades, with_sources=with_sources
+            return self._merge_known(
+                table, full, pd.Series(filed), facts, with_sources=with_sources
             )
 
         if with_sources:
@@ -547,6 +544,29 @@ class PointInTimeLake:
             ("statement_known", table, ticker), self._statement_state(filed, seen_at, facts), merge
         )
         return merged.copy(), None
+
+    def _merge_known(
+        self,
+        table: str,
+        full: pd.DataFrame,
+        filed: pd.Series,
+        facts: _KnownFacts | None,
+        *,
+        with_sources: bool,
+    ) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+        """The versions of ``full`` known at the decision among the rows
+        ``filed`` allows, with the known SEC figures in place."""
+        from stonks.store.statement_sources import overlay_sec_figures, sec_figures
+
+        known = known_versions(full, self._reach, filed)
+        grades = pd.Series(known[GRADE]) if GRADE in known.columns else None
+        picked = known.drop(columns=["available_date", GRADE], errors="ignore")
+        figures = (
+            sec_figures(facts.known(), table, picked.columns)
+            if facts is not None
+            else pd.DataFrame()
+        )
+        return overlay_sec_figures(picked, figures, vendor_grades=grades, with_sources=with_sources)
 
     def _statement_state(
         self, filed: np.ndarray, seen_at: np.ndarray, facts: _KnownFacts | None
@@ -622,6 +642,20 @@ class PointInTimeLake:
         _, sources = self._merged_statement(table, ticker, with_sources=True)
         return sources if sources is not None else pd.DataFrame()
 
+    def _read_statement_with_sources(
+        self, statement: str, ticker: str, *, missing_filing_lag_days: int = 90
+    ) -> tuple[pd.DataFrame, pd.DataFrame]:
+        """``ticker``'s statement as known at the decision, newest period
+        first, and where each value came from (as :meth:`statement_sources`).
+        A row with no filing date is here too, from
+        ``missing_filing_lag_days`` after its period end."""
+        full = self._versions(statement, ticker, missing_filing_lag_days, True)
+        filed = _on_or_before(pd.Series(full["available_date"]), self._filed_by)
+        rows, sources = self._merge_known(
+            statement, full, filed, self._sec_facts(ticker), with_sources=True
+        )
+        return rows, sources if sources is not None else pd.DataFrame()
+
     def _filed(self, frame: pd.DataFrame) -> pd.Series:
         """Rows filed before the decision day whose period has ended by it:
         a filing date before the period end is bad data, so the row waits
@@ -638,15 +672,41 @@ class PointInTimeLake:
     def _read_get_cash_flow_statement(self, ticker: str) -> pd.DataFrame:
         return self._statement("cash_flow_statement", ticker)
 
-    def _read_get_analyst_forecasts(self, ticker: str) -> pd.DataFrame:
+    def _read_get_analyst_forecasts(
+        self, ticker: str, *, keep_known_at: bool = False
+    ) -> pd.DataFrame:
         """Estimates as Stonks had seen them by the decision (DuckDB 037):
         per period the newest version seen by then, and nothing before the
-        first stored version (REQ-LEAD-HIST-5)."""
+        first stored version (REQ-LEAD-HIST-5). ``keep_known_at`` keeps when
+        each was seen."""
         versions = self._cached(
             ("analyst_forecast_versions", ticker),
             lambda: self._lake.get_analyst_forecast_versions(ticker),
         )
-        return estimates_known_by(versions, self._reach)
+        return estimates_known_by(versions, self._reach, keep_known_at=keep_known_at)
+
+    def _read_get_analyst_ratings(self, ticker: str) -> pd.DataFrame:
+        """Ratings by the day Stonks saw them."""
+        return self._dated(
+            ("analyst_ratings", ticker),
+            lambda: self._lake.get_analyst_ratings(ticker),
+            "snapshot_date",
+        )
+
+    def _read_get_institutional_holders(self, ticker: str) -> pd.DataFrame:
+        """Holders whose reports were public: each row waits
+        :data:`HOLDER_LAG_DAYS` after the period end it carries."""
+        full = self._cached(
+            ("holders_of", ticker), lambda: self._lake.get_institutional_holders(ticker)
+        )
+        if full.empty:
+            return full
+        lag = pd.to_timedelta(
+            full["holder_kind"].map(HOLDER_LAG_DAYS).fillna(max(HOLDER_LAG_DAYS.values())),
+            unit="D",
+        )
+        public = pd.to_datetime(full["snapshot_date"]) + lag
+        return _rows(full, public <= pd.Timestamp(self._known))
 
     # ---- macro and dated metadata ------------------------------------------------------
 

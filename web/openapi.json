@@ -1367,6 +1367,183 @@
         "title": "AlphaBetaView",
         "type": "object"
       },
+      "AnalystEstimate": {
+        "properties": {
+          "eps_analysts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eps Analysts"
+          },
+          "eps_avg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eps Avg"
+          },
+          "eps_high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eps High"
+          },
+          "eps_low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eps Low"
+          },
+          "period": {
+            "enum": [
+              "prior_year",
+              "prior_quarter",
+              "current_quarter",
+              "next_quarter",
+              "current_year",
+              "next_year"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "revenue_analysts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Analysts"
+          },
+          "revenue_avg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Avg"
+          },
+          "revenue_high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue High"
+          },
+          "revenue_low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Low"
+          },
+          "seen_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seen At"
+          }
+        },
+        "required": [
+          "period_end",
+          "period"
+        ],
+        "title": "AnalystEstimate",
+        "type": "object"
+      },
+      "AnalystRatings": {
+        "properties": {
+          "buy": {
+            "default": 0,
+            "title": "Buy",
+            "type": "integer"
+          },
+          "hold": {
+            "default": 0,
+            "title": "Hold",
+            "type": "integer"
+          },
+          "seen_on": {
+            "format": "date",
+            "title": "Seen On",
+            "type": "string"
+          },
+          "sell": {
+            "default": 0,
+            "title": "Sell",
+            "type": "integer"
+          },
+          "strong_buy": {
+            "default": 0,
+            "title": "Strong Buy",
+            "type": "integer"
+          },
+          "strong_sell": {
+            "default": 0,
+            "title": "Strong Sell",
+            "type": "integer"
+          },
+          "target_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Price"
+          }
+        },
+        "required": [
+          "seen_on"
+        ],
+        "title": "AnalystRatings",
+        "type": "object"
+      },
       "AnnotationRequest": {
         "additionalProperties": false,
         "description": "A trade's review. Replaces what was there.",
@@ -9506,6 +9683,79 @@
         "title": "CommitRef",
         "type": "object"
       },
+      "CompanyAnalysts": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "estimates": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AnalystEstimate"
+            },
+            "title": "Estimates",
+            "type": "array"
+          },
+          "missing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "not_stored",
+                  "not_known_then",
+                  "not_a_company"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "ratings": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AnalystRatings"
+            },
+            "title": "Ratings",
+            "type": "array"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "as_of"
+        ],
+        "title": "CompanyAnalysts",
+        "type": "object"
+      },
       "CompanyFiledAccounts": {
         "properties": {
           "as_of": {
@@ -9626,6 +9876,206 @@
         "title": "CompanyFiling",
         "type": "object"
       },
+      "CompanyHolder": {
+        "properties": {
+          "change_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Pct"
+          },
+          "change_shares": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Shares"
+          },
+          "kind": {
+            "enum": [
+              "institution",
+              "fund"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "report_date": {
+            "format": "date",
+            "title": "Report Date",
+            "type": "string"
+          },
+          "shares": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shares"
+          },
+          "shares_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shares Pct"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "report_date"
+        ],
+        "title": "CompanyHolder",
+        "type": "object"
+      },
+      "CompanyHolders": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "holders": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CompanyHolder"
+            },
+            "title": "Holders",
+            "type": "array"
+          },
+          "missing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "not_stored",
+                  "not_known_then",
+                  "not_a_company"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ticker",
+          "as_of"
+        ],
+        "title": "CompanyHolders",
+        "type": "object"
+      },
+      "CompanyInsiders": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "missing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "not_stored",
+                  "not_known_then",
+                  "not_a_company"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "recent": {
+            "$ref": "#/components/schemas/InsiderSummary",
+            "default": {
+              "days": 90,
+              "purchased_value": 0.0,
+              "purchases": 0,
+              "sales": 0,
+              "sold_value": 0.0
+            }
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
+          },
+          "trades": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/InsiderTrade"
+            },
+            "title": "Trades",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ticker",
+          "as_of"
+        ],
+        "title": "CompanyInsiders",
+        "type": "object"
+      },
       "CompanyRisk": {
         "description": "One company through every way it is held, or what is left of a fund.",
         "properties": {
@@ -9704,6 +10154,79 @@
           "direct_share"
         ],
         "title": "CompanyRisk",
+        "type": "object"
+      },
+      "CompanyStatements": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "frequency": {
+            "enum": [
+              "A",
+              "Q"
+            ],
+            "title": "Frequency",
+            "type": "string"
+          },
+          "missing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "not_stored",
+                  "not_known_then",
+                  "not_a_company"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "periods": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/StatementPeriod"
+            },
+            "title": "Periods",
+            "type": "array"
+          },
+          "statement": {
+            "enum": [
+              "income_statement",
+              "balance_sheet",
+              "cash_flow_statement"
+            ],
+            "title": "Statement",
+            "type": "string"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "as_of",
+          "statement",
+          "frequency"
+        ],
+        "title": "CompanyStatements",
         "type": "object"
       },
       "ComparePoint": {
@@ -20755,6 +21278,72 @@
         "title": "FigureReading",
         "type": "object"
       },
+      "FigureSource": {
+        "description": "Where some lines of a statement came from.",
+        "properties": {
+          "accession_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accession Number"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "enum": [
+                  "as_filed",
+                  "seen_live",
+                  "loaded_later",
+                  "date_assumed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
+          },
+          "filing_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filing Date"
+          },
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "source": {
+            "enum": [
+              "sec",
+              "vendor"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "lines"
+        ],
+        "title": "FigureSource",
+        "type": "object"
+      },
       "FiledFigure": {
         "properties": {
           "currency": {
@@ -27314,6 +27903,214 @@
           "kind"
         ],
         "title": "IngestStart",
+        "type": "object"
+      },
+      "InsiderSummary": {
+        "description": "Market purchases and sales over the last ``days`` days, by trade day.",
+        "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "days": {
+            "default": 90,
+            "title": "Days",
+            "type": "integer"
+          },
+          "purchased_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 0.0,
+            "title": "Purchased Value"
+          },
+          "purchases": {
+            "default": 0,
+            "title": "Purchases",
+            "type": "integer"
+          },
+          "sales": {
+            "default": 0,
+            "title": "Sales",
+            "type": "integer"
+          },
+          "sold_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 0.0,
+            "title": "Sold Value"
+          }
+        },
+        "title": "InsiderSummary",
+        "type": "object"
+      },
+      "InsiderTrade": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "filing_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filing Date"
+          },
+          "kind": {
+            "enum": [
+              "purchase",
+              "sale",
+              "award",
+              "option_exercise",
+              "tax_payment",
+              "gift",
+              "return",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "owner_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Name"
+          },
+          "owner_relation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Relation"
+          },
+          "owner_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Title"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "shares": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shares"
+          },
+          "shares_after": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shares After"
+          },
+          "transaction_date": {
+            "format": "date",
+            "title": "Transaction Date",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "transaction_date",
+          "kind"
+        ],
+        "title": "InsiderTrade",
         "type": "object"
       },
       "InsightsTotalsView": {
@@ -70213,6 +71010,76 @@
           "undone_at"
         ],
         "title": "StatementImportView",
+        "type": "object"
+      },
+      "StatementPeriod": {
+        "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "failed_checks": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Failed Checks",
+            "type": "array"
+          },
+          "filing_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filing Date"
+          },
+          "frequency": {
+            "enum": [
+              "A",
+              "Q"
+            ],
+            "title": "Frequency",
+            "type": "string"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/FigureSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "period_end",
+          "frequency",
+          "values",
+          "sources"
+        ],
+        "title": "StatementPeriod",
         "type": "object"
       },
       "StatementPresetView": {
@@ -128508,6 +129375,116 @@
         ]
       }
     },
+    "/api/market/instruments/{ticker}/analysts": {
+      "get": {
+        "description": "Analyst ratings with the average price target, and the estimates of\nthe coming periods, each with the day Stonks saw it.",
+        "operationId": "getCompanyAnalysts",
+        "parameters": [
+          {
+            "description": "instrument id, e.g. AAPL.US",
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "description": "instrument id, e.g. AAPL.US",
+              "maxLength": 40,
+              "title": "Ticker",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Answer with what was known on this day (P12). Default: everything stored now.",
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Answer with what was known on this day (P12). Default: everything stored now.",
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyAnalysts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Company Analysts",
+        "tags": [
+          "market"
+        ]
+      }
+    },
     "/api/market/instruments/{ticker}/filed-accounts": {
       "get": {
         "description": "A US company's quarters, years, last twelve months and basic ratios,\nfrom the figures it filed with the SEC and nothing else. Every figure\nnames its filings, and one that would mix currencies or elements is left\nout (REQ-LEAD-HIST-12).",
@@ -128841,6 +129818,441 @@
           }
         ],
         "summary": "Get Filing Text",
+        "tags": [
+          "market"
+        ]
+      }
+    },
+    "/api/market/instruments/{ticker}/holders": {
+      "get": {
+        "description": "The largest institutions and funds that hold the shares, by share of\nthe company, each with the period end it reported. On a past day a\nreport counts from when it was due to be public.",
+        "operationId": "getCompanyHolders",
+        "parameters": [
+          {
+            "description": "instrument id, e.g. AAPL.US",
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "description": "instrument id, e.g. AAPL.US",
+              "maxLength": 40,
+              "title": "Ticker",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default: both.",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "institution",
+                    "fund"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: both.",
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Answer with what was known on this day (P12). Default: everything stored now.",
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Answer with what was known on this day (P12). Default: everything stored now.",
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyHolders"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Company Holders",
+        "tags": [
+          "market"
+        ]
+      }
+    },
+    "/api/market/instruments/{ticker}/insiders": {
+      "get": {
+        "description": "What the company's officers, directors and large owners bought and\nsold, newest first, with the last 90 days summed. On a past day a trade\ncounts from its report, not from the trade.",
+        "operationId": "getCompanyInsiders",
+        "parameters": [
+          {
+            "description": "instrument id, e.g. AAPL.US",
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "description": "instrument id, e.g. AAPL.US",
+              "maxLength": 40,
+              "title": "Ticker",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Answer with what was known on this day (P12). Default: everything stored now.",
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Answer with what was known on this day (P12). Default: everything stored now.",
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyInsiders"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Company Insiders",
+        "tags": [
+          "market"
+        ]
+      }
+    },
+    "/api/market/instruments/{ticker}/statements": {
+      "get": {
+        "description": "One financial statement of a company, newest period first, with the\nsource and filing of every figure. On a past day a later restatement is\nnot in it (REQ-UNIV-MKT-14).",
+        "operationId": "getCompanyStatements",
+        "parameters": [
+          {
+            "description": "instrument id, e.g. AAPL.US",
+            "in": "path",
+            "name": "ticker",
+            "required": true,
+            "schema": {
+              "description": "instrument id, e.g. AAPL.US",
+              "maxLength": 40,
+              "title": "Ticker",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "statement",
+            "required": false,
+            "schema": {
+              "default": "income_statement",
+              "enum": [
+                "income_statement",
+                "balance_sheet",
+                "cash_flow_statement"
+              ],
+              "title": "Statement",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A: years, Q: quarters",
+            "in": "query",
+            "name": "frequency",
+            "required": false,
+            "schema": {
+              "default": "A",
+              "description": "A: years, Q: quarters",
+              "enum": [
+                "A",
+                "Q"
+              ],
+              "title": "Frequency",
+              "type": "string"
+            }
+          },
+          {
+            "description": "the main lines, or every line stored",
+            "in": "query",
+            "name": "lines",
+            "required": false,
+            "schema": {
+              "default": "main",
+              "description": "the main lines, or every line stored",
+              "enum": [
+                "main",
+                "all"
+              ],
+              "title": "Lines",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 4,
+              "maximum": 40,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Answer with what was known on this day (P12). Default: everything stored now.",
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Answer with what was known on this day (P12). Default: everything stored now.",
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyStatements"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Company Statements",
         "tags": [
           "market"
         ]

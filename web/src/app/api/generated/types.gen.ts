@@ -825,6 +825,90 @@ export type AlphaBetaView = {
 };
 
 /**
+ * AnalystEstimate
+ */
+export type AnalystEstimate = {
+    /**
+     * Eps Analysts
+     */
+    eps_analysts?: number | null;
+    /**
+     * Eps Avg
+     */
+    eps_avg?: number | null;
+    /**
+     * Eps High
+     */
+    eps_high?: number | null;
+    /**
+     * Eps Low
+     */
+    eps_low?: number | null;
+    /**
+     * Period
+     */
+    period: 'prior_year' | 'prior_quarter' | 'current_quarter' | 'next_quarter' | 'current_year' | 'next_year';
+    /**
+     * Period End
+     */
+    period_end: string;
+    /**
+     * Revenue Analysts
+     */
+    revenue_analysts?: number | null;
+    /**
+     * Revenue Avg
+     */
+    revenue_avg?: number | null;
+    /**
+     * Revenue High
+     */
+    revenue_high?: number | null;
+    /**
+     * Revenue Low
+     */
+    revenue_low?: number | null;
+    /**
+     * Seen At
+     */
+    seen_at?: string | null;
+};
+
+/**
+ * AnalystRatings
+ */
+export type AnalystRatings = {
+    /**
+     * Buy
+     */
+    buy?: number;
+    /**
+     * Hold
+     */
+    hold?: number;
+    /**
+     * Seen On
+     */
+    seen_on: string;
+    /**
+     * Sell
+     */
+    sell?: number;
+    /**
+     * Strong Buy
+     */
+    strong_buy?: number;
+    /**
+     * Strong Sell
+     */
+    strong_sell?: number;
+    /**
+     * Target Price
+     */
+    target_price?: number | null;
+};
+
+/**
  * AnnotationRequest
  *
  * A trade's review. Replaces what was there.
@@ -5168,6 +5252,40 @@ export type CommitRef = {
 };
 
 /**
+ * CompanyAnalysts
+ */
+export type CompanyAnalysts = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Estimates
+     */
+    estimates?: Array<AnalystEstimate>;
+    /**
+     * Missing
+     */
+    missing?: 'not_stored' | 'not_known_then' | 'not_a_company' | null;
+    /**
+     * Note
+     */
+    note?: string | null;
+    /**
+     * Ratings
+     */
+    ratings?: Array<AnalystRatings>;
+    /**
+     * Ticker
+     */
+    ticker: string;
+};
+
+/**
  * CompanyFiledAccounts
  */
 export type CompanyFiledAccounts = {
@@ -5229,6 +5347,101 @@ export type CompanyFiling = {
 };
 
 /**
+ * CompanyHolder
+ */
+export type CompanyHolder = {
+    /**
+     * Change Pct
+     */
+    change_pct?: number | null;
+    /**
+     * Change Shares
+     */
+    change_shares?: number | null;
+    /**
+     * Kind
+     */
+    kind: 'institution' | 'fund';
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Report Date
+     */
+    report_date: string;
+    /**
+     * Shares
+     */
+    shares?: number | null;
+    /**
+     * Shares Pct
+     */
+    shares_pct?: number | null;
+};
+
+/**
+ * CompanyHolders
+ */
+export type CompanyHolders = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Holders
+     */
+    holders?: Array<CompanyHolder>;
+    /**
+     * Missing
+     */
+    missing?: 'not_stored' | 'not_known_then' | 'not_a_company' | null;
+    /**
+     * Note
+     */
+    note?: string | null;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Total
+     */
+    total?: number;
+};
+
+/**
+ * CompanyInsiders
+ */
+export type CompanyInsiders = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Missing
+     */
+    missing?: 'not_stored' | 'not_known_then' | 'not_a_company' | null;
+    /**
+     * Note
+     */
+    note?: string | null;
+    recent?: InsiderSummary;
+    /**
+     * Ticker
+     */
+    ticker: string;
+    /**
+     * Total
+     */
+    total?: number;
+    /**
+     * Trades
+     */
+    trades?: Array<InsiderTrade>;
+};
+
+/**
  * CompanyRisk
  *
  * One company through every way it is held, or what is left of a fund.
@@ -5272,6 +5485,40 @@ export type CompanyRisk = {
      * Ticker
      *
      * The company, or the fund for the rest of it.
+     */
+    ticker: string;
+};
+
+/**
+ * CompanyStatements
+ */
+export type CompanyStatements = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Frequency
+     */
+    frequency: 'A' | 'Q';
+    /**
+     * Missing
+     */
+    missing?: 'not_stored' | 'not_known_then' | 'not_a_company' | null;
+    /**
+     * Note
+     */
+    note?: string | null;
+    /**
+     * Periods
+     */
+    periods?: Array<StatementPeriod>;
+    /**
+     * Statement
+     */
+    statement: 'income_statement' | 'balance_sheet' | 'cash_flow_statement';
+    /**
+     * Ticker
      */
     ticker: string;
 };
@@ -11474,6 +11721,34 @@ export type FigureReading = {
 };
 
 /**
+ * FigureSource
+ *
+ * Where some lines of a statement came from.
+ */
+export type FigureSource = {
+    /**
+     * Accession Number
+     */
+    accession_number?: string | null;
+    /**
+     * Evidence
+     */
+    evidence?: 'as_filed' | 'seen_live' | 'loaded_later' | 'date_assumed' | null;
+    /**
+     * Filing Date
+     */
+    filing_date?: string | null;
+    /**
+     * Lines
+     */
+    lines: Array<string>;
+    /**
+     * Source
+     */
+    source: 'sec' | 'vendor';
+};
+
+/**
  * FiledFigure
  */
 export type FiledFigure = {
@@ -15187,6 +15462,96 @@ export type IngestStart = {
      * Until
      */
     until?: string | null;
+};
+
+/**
+ * InsiderSummary
+ *
+ * Market purchases and sales over the last ``days`` days, by trade day.
+ */
+export type InsiderSummary = {
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Days
+     */
+    days?: number;
+    /**
+     * Purchased Value
+     */
+    purchased_value?: number | null;
+    /**
+     * Purchases
+     */
+    purchases?: number;
+    /**
+     * Sales
+     */
+    sales?: number;
+    /**
+     * Sold Value
+     */
+    sold_value?: number | null;
+};
+
+/**
+ * InsiderTrade
+ */
+export type InsiderTrade = {
+    /**
+     * Code
+     */
+    code?: string | null;
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Filing Date
+     */
+    filing_date?: string | null;
+    /**
+     * Kind
+     */
+    kind: 'purchase' | 'sale' | 'award' | 'option_exercise' | 'tax_payment' | 'gift' | 'return' | 'other';
+    /**
+     * Owner Name
+     */
+    owner_name?: string | null;
+    /**
+     * Owner Relation
+     */
+    owner_relation?: string | null;
+    /**
+     * Owner Title
+     */
+    owner_title?: string | null;
+    /**
+     * Price
+     */
+    price?: number | null;
+    /**
+     * Shares
+     */
+    shares?: number | null;
+    /**
+     * Shares After
+     */
+    shares_after?: number | null;
+    /**
+     * Transaction Date
+     */
+    transaction_date: string;
+    /**
+     * Url
+     */
+    url?: string | null;
+    /**
+     * Value
+     */
+    value?: number | null;
 };
 
 /**
@@ -39199,6 +39564,42 @@ export type StatementImportView = {
      * Undone At
      */
     undone_at: string | null;
+};
+
+/**
+ * StatementPeriod
+ */
+export type StatementPeriod = {
+    /**
+     * Currency
+     */
+    currency?: string | null;
+    /**
+     * Failed Checks
+     */
+    failed_checks?: Array<string>;
+    /**
+     * Filing Date
+     */
+    filing_date?: string | null;
+    /**
+     * Frequency
+     */
+    frequency: 'A' | 'Q';
+    /**
+     * Period End
+     */
+    period_end: string;
+    /**
+     * Sources
+     */
+    sources: Array<FigureSource>;
+    /**
+     * Values
+     */
+    values: {
+        [key: string]: number;
+    };
 };
 
 /**
@@ -69607,6 +70008,61 @@ export type GetInstrumentOverviewResponses = {
 
 export type GetInstrumentOverviewResponse = GetInstrumentOverviewResponses[keyof GetInstrumentOverviewResponses];
 
+export type GetCompanyAnalystsData = {
+    body?: never;
+    path: {
+        /**
+         * Ticker
+         *
+         * instrument id, e.g. AAPL.US
+         */
+        ticker: string;
+    };
+    query?: {
+        /**
+         * As Of
+         *
+         * Answer with what was known on this day (P12). Default: everything stored now.
+         */
+        as_of?: string | null;
+    };
+    url: '/api/market/instruments/{ticker}/analysts';
+};
+
+export type GetCompanyAnalystsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetCompanyAnalystsError = GetCompanyAnalystsErrors[keyof GetCompanyAnalystsErrors];
+
+export type GetCompanyAnalystsResponses = {
+    /**
+     * Successful Response
+     */
+    200: CompanyAnalysts;
+};
+
+export type GetCompanyAnalystsResponse = GetCompanyAnalystsResponses[keyof GetCompanyAnalystsResponses];
+
 export type GetFiledAccountsData = {
     body?: never;
     path: {
@@ -69756,6 +70212,205 @@ export type GetFilingTextResponses = {
 };
 
 export type GetFilingTextResponse = GetFilingTextResponses[keyof GetFilingTextResponses];
+
+export type GetCompanyHoldersData = {
+    body?: never;
+    path: {
+        /**
+         * Ticker
+         *
+         * instrument id, e.g. AAPL.US
+         */
+        ticker: string;
+    };
+    query?: {
+        /**
+         * Kind
+         *
+         * Default: both.
+         */
+        kind?: 'institution' | 'fund' | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * As Of
+         *
+         * Answer with what was known on this day (P12). Default: everything stored now.
+         */
+        as_of?: string | null;
+    };
+    url: '/api/market/instruments/{ticker}/holders';
+};
+
+export type GetCompanyHoldersErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetCompanyHoldersError = GetCompanyHoldersErrors[keyof GetCompanyHoldersErrors];
+
+export type GetCompanyHoldersResponses = {
+    /**
+     * Successful Response
+     */
+    200: CompanyHolders;
+};
+
+export type GetCompanyHoldersResponse = GetCompanyHoldersResponses[keyof GetCompanyHoldersResponses];
+
+export type GetCompanyInsidersData = {
+    body?: never;
+    path: {
+        /**
+         * Ticker
+         *
+         * instrument id, e.g. AAPL.US
+         */
+        ticker: string;
+    };
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * As Of
+         *
+         * Answer with what was known on this day (P12). Default: everything stored now.
+         */
+        as_of?: string | null;
+    };
+    url: '/api/market/instruments/{ticker}/insiders';
+};
+
+export type GetCompanyInsidersErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetCompanyInsidersError = GetCompanyInsidersErrors[keyof GetCompanyInsidersErrors];
+
+export type GetCompanyInsidersResponses = {
+    /**
+     * Successful Response
+     */
+    200: CompanyInsiders;
+};
+
+export type GetCompanyInsidersResponse = GetCompanyInsidersResponses[keyof GetCompanyInsidersResponses];
+
+export type GetCompanyStatementsData = {
+    body?: never;
+    path: {
+        /**
+         * Ticker
+         *
+         * instrument id, e.g. AAPL.US
+         */
+        ticker: string;
+    };
+    query?: {
+        /**
+         * Statement
+         */
+        statement?: 'income_statement' | 'balance_sheet' | 'cash_flow_statement';
+        /**
+         * Frequency
+         *
+         * A: years, Q: quarters
+         */
+        frequency?: 'A' | 'Q';
+        /**
+         * Lines
+         *
+         * the main lines, or every line stored
+         */
+        lines?: 'main' | 'all';
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * As Of
+         *
+         * Answer with what was known on this day (P12). Default: everything stored now.
+         */
+        as_of?: string | null;
+    };
+    url: '/api/market/instruments/{ticker}/statements';
+};
+
+export type GetCompanyStatementsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unprocessable Content
+     */
+    422: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type GetCompanyStatementsError = GetCompanyStatementsErrors[keyof GetCompanyStatementsErrors];
+
+export type GetCompanyStatementsResponses = {
+    /**
+     * Successful Response
+     */
+    200: CompanyStatements;
+};
+
+export type GetCompanyStatementsResponse = GetCompanyStatementsResponses[keyof GetCompanyStatementsResponses];
 
 export type ListListingsData = {
     body?: never;

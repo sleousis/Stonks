@@ -476,6 +476,18 @@ CASES: dict[str, Case] = {
         "GET", "/api/market/indices/{index_id}/members", lambda i: {"index_id": "nope"}
     ),
     "list_listings": _c("GET", "/api/market/listings", lambda i: {"as_of": "2026-01-05"}),
+    "get_company_statements": _c(
+        "GET", "/api/market/instruments/{ticker}/statements", lambda i: {"ticker": "UP.US"}
+    ),
+    "get_company_insiders": _c(
+        "GET", "/api/market/instruments/{ticker}/insiders", lambda i: {"ticker": "UP.US"}
+    ),
+    "get_company_analysts": _c(
+        "GET", "/api/market/instruments/{ticker}/analysts", lambda i: {"ticker": "UP.US"}
+    ),
+    "get_company_holders": _c(
+        "GET", "/api/market/instruments/{ticker}/holders", lambda i: {"ticker": "UP.US"}
+    ),
     "get_filed_accounts": _c(
         "GET", "/api/market/instruments/{ticker}/filed-accounts", lambda i: {"ticker": "UP.US"}
     ),
