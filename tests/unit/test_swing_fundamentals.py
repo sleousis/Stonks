@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from stonks.strategies._fundamentals import FundamentalsReader
 from stonks.strategies.examples._swing_fundamentals import fundamentals, fundamentals_of
 from tests.unit._swing_lake import AS_OF, N, insert_reports, lake_factory, report, view
 
@@ -85,7 +86,7 @@ GROWING = {
     "cash": _cash([2.0 + i for i in range(8)]),
     "eps": _eps([1.0, 1.0, 1.0, 1.0, 1.3, 1.35, 1.4, 1.5]),
     "shares": _shares(101.0, 100.0),
-    "close": 50.0,
+    "figures": {"market_cap": 5_050.0},
     "days_to_report": 20.0,
 }
 
@@ -113,7 +114,7 @@ def test_weak_business_is_weaker_and_dilution_fails():
         cash=_cash([3.0 - i for i in range(8)]),
         eps=_eps([1.0] * 8),
         shares=_shares(130.0, 100.0),
-        close=5.0,
+        figures={},
         days_to_report=None,
     )
     assert got["verdict"] == "weaker"
@@ -123,7 +124,7 @@ def test_weak_business_is_weaker_and_dilution_fails():
 
 def test_missing_data_is_unavailable_not_a_pass():
     empty = pd.DataFrame()
-    got = fundamentals_of(empty, empty, empty, empty, empty, None, None)
+    got = fundamentals_of(empty, empty, empty, empty, empty, {}, None)
     assert got["verdict"] == "unavailable"
     assert all(v.state == "unavailable" for v in got["checks"].values())
     assert got["canslim_c"].state == "unavailable"
@@ -137,14 +138,14 @@ def test_negative_eps_base_is_unavailable_with_a_note():
 
 
 def test_small_cap_runway_r_2061_1():
-    # market cap 100 x 1m shares = $100m; burning 3 a quarter with 4 of cash
+    # burning 3 a quarter with 4 of cash
     burning = fundamentals_of(
         income=GROWING["income"],
         balance=_balance(4.0, 0.0),
         cash=_cash([-2.0] * 8, capex=[-1.0] * 8),
         eps=GROWING["eps"],
         shares=_shares(1_000_000.0, 1_000_000.0),
-        close=100.0,
+        figures={"market_cap": 1e8},
         days_to_report=60.0,
     )
     assert burning["runway"].state == "fail"
@@ -199,3 +200,95 @@ def test_off_mode_reads_nothing_and_errors_fail_soft(make_lake):
     }
     got = fundamentals(object(), ["A.US"], AS_OF, {})
     assert got["A.US"]["verdict"] == "unavailable"
+
+
+# ---- one set of figures with the other strategies ---------------------------------
+
+
+def _company_lake(make_lake, *, cash=None, balance_day=date(2025, 3, 31), shares=()):
+    """A company with eight quarters to March 2025, trading at 50."""
+    lake = make_lake({"A.US": np.full(N, 50.0)})
+    quarters = list(pd.date_range(end=balance_day, periods=8, freq="QE").date)
+    income = _income([100.0] * 8, [10.0] * 8, [5.0] * 8, ends=quarters)
+    flows = _cash([-20.0] * 8, capex=[-10.0] * 8) if cash is None else cash
+    flows = flows.assign(
+        period_end=quarters[: len(flows)],
+        filing_date=[q + timedelta(days=30) for q in quarters[: len(flows)]],
+    )
+    balance = _balance(1_000.0, 20.0).assign(
+        period_end=[quarters[-1]],
+        filing_date=[quarters[-1] + timedelta(days=30)],
+        common_stock_shares_outstanding=[8e7],
+    )
+    known = datetime(2024, 1, 1)
+    lake.upsert_income_statement(income, known_at=known)
+    lake.upsert_cash_flow_statement(flows, known_at=known)
+    lake.upsert_balance_sheet(balance, known_at=known)
+    if shares:
+        counts = pd.DataFrame(shares, columns=["date", "shares"]).assign(ticker="A.US")
+        lake.upsert_shares_outstanding(counts)
+    return lake
+
+
+def _shared(lake) -> dict[str, float | None]:
+    return FundamentalsReader().metrics("A.US", AS_OF, lake)
+
+
+def _assert_same_figures(got, shared) -> None:
+    assert got["market_cap"] == shared.get("market_cap")
+    assert got["ratios"].get("fcf_yield") == shared.get("fcf_yield")
+    assert got["ratios"].get("roe") == shared.get("roe")
+
+
+def test_a_split_leaves_the_market_cap_and_is_no_dilution(make_lake):
+    lake = _company_lake(make_lake, shares=[(date(2024, 3, 31), 8e7), (date(2025, 3, 31), 8e7)])
+    lake.upsert_stock_splits(
+        pd.DataFrame({"ticker": ["A.US"], "date": [date(2025, 5, 1)], "ratio": [10.0]})
+    )
+    got = fundamentals(lake, ["A.US"], AS_OF, {})["A.US"]
+    # 80m shares before a 10 for 1 split, at 50 after it
+    assert got["market_cap"] == pytest.approx(4e10)
+    assert got["runway"].state == "n/a"
+    assert got["checks"]["dilution"].state == "pass"
+    _assert_same_figures(got, _shared(lake))
+
+
+def test_a_split_between_two_share_counts_is_no_dilution(make_lake):
+    lake = _company_lake(make_lake, shares=[(date(2024, 3, 31), 8e6), (date(2025, 3, 31), 8e7)])
+    lake.upsert_stock_splits(
+        pd.DataFrame({"ticker": ["A.US"], "date": [date(2024, 9, 2)], "ratio": [10.0]})
+    )
+    for source in (lake, view(lake, AS_OF)):
+        got = fundamentals(source, ["A.US"], AS_OF, {})["A.US"]
+        assert got["checks"]["dilution"].state == "pass"
+
+
+def test_a_missing_quarter_gives_no_sum_over_the_wrong_year(make_lake):
+    lake = _company_lake(make_lake)
+    lake.con.execute("DELETE FROM cash_flow_statement WHERE period_end = '2024-12-31'")
+    lake.con.execute("DELETE FROM cash_flow_statement_versions WHERE period_end = '2024-12-31'")
+    lake.con.execute("DELETE FROM income_statement WHERE period_end = '2023-12-31'")
+    lake.con.execute("DELETE FROM income_statement_versions WHERE period_end = '2023-12-31'")
+    got = fundamentals(lake, ["A.US"], AS_OF, {})["A.US"]
+    assert "fcf_yield" not in got["ratios"] and "fcf" not in got["ratios"]
+    assert got["value_screen"] == "unavailable"
+    assert got["checks"]["cash_flow"].state == "unavailable"
+    # this year is whole, the one before it is not
+    assert got["ratios"]["roe"] == pytest.approx(20.0 / 200.0)
+    assert got["checks"]["revenue"].state == "unavailable"
+    _assert_same_figures(got, _shared(lake))
+
+
+def test_a_company_that_stopped_reporting_has_no_figures(make_lake):
+    lake = _company_lake(
+        make_lake,
+        balance_day=date(2021, 6, 30),
+        shares=[(date(2020, 6, 30), 8e7), (date(2021, 6, 30), 8e7)],
+    )
+    for source in (lake, view(lake, AS_OF)):
+        got = fundamentals(source, ["A.US"], AS_OF, {})["A.US"]
+        assert got["ratios"] == {}
+        assert got["market_cap"] is None
+        assert got["verdict"] == "unavailable"
+        assert {c.state for c in got["checks"].values()} == {"unavailable"}
+        assert got["runway"].state == "unavailable"

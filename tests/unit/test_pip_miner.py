@@ -13,8 +13,9 @@ from stonks.backtest.simulated_broker import SimulatedBroker
 from stonks.core.interval import Interval
 from stonks.core.protocols import Strategy
 from stonks.core.types import Portfolio
+from stonks.features.extremes import find_pips
 from stonks.lab.dataset import LabDataset
-from stonks.strategies.examples.pip_miner import PIPMinerStrategy, find_pips
+from stonks.strategies.examples.pip_miner import PIPMinerStrategy, _pips
 from tests.unit.nt888_helpers import make_lake, write_bars
 
 DATES = pd.bdate_range("2021-01-04", periods=520)
@@ -68,6 +69,12 @@ def test_find_pips_by_hand():
 def test_find_pips_endpoints_only():
     x, y = find_pips(np.array([1.0, 5.0, 2.0]), 2)
     assert x == [0, 2] and y == [1.0, 2.0]
+
+
+def test_a_window_with_fewer_bars_than_points_is_refused():
+    with pytest.raises(ValueError, match="n_pips"):
+        _pips(np.array([1.0, 5.0, 2.0]), 4)
+    assert _pips(np.array([0.0, 1.0, 0.0, 3.0, 0.0]), 3)[1] == [0.0, 3.0, 0.0]
 
 
 # ---- surface ----------------------------------------------------------------------

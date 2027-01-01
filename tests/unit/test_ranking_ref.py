@@ -54,7 +54,7 @@ def test_frozen_text_sits_in_a_list_beside_other_factors():
 def test_a_strategy_holds_the_frozen_ranking():
     strategy = FactorStrategy({"factor": _frozen().text(), "top_pct": 0.2})
     assert strategy.factor.id == "rks_0a1b2c3d4e5f@3"
-    assert strategy.required_history_bars == strategy.factor.lookback_bars + 1
+    assert strategy.required_history_bars == strategy.factor.lookback_bars + 1 + 23
 
 
 @pytest.mark.parametrize(
