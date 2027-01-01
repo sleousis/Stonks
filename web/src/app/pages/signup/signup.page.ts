@@ -148,6 +148,15 @@ export class SignupPage {
     return ids.length ? ids.join(' ') : null;
   }
 
+  /**
+   * A press on Create account leaves the last field in focus. Else that field
+   * shows its error between press and release, the button moves away from
+   * under the pointer and the press is lost.
+   */
+  protected holdStill(event: Event): void {
+    if ((event.target as Element).closest('button[type="submit"]')) event.preventDefault();
+  }
+
   protected async submit(): Promise<void> {
     if (this.busy()) return;
     this.formError.set(null);

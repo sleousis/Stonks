@@ -1,18 +1,18 @@
 import { Injectable } from '@angular/core';
 
 import { allItems, unwrap } from './api-call';
+import { listModelCandidates } from './generated/sdk/features.gen';
 import {
   checkModelSwap,
   getModelCalibration,
   getModelRetrainResult,
   getModelVersionHistory,
-  listModelCandidates,
   listModelVersions,
   rejectModelVersion,
   rollbackModelVersion,
   startModelRetrain,
   swapModelVersion,
-} from './generated/sdk.gen';
+} from './generated/sdk/model-versions.gen';
 import type { RetrainRequest, VersionChangeRequest } from './generated/types.gen';
 
 export type {

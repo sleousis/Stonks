@@ -41,8 +41,6 @@ Deviations:
 - The returned estimate is the long cluster's mean ``hold``-bar return (the
   original emitted a +1 / -1 signal).
 - Flat windows (zero PIP price spread) can't be z-scored and are skipped.
-- ``find_pips`` here is private to this port; ``features/extremes.py`` (in
-  progress elsewhere) may replace it.
 - The original's Monte Carlo permutation test lives in the lab's survival
   suite, not in the strategy.
 """
@@ -59,6 +57,7 @@ import numpy as np
 from stonks.core.interval import Interval
 from stonks.core.params import ParameterSpec
 from stonks.core.types import Features, Order, Portfolio
+from stonks.features.extremes import find_pips
 from stonks.features.ml import SilhouetteKMeans
 from stonks.strategies._common import LakeBarCaches
 from stonks.strategies._wrapping import INTERVALS
@@ -69,31 +68,14 @@ _STATE_FILE = "fitted_state.json"
 _MEMO_MAX = 50_000
 
 
-def find_pips(data: np.ndarray, n_pips: int) -> tuple[list[int], list[float]]:
-    """Indices and values of ``n_pips`` perceptually important points of
-    ``data`` (vertical distance): start with both endpoints, then repeatedly
-    add the point farthest (vertically) from the line joining its adjacent
-    PIPs. Ties go to the earliest point."""
-    data = np.asarray(data, dtype=float)
+def _pips(data: np.ndarray, n_pips: int) -> tuple[list[int], list[float]]:
+    """Indices and values of exactly ``n_pips`` perceptually important points of
+    ``data`` (:func:`~stonks.features.extremes.find_pips`, vertical
+    distance): the clusters compare windows point by point, so fewer points
+    are an error here."""
     if n_pips < 2 or len(data) < n_pips:
         raise ValueError(f"need 2 <= n_pips <= len(data), got {n_pips} for {len(data)}")
-    xs = [0, len(data) - 1]
-    for _ in range(n_pips - 2):
-        best_d, best_i, insert_at = -1.0, -1, -1
-        for seg in range(len(xs) - 1):
-            left, right = xs[seg], xs[seg + 1]
-            if right - left < 2:
-                continue
-            idx = np.arange(left + 1, right)
-            slope = (data[right] - data[left]) / (right - left)
-            dist = np.abs(data[left] + slope * (idx - left) - data[idx])
-            j = int(np.argmax(dist))
-            if dist[j] > best_d:
-                best_d, best_i, insert_at = float(dist[j]), int(idx[j]), seg + 1
-        if best_i < 0:
-            break
-        xs.insert(insert_at, best_i)
-    return xs, [float(data[i]) for i in xs]
+    return find_pips(data, n_pips)
 
 
 def _zscore(values: Sequence[float]) -> np.ndarray | None:
@@ -266,7 +248,7 @@ class PIPMinerStrategy(BaseStrategy):
         # a pattern at bar i is used only if its hold ends inside the window
         for i in range(lookback - 1, len(log_close) - hold):
             start = i - lookback + 1
-            xs, ys = find_pips(log_close[start : i + 1], n_pips)
+            xs, ys = _pips(log_close[start : i + 1], n_pips)
             interior = [x + start for x in xs[1:-1]]
             if interior == last_interior:
                 continue
@@ -326,7 +308,7 @@ class PIPMinerStrategy(BaseStrategy):
         key = window.tobytes()
         if key in self._memo:
             return self._memo[key]
-        _, ys = find_pips(window, int(self.params["n_pips"]))
+        _, ys = _pips(window, int(self.params["n_pips"]))
         z = _zscore(ys)
         result = None if z is None else int(np.argmin(np.linalg.norm(self._centroids - z, axis=1)))
         if len(self._memo) > _MEMO_MAX:

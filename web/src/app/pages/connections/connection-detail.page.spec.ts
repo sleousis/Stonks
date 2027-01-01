@@ -42,6 +42,7 @@ describe('ConnectionDetailPage', () => {
     allowed = true,
     accountsFail = false,
     last_error: string | null = null,
+    portfolios: typeof PORTFOLIOS = PORTFOLIOS,
   ): Promise<void> {
     confirm = vi.fn().mockResolvedValue(true);
     TestBed.configureTestingModule({
@@ -53,7 +54,7 @@ describe('ConnectionDetailPage', () => {
         { provide: SessionService, useValue: sessionStub(allowed) },
         {
           provide: PortfolioContextService,
-          useValue: { load: vi.fn().mockResolvedValue(undefined), options: signal(PORTFOLIOS) },
+          useValue: { load: vi.fn().mockResolvedValue(undefined), options: signal(portfolios) },
         },
       ],
     });
@@ -234,6 +235,16 @@ describe('ConnectionDetailPage', () => {
     expect(options.ticket.lines).toContainEqual({ label: 'IRA', value: 'Alpaca mirror (live)' });
     expect(options.message).toContain('Alpaca mirror');
     expect(options.message).toContain('archives');
+  });
+
+  it('shows LIVE while the portfolio list cannot speak for the linked portfolio', async () => {
+    await setUp(true, false, null, []);
+    confirm.mockResolvedValueOnce(false);
+    button('Disconnect')!.click();
+    await settle();
+    const options = confirm.mock.calls[0][0];
+    expect(options.ticket.live).toBe(true);
+    expect(options.ticket.lines).toContainEqual({ label: 'IRA', value: 'A portfolio' });
   });
 
   it('never says no portfolio is linked when the accounts could not be read', async () => {

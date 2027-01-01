@@ -261,7 +261,7 @@ def _resolve(request: Request, creds: HTTPAuthorizationCredentials | None) -> Pr
             csrf=request.headers.get(CSRF_HEADER),
             unsafe=request.method not in _SAFE_METHODS,
         )
-    elif request.method in _SAFE_METHODS and _reads_open(request):
+    elif request.method in _SAFE_METHODS and reads_open(request):
         raise ReadsOpen()
     else:
         raise NotAuthenticated()
@@ -292,7 +292,7 @@ def _count(request: Request, principal: Principal) -> None:
     ceiling.hit(key, get_api_config(request).rate_ceiling_per_minute)
 
 
-def _reads_open(request: Request) -> bool:
+def reads_open(request: Request) -> bool:
     """True when :func:`authorize` lets this request's reads through
     without a credential."""
     cfg = get_api_config(request)
@@ -312,7 +312,7 @@ def authorize(
     loopback address.
     """
     safe = request.method in _SAFE_METHODS
-    if safe and _reads_open(request):
+    if safe and reads_open(request):
         return
     principal = _resolve(request, creds)
     if principal.confined and not _route_grants(request, principal):

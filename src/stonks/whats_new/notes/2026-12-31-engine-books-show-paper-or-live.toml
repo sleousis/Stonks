@@ -1,0 +1,11 @@
+kind = "fixed"
+link = "/portfolios"
+audience = "admins"
+
+[title]
+en = "Every intraday engine book says PAPER or LIVE"
+el = "Κάθε βιβλίο ενδοημερήσιας μηχανής λέει αν είναι εικονικό ή πραγματικό"
+
+[body]
+en = "On the Portfolios page, an engine book of another person that trades real money now says LIVE, with its result in the right currency and how many orders are open. It used to say PAPER. The intraday engine is off until an admin turns it on."
+el = "Στη σελίδα Χαρτοφυλάκια, ένα βιβλίο άλλου ατόμου που συναλλάσσεται με πραγματικά χρήματα γράφει πλέον ΠΡΑΓΜΑΤΙΚΑ, με το αποτέλεσμα στο σωστό νόμισμα και πόσες εντολές είναι ανοιχτές. Πριν έγραφε ΕΙΚΟΝΙΚΑ. Η ενδοημερήσια μηχανή είναι κλειστή μέχρι να την ανοίξει ένας διαχειριστής."

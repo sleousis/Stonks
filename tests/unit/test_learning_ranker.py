@@ -122,7 +122,7 @@ def test_catalogued_retrainable_with_metadata():
     meta = strategy_metadata(strategy)
     assert meta.alpha_family == "data_driven"
     assert strategy.label_horizon_bars == 11  # the label reads O[t+1+h]
-    assert strategy.required_history_bars == 21  # the longest lookback plus one
+    assert strategy.required_history_bars == 21 + 23  # the longest lookback plus one, a month ago
     default = LearningRanker({})
     assert default.feature_names[0] == "KMID" and len(default.feature_names) == 157
     assert default.required_history_bars == LearningRanker.required_history_bars

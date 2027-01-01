@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/strategies"
+
+[title]
+en = "Monthly strategies keep their stocks until the next choice"
+el = "Οι μηνιαίες στρατηγικές κρατούν τις μετοχές τους"
+
+[body]
+en = "Some strategies choose stocks at the end of a month or a quarter. In some portfolios they could still swap stocks on other days, and every swap costs money. Now they keep their stocks until the next choice, so tests of such portfolios can show new results."
+el = "Κάποιες στρατηγικές επιλέγουν μετοχές στο τέλος του μήνα ή του τριμήνου. Σε κάποια χαρτοφυλάκια τις άλλαζαν και άλλες μέρες, και κάθε αλλαγή κοστίζει. Τώρα τις κρατούν μέχρι την επόμενη επιλογή, οπότε οι δοκιμές τέτοιων χαρτοφυλακίων μπορεί να δείξουν νέα αποτελέσματα."

@@ -70,8 +70,6 @@ def test_a_trader_sets_live_allocation_and_profile(browse, stack, viewport):
     person, name = _live_trader(stack, viewport)
     v = browse(person)
     page = v.page
-    # The API answers 404 until the owner saves a profile; the page reads it as "Not set".
-    v.guard.expect_refusal(404, r"/live/account-profile$", "no account profile saved yet")
     # Both saves need a fresh code, and on a slow runner the sign-in code is
     # stale (15 s) before the page gets that far.
     v.guard.expect_refusal(

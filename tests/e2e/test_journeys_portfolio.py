@@ -212,7 +212,6 @@ def test_going_live_lists_every_step_and_saves_my_limits(browse, stack, viewport
 def test_old_real_money_settings_address_lands_on_going_live(browse, stack, viewport):
     person, pid = _live_trader(stack, viewport, "liveold")
     v = sign_in(browse, person)
-    v.guard.expect_refusal(404, r"/live/account-profile$", "no account profile saved yet")
     v.guard.expect_refusal(422, r"/live/preview$", "no live book to preview yet")
     page = v.go(f"/profile/live/{pid}")
     expect(page).to_have_url(re.compile(rf"/going-live\?portfolio={pid}"))
@@ -301,7 +300,6 @@ def test_a_real_money_resume_is_the_live_ticket_with_typed_words(
     person, pid = _live_trader(stack, viewport, "liveresume")
     v = sign_in(browse, person)
     allow_step_up(v)
-    v.guard.expect_refusal(404, r"/live/account-profile$", "no account profile saved yet")
     made = v.api(
         "POST",
         "/api/halts/kill",

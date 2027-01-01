@@ -54,6 +54,29 @@ def test_be14_block_mode_keeps_covers_and_drops_opens(cls, monkeypatch):
 
 
 @pytest.mark.parametrize("cls", WRAPPERS)
+def test_a_blocked_book_never_sells_more_than_it_holds(cls, monkeypatch):
+    """An order that already says it closes counts against the position too."""
+    wrapper = _wrap(cls, mode="block_new_buys")
+    book = Portfolio(cash=0.0, positions={"L.US": 5.0})
+    orders = [
+        Order("a", "L.US", "sell", 5.0, position_effect="close"),
+        Order("b", "L.US", "sell", 5.0),
+    ]
+    _risk_off(monkeypatch, wrapper, orders)
+    assert [o.client_id for o in wrapper.decide([], book, {}, AS_OF)] == ["a"]
+
+
+def test_scaling_down_never_opens_a_position_from_rounding(monkeypatch):
+    wrapper = _wrap(RegimeFilter, mode="scale")
+    book = Portfolio(cash=0.0, positions={"L.US": 10.0, "DUST.US": 1e-14})
+    orders = [Order("a", "L.US", "sell", 10.0 + 1e-10), Order("b", "DUST.US", "sell", 1e-14)]
+    _risk_off(monkeypatch, wrapper, orders)
+    monkeypatch.setattr(wrapper, "triggered_count", lambda *a: (1, 2))
+    out = wrapper.decide([], book, {}, AS_OF)
+    assert [(o.ticker, o.position_effect) for o in out] == [("L.US", "close")]
+
+
+@pytest.mark.parametrize("cls", WRAPPERS)
 def test_be14_exit_all_covers_shorts_too(cls, monkeypatch):
     wrapper = _wrap(cls, mode="exit_all")
     book = Portfolio(cash=1_000.0, positions={"S.US": -10.0, "L.US": 5.0})

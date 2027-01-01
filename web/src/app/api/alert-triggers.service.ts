@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 
 import { unwrap } from './api-call';
-import { getAlertTrigger } from './generated/sdk.gen';
+import { getAlertTrigger } from './generated/sdk/alerts.gen';
 
 /** What triggered an alert a notification links to (`?alert=price.12`). */
 @Injectable({ providedIn: 'root' })

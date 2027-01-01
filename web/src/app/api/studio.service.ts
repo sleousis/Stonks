@@ -45,7 +45,7 @@ import {
   updateDraft,
   validateDraft,
   validateRuleSpec,
-} from './generated/sdk.gen';
+} from './generated/sdk/studio.gen';
 import type {
   BlockCatalogue,
   DraftBacktestRequest,

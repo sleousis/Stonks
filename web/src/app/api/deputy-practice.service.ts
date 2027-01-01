@@ -10,7 +10,7 @@ import {
   listDeputyPractices,
   startDeputyPractice,
   stopDeputyPractice,
-} from './generated/sdk.gen';
+} from './generated/sdk/halts.gen';
 
 /**
  * The deputy's yearly practice stop (REQ-OPS-ABS-6). An admin arranges it on

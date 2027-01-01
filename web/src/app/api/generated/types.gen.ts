@@ -9370,6 +9370,18 @@ export type EngineBookView = {
      */
     id: string;
     /**
+     * Live
+     *
+     * The book trades real money (LIVE). False: paper money (PAPER).
+     */
+    live: boolean;
+    /**
+     * Mode
+     *
+     * How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows.
+     */
+    mode: 'notify' | 'paper' | 'approve' | 'auto';
+    /**
      * Open Orders
      */
     open_orders?: Array<EngineOrderView>;
@@ -9389,6 +9401,10 @@ export type EngineBookView = {
      * Portfolio Id
      */
     portfolio_id: string;
+    /**
+     * Portfolio Name
+     */
+    portfolio_name?: string | null;
     /**
      * Running
      */
@@ -37631,6 +37647,10 @@ export type SignupConfigView = {
      */
     mode: 'open' | 'approval' | 'closed';
     password: PasswordRulesView;
+    /**
+     * Reads Open
+     */
+    reads_open: boolean;
     versions: LegalVersionsView;
 };
 
@@ -74986,9 +75006,11 @@ export type GetAccountProfileError = GetAccountProfileErrors[keyof GetAccountPro
 
 export type GetAccountProfileResponses = {
     /**
+     * Response Getaccountprofile
+     *
      * Successful Response
      */
-    200: AccountProfileView;
+    200: AccountProfileView | null;
 };
 
 export type GetAccountProfileResponse = GetAccountProfileResponses[keyof GetAccountProfileResponses];

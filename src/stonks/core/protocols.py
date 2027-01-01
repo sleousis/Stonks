@@ -55,7 +55,12 @@ class Strategy(Protocol):
 
 @runtime_checkable
 class Broker(Protocol):
-    def fetch_portfolio(self) -> Portfolio: ...
+    def fetch_portfolio(self) -> Portfolio:
+        """The account's cash and holdings. A holding Stonks does not cover
+        (an option, a market we do not trade) never fails the read and never
+        passes for one of our tickers."""
+        ...
+
     def place_order(self, order: Order) -> Fill | None: ...
     def reconcile(self) -> list[Fill]: ...
 

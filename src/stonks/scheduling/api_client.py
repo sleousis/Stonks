@@ -13,18 +13,22 @@ It is synchronous because the scheduler loop is; ``transport`` takes an
 
 from __future__ import annotations
 
-import ipaddress
 from collections.abc import Iterable
 from typing import Any
-from urllib.parse import urlsplit
 
 import httpx2
 
+from stonks.api_http import (
+    has_credentials,
+    host_of,
+    problem_code,
+    problem_text,
+    redact,
+    token_may_go_to,
+)
 from stonks.logging import REQUEST_ID_HEADER, get_logger, new_run_id
 
 _log = get_logger("stonks.scheduling.api_client")
-
-_MAX_DETAIL = 300
 
 
 class SchedulerApiError(Exception):
@@ -39,17 +43,6 @@ class SchedulerApiUnavailableError(SchedulerApiError):
     """The API could not be reached at all."""
 
 
-def _is_loopback(host: str | None) -> bool:
-    if not host:
-        return False
-    if host.lower() == "localhost":
-        return True
-    try:
-        return ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        return False
-
-
 class SchedulerApiClient:
     def __init__(
         self,
@@ -60,19 +53,12 @@ class SchedulerApiClient:
         trusted_hosts: Iterable[str] = (),
         transport: httpx2.BaseTransport | None = None,
     ) -> None:
-        parts = urlsplit(base_url)
-        if parts.username or parts.password:
+        if has_credentials(base_url):
             raise ValueError("credentials in the API URL are not supported; use STONKS_API_TOKEN")
-        trusted = {h.lower() for h in trusted_hosts}
-        host = (parts.hostname or "").lower()
-        if (
-            token
-            and parts.scheme != "https"
-            and not _is_loopback(parts.hostname)
-            and host not in trusted
-        ):
+        if token and not token_may_go_to(base_url, trusted_hosts):
             raise ValueError(
-                f"refusing to send STONKS_API_TOKEN over plain http to {parts.hostname!r}; use "
+                "refusing to send STONKS_API_TOKEN over plain http to "
+                f"{host_of(base_url)!r}; use "
                 "https, a loopback URL, or list the host in [scheduler].api_trusted_hosts"
             )
         self.base_url = base_url.rstrip("/")
@@ -89,7 +75,7 @@ class SchedulerApiClient:
         self._http.close()
 
     def redact(self, text: str) -> str:
-        return text.replace(self._token, "***") if self._token else text
+        return redact(text, self._token)
 
     def get(self, path: str, params: dict[str, Any] | None = None) -> Any:
         clean = {k: v for k, v in (params or {}).items() if v is not None}
@@ -151,26 +137,6 @@ class SchedulerApiClient:
                 status=resp.status_code,
             )
             raise SchedulerApiError(
-                self._error_message(resp), status=resp.status_code, code=self._error_code(resp)
+                self.redact(problem_text(resp)), status=resp.status_code, code=problem_code(resp)
             )
         return resp.json() if resp.content else None
-
-    @staticmethod
-    def _error_code(resp: httpx2.Response) -> str | None:
-        try:
-            code = resp.json().get("code")
-        except (ValueError, AttributeError):
-            return None
-        return code if isinstance(code, str) else None
-
-    def _error_message(self, resp: httpx2.Response) -> str:
-        try:
-            body = resp.json()
-        except ValueError:
-            body = None
-        if not isinstance(body, dict):
-            return f"API error {resp.status_code}"
-        msg = f"{body.get('title') or 'API error'} ({resp.status_code})"
-        if body.get("detail"):
-            msg += f": {str(body['detail'])[:_MAX_DETAIL]}"
-        return self.redact(msg)

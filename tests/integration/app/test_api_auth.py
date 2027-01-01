@@ -773,6 +773,16 @@ def test_me_tells_a_signed_out_console_whether_reads_are_open(app):
         assert resp.status_code == 401 and resp.json()["code"] == "not_authenticated"
 
 
+def test_a_visitor_learns_whether_reads_are_open_without_a_refused_request(app, settings):
+    """With no cookie and no token the console asks the public sign-up
+    settings, not /api/auth/me, whose 401 would be an error in the browser log."""
+    for peer, on, says in ((LOOPBACK, True, True), (REMOTE, True, False), (LOOPBACK, False, False)):
+        settings.api.open_reads_on_loopback = on
+        with _client(app, peer=peer) as c:
+            resp = c.get("/api/auth/signup")
+        assert (resp.status_code, resp.json()["reads_open"]) == (200, says), (peer, on)
+
+
 # ---- passkeys (REQ-ACCT-MFA-9, REQ-UX-PHONE-11) -----------------------------------
 
 ORIGIN = {"Origin": "https://testserver"}

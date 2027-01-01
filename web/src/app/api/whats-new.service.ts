@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 
 import { SILENT_HEADERS } from '../core/http/interceptors';
 import { unwrap } from './api-call';
-import { getWhatsNew, getWhatsNewUnseen, markWhatsNewSeen } from './generated/sdk.gen';
+import { getWhatsNew, getWhatsNewUnseen, markWhatsNewSeen } from './generated/sdk/whats-new.gen';
 
 /** What changed in Stonks, and which notes this person has seen (kept on the account). */
 @Injectable({ providedIn: 'root' })

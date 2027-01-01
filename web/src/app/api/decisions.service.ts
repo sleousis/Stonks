@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 
 import { unwrap } from './api-call';
-import { listTradeDecisions } from './generated/sdk.gen';
+import { listTradeDecisions } from './generated/sdk/portfolio.gen';
 
 export interface DecisionQuery {
   portfolioId?: string | null;

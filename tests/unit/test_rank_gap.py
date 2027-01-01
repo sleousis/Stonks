@@ -115,7 +115,12 @@ def test_both_ways_are_counted_as_trials(tmp_path):
 
 
 class _Lake:
-    """Enough of a lake for a strategy whose factor values are given."""
+    """Enough of a lake for a strategy whose factor values are given: every
+    name still trades."""
+
+    def get_bars(self, ticker, interval, start, end):
+        row = dict.fromkeys(("open", "high", "low", "close", "volume"), 100.0)
+        return pd.DataFrame([{"ticker": ticker, "timestamp": datetime(2024, 2, 29), **row}])
 
 
 def _strategy(**params) -> FactorStrategy:

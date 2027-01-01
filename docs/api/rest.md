@@ -682,7 +682,7 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 
 | Method | Path | Summary | Auth | Request | Response |
 |--------|------|---------|------|---------|----------|
-| GET | `/api/portfolios/{portfolio_id}/live/account-profile` | Get Account Profile | sign-in |  | [AccountProfileView](#accountprofileview) |
+| GET | `/api/portfolios/{portfolio_id}/live/account-profile` | Get Account Profile | sign-in |  | [AccountProfileView](#accountprofileview) \| null |
 | PUT | `/api/portfolios/{portfolio_id}/live/account-profile` | Set Account Profile | `live.manage` | [AccountProfileBody](#accountprofilebody) | [AccountProfileView](#accountprofileview) |
 | GET | `/api/portfolios/{portfolio_id}/live/allocation` | Get Live Allocation | sign-in |  | [LiveAllocationView](#liveallocationview) |
 | PUT | `/api/portfolios/{portfolio_id}/live/allocation` | Set Live Allocation | `live.manage` | [LiveAllocationUpdate](#liveallocationupdate) | [LiveAllocationView](#liveallocationview) |
@@ -4888,11 +4888,14 @@ Which economic releases alert you. Turned on or off by the ``economic`` switch i
 | `delayed_data` | boolean | yes |  |
 | `halts` | list[[EngineHaltView](#enginehaltview)] | no |  |
 | `id` | string | yes |  |
+| `live` | boolean | yes | The book trades real money (LIVE). False: paper money (PAPER). |
+| `mode` | "notify" \| "paper" \| "approve" \| "auto" | yes | How the book acts on signals: notify, paper, approve or auto. For a strategy's order, the mode of that follow; otherwise the strongest of the book's follows. |
 | `open_orders` | list[[EngineOrderView](#engineorderview)] | no |  |
 | `open_orders_count` | integer | no |  |
 | `pnl` | number \| null | no |  |
 | `pnl_at` | date-time \| null | no |  |
 | `portfolio_id` | string | yes |  |
+| `portfolio_name` | string \| null | no |  |
 | `running` | boolean | yes |  |
 | `stopped` | boolean | yes |  |
 | `strategies` | list[string] | yes |  |
@@ -14948,6 +14951,7 @@ What the sign-up page needs before the person types anything.
 | `email_available` | boolean | yes |  |
 | `mode` | "open" \| "approval" \| "closed" | yes |  |
 | `password` | [PasswordRulesView](#passwordrulesview) | yes |  |
+| `reads_open` | boolean | yes |  |
 | `versions` | [LegalVersionsView](#legalversionsview) | yes |  |
 
 ### SignupRequest
