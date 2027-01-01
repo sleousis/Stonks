@@ -154,6 +154,7 @@ const SEARCH_WORDS: Readonly<Record<string, readonly string[]>> = {
   'page./notifications': [msg('alerts'), msg('feed'), msg('bell'), msg('delivery')],
   'page./notifications/price-alerts': [
     msg('alerts'),
+    msg('price alert'),
     msg('alert me'),
     msg('target price'),
     msg('price level'),

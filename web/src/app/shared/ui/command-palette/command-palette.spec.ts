@@ -149,7 +149,7 @@ describe('CommandPalette', () => {
     activeLanguage.set('el');
     try {
       await openAndLoad();
-      for (const q of ['ειδοποιησεις τιμης', 'ΤΙΜΗΣ', 'price alert']) {
+      for (const q of ['ειδοποιησεις τιμης', 'ειδοποιηση τιμης', 'ΤΙΜΗΣ', 'price alert']) {
         await type(q);
         for (const req of controller.match((r) => r.url.includes('/api/market/instruments'))) {
           req.flush({ items: [], total: 0, limit: 8, offset: 0 });
