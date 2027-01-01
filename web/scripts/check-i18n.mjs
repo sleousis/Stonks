@@ -21,6 +21,12 @@
 // The languages come from src/app/core/i18n/languages.json. Every one but
 // English has a catalogue <code>.json next to it, and each is checked.
 //
+// And it looks for English sentences in code: a literal of three words or
+// more in a .ts file, and any words with a space inside a template's {{ }} or
+// [binding]="...", that are not marked and have no Greek text either
+// (REQ-QUAL-I18N-11). Text for the log, a thrown Error or a server's audit
+// record is marked with `// check-i18n: not shown` on its line.
+//
 //   node scripts/check-i18n.mjs                    check
 //   node scripts/check-i18n.mjs --missing          print the missing keys as JSON
 //   node scripts/check-i18n.mjs --unmarked [path]  list unmarked template text
@@ -34,11 +40,14 @@ import ts from 'typescript';
 const ROOT = 'src/app';
 const I18N = 'src/app/core/i18n';
 const CATALOGUE = `${I18N}/el.json`;
+const ERROR_CODES = 'src/app/core/http/error-codes.gen.ts';
 const SKIP_DIRS = new Set(['generated']);
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);
+    // Stand-ins for the specs: no person sees them.
+    if (/(?:fixtures|(?:^|[/\\])testing)\.ts$/.test(path)) continue;
     if (statSync(path).isDirectory()) {
       if (!SKIP_DIRS.has(name)) walk(path, out);
     } else if (/\.(ts|html)$/.test(name) && !name.endsWith('.spec.ts')) {
@@ -140,6 +149,11 @@ export const ALLOW_WORDS = new Set([
 export const ALLOW_TEXTS = new Set([
   'placeholder="$close / Ref($close, 20) - 1"',
   'placeholder="date,ticker,action"',
+  // Region formats, each named in its own language.
+  'English (United States)',
+  'English (United Kingdom)',
+  'Français (France)',
+  'Español (España)',
   // The signup honeypot (REQ-ACCT-SIGNUP-21): hidden from people and readers.
   'Website',
 ]);
@@ -253,6 +267,115 @@ export function unmarkedTexts(source, isHtml) {
   return found
     .filter(({ text }) => !ALLOW_TEXTS.has(text))
     .map(({ at, text }) => ({ line: source.slice(0, at).split('\n').length, text }));
+}
+
+const NOT_SHOWN_NOTE = 'check-i18n: not shown';
+
+/** Letters-only words, without the pieces of a path, a selector or a key. */
+function plainWords(text) {
+  return text.match(/(?<![\w/.:#@$[-])[A-Za-z][a-z]+(?![\w/:#=\](-])/g) ?? [];
+}
+
+/** True for text that reads as a sentence, not as code, CSS or a typed phrase. */
+export function readsAsSentence(raw) {
+  if (/[;<>=[\]_*|\\]|--|\bvar\(|\burn:|\bpx\b|\w\(\)/.test(raw.replace(/\$\{[^}]*\}/g, '')))
+    return false;
+  const text = raw.replace(/\$\{[^}]*\}/g, '{x}');
+  // Code words and selectors start in lower case and end without a full stop.
+  if (!/^\s*[A-Z{,]/.test(text) && !/[.!?]$/.test(text)) return false;
+  return plainWords(text.replace(/\{\w+\}/g, ' ')).length >= 3;
+}
+
+/** `source` with comments, templates, styles and template placeholders' code blanked. */
+function codeOnly(source) {
+  return (
+    source
+      .replace(/\/\*[\s\S]*?\*\//g, blank)
+      // Other names of a glossary word: only matched, never shown.
+      .replace(/\baliases: \[[^\]]*\]/g, blank)
+      .replace(/\b(?:template|styles)\s*:\s*`(?:\\.|[^`\\])*`/g, blank)
+      .replace(/(^|[\s{(,;])\/\/[^\n]*/g, (m) => (m.includes(NOT_SHOWN_NOTE) ? m : blank(m)))
+  );
+}
+
+const ANY_LITERAL = /`((?:\\.|[^`\\])*)`|(?<![\w.$])'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"/g;
+
+/**
+ * English in code that no page can show in Greek: sentences in .ts literals
+ * and words in a template's expressions, unmarked and unknown to the catalogue.
+ */
+export function looseTexts(source, isHtml, catalogue) {
+  const found = [];
+  const known = (text) => Object.prototype.hasOwnProperty.call(catalogue, unescape(text));
+  const lines = source.split('\n');
+  const add = (at, text) => {
+    const line = source.slice(0, at).split('\n').length;
+    if (ALLOW_TEXTS.has(text)) return;
+    if (lines[line - 1].includes(NOT_SHOWN_NOTE) || lines[line - 2]?.includes(NOT_SHOWN_NOTE))
+      return;
+    // The reason beside another check's text holds for this one too.
+    if (lines.slice(Math.max(0, line - 4), line).some((l) => l.includes(OK))) return;
+    found.push({ line, text: text.replace(/\s+/g, ' ').trim() });
+  };
+  if (source.slice(0, 2000).includes(SKIP_FILE)) return [];
+  const templates = isHtml
+    ? [{ html: source, offset: 0 }]
+    : [...source.matchAll(/\btemplate\s*:\s*`((?:\\.|[^`\\])*)`/g)].map((m) => ({
+        html: m[1],
+        offset: m.index + m[0].indexOf('`') + 1,
+      }));
+  for (const { html, offset } of templates) {
+    for (const e of html.matchAll(
+      /\{\{([\s\S]*?)\}\}|\[(?!class|style|id\]|attr\.aria-(?:describedby|labelledby|controls|owns)|attr\.d\]|describedBy\])[\w.-]+\]\s*=\s*"([^"]*)"/g,
+    )) {
+      const code = e[1] ?? e[2];
+      const start = offset + e.index + e[0].indexOf(code);
+      for (const l of code.matchAll(/'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"/g)) {
+        const text = l[1] ?? l[2];
+        // A typed command ('/link ') stays as it is.
+        if (!/\s/.test(text) || text.startsWith('/') || !needsWords(text) || known(text)) continue;
+        if (/^\s*\|\s*t\b/.test(code.slice(l.index + l[0].length))) continue;
+        add(start + l.index, text);
+      }
+    }
+  }
+  if (!isHtml) {
+    const code = codeOnly(source);
+    for (const m of code.matchAll(ANY_LITERAL)) {
+      const raw = m[1] ?? m[2] ?? m[3] ?? '';
+      const before = code.slice(Math.max(0, m.index - 60), m.index);
+      if (/(?<![\w.$])(?:t|msg)\(\s*$/.test(before)) continue;
+      if (/(?:Error|warn|error|log|debug|info)\(\s*$/.test(before)) continue;
+      if (/(?<![\w.$])t\(/.test(raw) || !readsAsSentence(raw) || known(raw)) continue;
+      add(m.index, raw);
+    }
+  }
+  return found;
+}
+
+/** The sentences of the generated problem codes the console may show (next-step.ts). */
+export function shownErrorTexts(source) {
+  const shown = new Set();
+  for (const m of source.matchAll(/^ {2}\w+: \{([\s\S]*?)^ {2}\},/gm)) {
+    const entry = m[1];
+    if (/generic: true/.test(entry)) continue;
+    const read = (field) => {
+      const l = new RegExp(String.raw`\b${field}:\s*(?:${LITERAL})`).exec(entry);
+      return l ? unescape(l[1] ?? l[2]) : '';
+    };
+    const meaning = read('meaning');
+    const action = read('action');
+    if (meaning && !/Retry-After|Idempotency/i.test(meaning)) shown.add(meaning);
+    if (
+      action &&
+      !/Retry-After|Idempotency|\bblockers\b|\bused_by\b|\bthe detail\b|\bfields? listed\b|_/.test(
+        action,
+      )
+    ) {
+      shown.add(action);
+    }
+  }
+  return [...shown];
 }
 
 /** Property keys whose value people read. */
@@ -387,8 +510,10 @@ function catalogues() {
 function main() {
   const args = process.argv.slice(2);
   const languages = catalogues();
+  const greek = languages.find((l) => l.path === CATALOGUE).texts;
   const marked = new Map();
   const unmarked = [];
+  const loose = [];
   const scopes = args.filter((a) => !a.startsWith('--')).map((a) => a.split(/[\/]/).join('/'));
   for (const file of walk(ROOT)) {
     const where = relative('.', file).split(sep).join('/');
@@ -404,6 +529,10 @@ function main() {
       for (const u of unmarkedInCode(source, where)) {
         unmarked.push(`${where}:${u.line}: ${u.text}`);
       }
+    }
+    if (where === ERROR_CODES || NOT_SHOWN.test(where)) continue;
+    for (const u of looseTexts(source, file.endsWith('.html'), greek)) {
+      loose.push(`${where}:${u.line}: ${u.text}`);
     }
   }
   if (args.includes('--unmarked')) {
@@ -422,6 +551,19 @@ function main() {
   if (found.length) {
     console.error(found.join('\n'));
     console.error(`\n${found.length} text(s) need a translation (REQ-QUAL-I18N-9).`);
+    process.exit(1);
+  }
+  // Problem codes come from openapi.json: the two sentences each can show.
+  const codes = readFileSync(ERROR_CODES, 'utf8');
+  for (const text of shownErrorTexts(codes)) {
+    if (!Object.prototype.hasOwnProperty.call(greek, text)) loose.push(`${ERROR_CODES}: ${text}`);
+  }
+  if (loose.length) {
+    console.error(loose.join('\n'));
+    console.error(
+      `\n${loose.length} English text(s) in code can never show in Greek. Pass each through` +
+        ` t('...') or mark it with msg('...') (REQ-QUAL-I18N-11).`,
+    );
     process.exit(1);
   }
   if (unmarked.length) {

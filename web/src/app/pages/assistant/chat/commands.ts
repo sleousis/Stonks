@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 
+import { fold } from '../../../core/i18n/fold';
 import { msg, t } from '../../../core/i18n/translate';
 import type { SkillSummary } from '../shell/models';
 
@@ -162,14 +163,13 @@ export const COMMANDS: readonly ChatCommand[] = [
   },
 ];
 
-/** Case, "-", "_" and ":" never matter when matching (spec 5.7). */
+/** Case, accents, "-", "_" and ":" never matter when matching (spec 5.7). */
 export function normalize(s: string): string {
-  return s.toLowerCase().replace(/[-_:]/g, '');
+  return fold(s).replace(/[-_:]/g, '');
 }
 
 function words(s: string): string[] {
-  return s
-    .toLowerCase()
+  return fold(s)
     .split(/[-_:\s]+/)
     .filter(Boolean);
 }

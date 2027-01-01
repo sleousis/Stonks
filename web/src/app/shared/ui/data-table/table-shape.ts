@@ -2,6 +2,7 @@
 // row, whether every measure is zero, and filtering.
 
 import { formatDate } from '../../../core/format/format';
+import { fold } from '../../../core/i18n/fold';
 import { isMissing, rawValue } from './cell-format';
 import type { TableColumn } from './table-types';
 
@@ -86,7 +87,7 @@ export function filterRows<T>(
   query: string,
   facets: Readonly<Record<string, string>>,
 ): readonly T[] {
-  const q = query.trim().toLowerCase();
+  const q = fold(query.trim());
   const searchable = cols.filter(isSearchable);
   const chosen = Object.entries(facets).filter(([, v]) => v !== '' && v != null);
   if (!q && !chosen.length) return rows;
@@ -100,7 +101,7 @@ export function filterRows<T>(
     return searchable.some((c) => {
       const v = rawValue(r, c);
       const text = c.display && !isMissing(v) ? c.display(r) : v;
-      return !isMissing(text) && String(text).toLowerCase().includes(q);
+      return !isMissing(text) && fold(String(text)).includes(q);
     });
   });
 }

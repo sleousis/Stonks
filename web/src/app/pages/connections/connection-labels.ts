@@ -132,7 +132,7 @@ export function withTestLabels<P extends { name: string; display_name: string }>
 ): P[] {
   return providers.map((p) =>
     isTestProvider(p.name)
-      ? { ...p, display_name: t(TEST_NAMES[p.name] ?? 'Test provider (development only)') }
+      ? { ...p, display_name: t(TEST_NAMES[p.name] ?? msg('Test provider (development only)')) }
       : p,
   );
 }

@@ -20,9 +20,14 @@
   @include bp.phone {
     display: contents;
   }
+
+  // Low windows of any width (a zoomed page): the same.
+  @include bp.short {
+    display: contents;
+  }
 }
 
-@include bp.phone {
+@mixin bar-alone {
   .chrome .chrome-bar {
     position: sticky;
     top: 0;
@@ -37,6 +42,14 @@
   .chrome[data-halted] .chrome-bar {
     box-shadow: inset 0 -3px 0 var(--halt);
   }
+}
+
+@include bp.phone {
+  @include bar-alone;
+}
+
+@include bp.short {
+  @include bar-alone;
 }
 
 .chrome-bar {
@@ -279,6 +292,19 @@
   box-shadow: var(--shadow-overlay);
   transform-origin: top left;
   animation: menu-in var(--dur-menu) var(--ease-out);
+  // Never taller than the room under the bar: a low window or a zoomed page
+  // scrolls the sheet, so its last item is always in reach (REQ-UX-SHELL-17).
+  max-height: calc(100dvh - var(--chrome-h) - env(safe-area-inset-top) - var(--space-4));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  @include bp.phone {
+    max-height: calc(
+      100dvh - var(--chrome-phone-h) - var(--bottom-nav-h) - env(safe-area-inset-top) - env(
+          safe-area-inset-bottom
+        ) - var(--space-3)
+    );
+  }
 }
 
 // The session rail ------------------------------------------------------------

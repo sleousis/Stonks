@@ -54,6 +54,20 @@ const ACTIONS: Readonly<Record<string, string>> = {
   'signup.created': msg('Account created'),
   'signup.email_verified': msg('Email confirmed'),
   'signup.approved': msg('Account approved'),
+  'auth.bootstrap': msg('First admin account made'),
+  'auth.invite.create': msg('Invite sent'),
+  'auth.mfa.locked': msg('Too many wrong codes, codes paused for a while'),
+  'auth.token.expire': msg('API token expired'),
+  'auth.unlock': msg('Sign-in opened again by an admin'),
+  'signup.email_sent': msg('Account email sent'),
+  'signup.approval_requested': msg('Approval asked for'),
+  'signup.blocked': msg('Sign-up refused'),
+  'signup.purged': msg('Unfinished sign-up removed'),
+  'signup.replaced': msg('Sign-up started again'),
+  'telegram.link_code': msg('Telegram link code made'),
+  'telegram.link': msg('Telegram linked'),
+  'user.number_locale': msg('Number and date format changed'),
+  'user.quotas': msg('Account limits changed'),
   'telegram.unlink': msg('Telegram unlinked'),
 };
 
@@ -73,10 +87,9 @@ const PLACES: Readonly<Record<string, string>> = {
   'Unknown network': msg('Unknown network'),
 };
 
-/** "Password changed", or the recorded action itself when it has no words yet. */
+/** "Password changed". A server newer than this console still gets words, never a code. */
 export function securityActionLabel(action: string): string {
-  const words = ACTIONS[action];
-  return words ? t(words) : action;
+  return t(ACTIONS[action] ?? msg('A change to your account'));
 }
 
 /** "By you · Tailscale · 100.64.1.2". */

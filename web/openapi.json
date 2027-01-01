@@ -39617,6 +39617,13 @@
       },
       "OnboardingView": {
         "properties": {
+          "alert_channels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Alert Channels",
+            "type": "array"
+          },
           "complete": {
             "title": "Complete",
             "type": "boolean"
@@ -54504,6 +54511,29 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "last_close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Close"
+          },
+          "last_close_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Close On"
           },
           "last_fired_at": {
             "anyOf": [
@@ -168348,7 +168378,7 @@
       "action": "Close another tab or chat and try again.",
       "code": "too_many_streams",
       "generic": false,
-      "meaning": "Too many open live streams for your account.",
+      "meaning": "Too many open update streams for your account.",
       "refusal": false,
       "status": 429
     },

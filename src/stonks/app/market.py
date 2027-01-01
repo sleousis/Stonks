@@ -29,6 +29,7 @@ from stonks.app.pagination import Page
 from stonks.app.serialize import UtcDatetime, finite
 from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.interval import Interval
+from stonks.core.text import fold_search
 from stonks.core.timeutil import day_end, day_start
 from stonks.fx.units import quote_units
 from stonks.logging import get_logger
@@ -248,14 +249,16 @@ class MarketDataService:
         rank_params: list[Any] = []
         if q and q.strip():
             text = q.strip()
-            esc = _escape_like(text)
-            where.append("(id ILIKE ? ESCAPE '!' OR name ILIKE ? ESCAPE '!')")
+            # Accents never matter: "nestle" finds Nestlé (REQ-QUAL-I18N-10).
+            esc = _escape_like(fold_search(text))
+            where.append(f"(id ILIKE ? ESCAPE '!' OR {_FOLDED_NAME} LIKE ? ESCAPE '!')")
             params += [f"%{esc}%", f"%{esc}%"]
             rank_sql = (
                 "CASE WHEN lower(id) = lower(?) THEN 0"
                 " WHEN lower(split_part(id, '.', 1)) = lower(?) THEN 1"
                 " WHEN id ILIKE ? ESCAPE '!' THEN 2"
-                " WHEN name ILIKE ? ESCAPE '!' OR name ILIKE ? ESCAPE '!' THEN 3"
+                f" WHEN {_FOLDED_NAME} LIKE ? ESCAPE '!'"
+                f" OR {_FOLDED_NAME} LIKE ? ESCAPE '!' THEN 3"
                 " ELSE 4 END, "
             )
             rank_params = [text, text, f"{esc}%", f"{esc}%", f"% {esc}%"]
@@ -535,6 +538,10 @@ def _parse_interval(code: str) -> Interval:
         return Interval.parse(code)
     except (ValueError, TypeError) as exc:
         raise ValidationError(f"invalid interval {code!r}: {exc}") from None
+
+
+#: An instrument's name as ``fold_search`` writes it, in the lake's SQL.
+_FOLDED_NAME = "replace(strip_accents(lower(name)), 'ς', 'σ')"
 
 
 def _escape_like(text: str) -> str:

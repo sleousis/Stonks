@@ -8,6 +8,7 @@ import type {
   WalkForwardConfig,
 } from '../../api/models';
 import { msg, t } from '../../core/i18n/translate';
+import { foldedMatch } from '../../core/i18n/fold';
 import { type ParamValues, paramErrors, paramPayload } from '../../shared/ui/param-form/param-spec';
 import { SURVIVAL_TESTS, type SurvivalTestName } from '../../shared/lab-results/survival-tests';
 import {
@@ -718,7 +719,7 @@ export interface StrategyGroup {
 
 /** A strategy's plain name: its title, or its id in words. */
 export function strategyTitle(c: Pick<StrategyClassInfo, 'title' | 'name'>): string {
-  if (c.title?.trim()) return c.title.trim();
+  if (c.title?.trim()) return t(c.title.trim());
   const words = c.name.replace(/[_-]+/g, ' ').trim();
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : c.name;
 }
@@ -739,11 +740,15 @@ export function groupStrategies(
   classes: readonly StrategyClassInfo[],
   query = '',
 ): StrategyGroup[] {
-  const q = query.trim().toLowerCase();
   const groups = new Map<string, StrategyClassInfo[]>();
   for (const c of classes) {
-    const haystack = `${strategyTitle(c)} ${c.name} ${c.description}`.toLowerCase();
-    if (q && !haystack.includes(q)) continue;
+    if (
+      !foldedMatch(
+        query,
+        `${strategyTitle(c)} ${c.title ?? ''} ${c.name} ${c.description} ${t(c.description)}`,
+      )
+    )
+      continue;
     const label = groupLabel(c);
     const list = groups.get(label) ?? [];
     list.push(c);

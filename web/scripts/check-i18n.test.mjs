@@ -2,7 +2,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { markedTexts, unmarkedInCode, needsWords, problems, unmarkedTexts } from './check-i18n.mjs';
+import {
+  looseTexts,
+  markedTexts,
+  needsWords,
+  problems,
+  shownErrorTexts,
+  unmarkedInCode,
+  unmarkedTexts,
+} from './check-i18n.mjs';
 
 test('finds unmarked template text and read attributes, with line numbers', () => {
   const src = [
@@ -99,6 +107,47 @@ test('fails a marked text with no Greek and an empty Greek text', () => {
 test('fails Greek that names other values than the English', () => {
   const found = problems(new Map(), { '{n}d ago': 'πριν από {days} ημ.' });
   assert.match(found.join(), /names other values/);
+});
+
+// REQ-QUAL-I18N-11: English in code that no page could ever show in Greek.
+test('finds a sentence in code that is not marked, and an English end in a template', () => {
+  const src = [
+    "const a = 'Quiet hours are now off.';",
+    "const b = msg('Quiet hours are saved.');",
+    "const c = 'The strategy needs a test.';",
+    'const d = `Could not open {name} right now.`;',
+    "const css = 'display: grid; gap: 4px';",
+    "throw new Error('No provider for this thing.');",
+    '// check-i18n: not shown',
+    "const e = 'A line only a developer reads.';",
+  ].join('\n');
+  const found = looseTexts(src, false, { 'The strategy needs a test.': 'x' });
+  assert.deepEqual(
+    found.map((f) => f.text),
+    ['Quiet hours are now off.', 'Could not open {name} right now.'],
+  );
+  const html = `<p>{{ n }}{{ total ? ' needed' : '' }}</p><b>{{ 'Three more days' | t }}</b>`;
+  assert.deepEqual(
+    looseTexts(html, true, {}).map((f) => f.text),
+    ['needed'],
+  );
+});
+
+test('wants Greek for the error sentences people can meet', () => {
+  const src = `export const CODES = {
+  book_changed: {
+    meaning: 'The portfolio changed while you looked.',
+    action: 'Load it again, then try once more.',
+  },
+  plain: {
+    meaning: 'A plain bad request.',
+    generic: true,
+  },
+};`;
+  assert.deepEqual(shownErrorTexts(src), [
+    'The portfolio changed while you looked.',
+    'Load it again, then try once more.',
+  ]);
 });
 
 test('finds English built in TypeScript (REQ-QUAL-I18N-6)', () => {

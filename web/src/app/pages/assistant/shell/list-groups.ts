@@ -1,5 +1,6 @@
 import { COPY } from './copy';
 import type { ChatSummary } from './models';
+import { foldedMatch } from '../../../core/i18n/fold';
 import { t } from '../../../core/i18n/translate';
 import { personZone } from '../../../core/format/format';
 
@@ -69,16 +70,11 @@ export function groupChats(
     .map(([label, list]) => ({ label, chats: list }));
 }
 
-function fold(text: string): string {
-  return text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('en-GB');
-}
-
 /** Title filter for the list's search box (CHAT-LIST-1). */
 export function filterByTitle(
   chats: readonly ChatSummary[],
   query: string,
 ): readonly ChatSummary[] {
-  const q = fold(query.trim());
-  if (!q) return chats;
-  return chats.filter((c) => fold(c.title).includes(q));
+  if (!query.trim()) return chats;
+  return chats.filter((c) => foldedMatch(query, c.title));
 }

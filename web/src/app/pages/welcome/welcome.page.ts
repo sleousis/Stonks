@@ -40,12 +40,13 @@ import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
 import { settleTickerFields } from '../ticker-settle';
 import { EmptyDataHints } from '../data/empty-data';
 import {
-  STEP_COPY,
   SYSTEM_COPY,
+  canTurnOnAlerts,
   currentStep,
   orderedSteps,
   progressText,
   setupComplete,
+  stepCopy,
 } from './welcome-steps';
 import { DEFAULT_PAPER_CASH, FollowStart, followedText } from '../../shared/follow/follow-start';
 import { ON_TRIAL_RULE, strategyStatusWord } from '../../shared/governance-labels';
@@ -109,7 +110,14 @@ export class WelcomePage {
   /** `?step=portfolio` opens that step first (links from empty money pages). */
   readonly step = input<string>();
 
-  protected readonly copy = STEP_COPY;
+  protected copyOf(id: OnboardingStepId) {
+    return stepCopy(id, this.guide.hasValue() ? this.guide.value() : {});
+  }
+  protected readonly canTurnOnAlerts = canTurnOnAlerts;
+  /** Only a channel this server can send on is offered (REQ-NOTIF-PREF-16). */
+  protected offers(view: OnboardingView, channel: string): boolean {
+    return view.alert_channels?.includes(channel) ?? true;
+  }
   protected readonly systemCopy = SYSTEM_COPY;
 
   protected readonly guide = resource({ loader: () => this.api.get() });
@@ -169,7 +177,7 @@ export class WelcomePage {
     return next
       ? t('{progress}. Next: {step}.', {
           progress: this.progress(),
-          step: t(STEP_COPY[next].title).toLowerCase(),
+          step: t(stepCopy(next, view).title).toLowerCase(),
         })
       : `${this.progress()}.`;
   });

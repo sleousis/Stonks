@@ -1,7 +1,9 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
 import type { BannerView, OutageView } from '../api/models';
+import { SessionService } from '../core/auth/session.service';
 import { RELOAD_PAGE } from '../core/pwa/app-update.service';
 import { type ApiState, ConnectivityService } from '../core/pwa/connectivity.service';
 import { OutagesService } from '../core/status/outages.service';
@@ -17,6 +19,7 @@ describe('ShellNotices', () => {
   const banner = signal<BannerView | null>(null);
   let announced = false;
   const reload = vi.fn();
+  const isAdmin = signal(false);
 
   beforeEach(() => {
     online.set(true);
@@ -25,8 +28,11 @@ describe('ShellNotices', () => {
     outages.set([]);
     banner.set(null);
     announced = false;
+    isAdmin.set(false);
     TestBed.configureTestingModule({
       providers: [
+        provideRouter([]),
+        { provide: SessionService, useValue: { isAdmin } },
         { provide: ConnectivityService, useValue: { online, api, lostAt } },
         { provide: OutagesService, useValue: { outages } },
         {
@@ -47,6 +53,20 @@ describe('ShellNotices', () => {
 
   it('is silent when all is well', () => {
     expect(render().text()).toBe('');
+  });
+
+  it('gives an admin the way to the page that fixes it, and nobody else (REQ-UX-RESIL-11)', () => {
+    outages.set([
+      { key: 'scheduler', name: 'Scheduler', message: 'x', since: '2026-12-15T10:00:00Z' },
+      { key: 'vendor', name: 'Market data', message: 'x', since: '2026-12-15T10:00:00Z' },
+    ]);
+    const { fixture, el } = render();
+    expect(el.querySelectorAll('a')).toHaveLength(0);
+    isAdmin.set(true);
+    fixture.detectChanges();
+    const links = [...el.querySelectorAll('a')];
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/ops/schedule', '/data']);
+    expect(links.map((a) => a.textContent)).toEqual(['Open the schedule', 'Open Data']);
   });
 
   it('says Stonks is gone and from when the figures are (REQ-QUAL-RES-12)', () => {

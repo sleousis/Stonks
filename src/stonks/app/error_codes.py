@@ -164,7 +164,7 @@ ERROR_CODES: Mapping[str, ErrorCode] = _codes(
        "Nothing was put on trial. Try the run again."),
     _E("heavy_queue_full", 429, "You have too many data or export jobs waiting.",
        "Wait for one to finish, or cancel one."),
-    _E("too_many_streams", 429, "Too many open live streams for your account.",
+    _E("too_many_streams", 429, "Too many open update streams for your account.",
        "Close another tab or chat and try again."),
     # ---- sign-up links and accounts ---------------------------------------------
     _E("link_used", 400, "This link was already used.",

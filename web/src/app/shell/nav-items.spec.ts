@@ -1,3 +1,4 @@
+import { searchWords } from '../core/commands/search-words';
 import {
   NAV_ITEMS,
   WORKSPACES,
@@ -48,6 +49,7 @@ describe('nav items', () => {
     expect(tabs('Account')).toEqual([
       'Profile',
       'Notifications',
+      'Price alerts',
       "What's new",
       'Get set up',
       'Help',
@@ -139,7 +141,7 @@ describe('nav items', () => {
     ];
     for (const [path, label, old] of cases) {
       expect(byPath(path).label, path).toBe(label);
-      expect(byPath(path).keywords, path).toContain(old);
+      expect(searchWords({ id: `page.${path}` }), path).toContain(old);
     }
     // Portfolio's Overview is the only Overview left.
     expect(NAV_ITEMS.filter((i) => i.label === 'Overview').map((i) => i.path)).toEqual([

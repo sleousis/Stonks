@@ -1,14 +1,6 @@
 <app-page-header [title]="'Portfolio overview' | t" [description]="description()" [phoneLines]="2">
   <app-book-stamp stamp />
   <app-updated-ago [at]="auto.updatedAt()" />
-  <!-- Also while the portfolio loads, so the header keeps its height. -->
-  @if (book() !== 'none') {
-    <ng-container ngProjectAs="[actions]">
-      <app-export-button kind="pnl" label="P&amp;L CSV" [ghost]="true" />
-      <app-export-button kind="positions" [label]="'Positions CSV' | t" [ghost]="true" />
-      <app-export-button kind="snapshots" [label]="'Snapshots CSV' | t" [ghost]="true" />
-    </ng-container>
-  }
 </app-page-header>
 
 <app-insights-nav />
@@ -365,7 +357,7 @@
                           <span>
                             <strong>{{ strategyName(o.strategy_id) }}</strong>
                             {{ stance[o.stance].text | t }}.
-                            <span class="muted">{{ o.reason }}</span>
+                            <span class="muted">{{ words(o.reason) }}</span>
                           </span>
                         </li>
                       }
@@ -537,6 +529,17 @@
       }
     </section>
   }
+  <!-- Files come last: on a phone three buttons on top pushed the figures down. -->
+  <section *appSection class="page-section" aria-labelledby="files-title">
+    <header class="section-head">
+      <h2 id="files-title">{{ 'Download as files' | t }}</h2>
+    </header>
+    <div class="files">
+      <app-export-button kind="pnl" label="P&amp;L CSV" [ghost]="true" />
+      <app-export-button kind="positions" [label]="'Positions CSV' | t" [ghost]="true" />
+      <app-export-button kind="snapshots" [label]="'Snapshots CSV' | t" [ghost]="true" />
+    </div>
+  </section>
 }
 
 <!-- Admin totals: only when there are sums to show (F125), or the read failed. -->

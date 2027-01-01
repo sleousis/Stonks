@@ -206,7 +206,9 @@ export function partTools(ids: readonly string[], tools: Record<string, ToolRow>
             }
             @if (m.info?.modelLabel; as label) {
               <!-- The model that answered (CHAT-MODEL-10). -->
-              <span class="model">{{ m.info.thinking ? label + ', thinking' : label }}</span>
+              <span class="model">{{
+                m.info.thinking ? ('{model}, thinking' | t: { model: label }) : label
+              }}</span>
             }
             <app-message-time [at]="m.createdAt" [timeZone]="timeZone()" />
           </span>

@@ -181,7 +181,7 @@ def _empty(settings: BreadthSettings) -> Breadth:
         lines=[
             BreadthLine(
                 key="empty",
-                text="No price data yet. Ingest daily prices to see how the market is doing.",
+                text="No price data yet. Update daily prices to see how the market is doing.",
                 tone="neutral",
             )
         ],

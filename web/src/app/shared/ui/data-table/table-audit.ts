@@ -1,3 +1,4 @@
+// check-i18n: skip file (a spec helper)
 // Test helper for page specs: checks a rendered table against the table
 // bar (docs: the table pattern). Every table fix adds one assertion:
 //

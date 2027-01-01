@@ -10,6 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 
+import { fold } from '../../../../core/i18n/fold';
 import { TranslatePipe } from '../../../../core/i18n/translate.pipe';
 import { MapCamera } from './camera';
 import { MapConnect } from './connecting';
@@ -27,20 +28,15 @@ export interface Found {
 /** Find lists at most this many blocks, the best first. */
 const MOST = 8;
 
-/** Lower case with no accents, so "μεση" finds "Μέση". */
-function plain(text: string): string {
-  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-}
-
 /** The blocks that match: names that start with it, then names, then sentences. */
 export function findBlocks(all: readonly Found[], query: string): Found[] {
-  const q = plain(query.trim());
+  const q = fold(query.trim());
   if (!q) return [];
   const rank = (b: Found): number => {
-    const name = plain(b.name);
+    const name = fold(b.name);
     if (name.startsWith(q)) return 0;
     if (name.includes(q)) return 1;
-    return plain(b.sentence).includes(q) || plain(b.lane).includes(q) ? 2 : 3;
+    return fold(b.sentence).includes(q) || fold(b.lane).includes(q) ? 2 : 3;
   };
   return all
     .map((b) => ({ b, r: rank(b) }))

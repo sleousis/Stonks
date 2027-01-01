@@ -40,7 +40,14 @@ const VIEWER_LINE = msg('Viewer: sees everything, changes nothing.');
  * The account menu's pages, in order. Account has no tab row: this menu is
  * its only home (and the More sheet on a phone).
  */
-const MENU_PATHS = ['/profile', '/notifications', '/whats-new', '/welcome', '/help/glossary'];
+const MENU_PATHS = [
+  '/profile',
+  '/notifications',
+  '/notifications/price-alerts',
+  '/whats-new',
+  '/welcome',
+  '/help/glossary',
+];
 
 const THEMES: readonly { value: ThemeMode; label: string }[] = [
   { value: 'system', label: msg('System') },
@@ -70,6 +77,7 @@ export function initials(name: string): string {
   host: {
     '(document:click)': 'onDocumentClick($event)',
     '(keydown.escape)': 'close(true)',
+    '(focusout)': 'onFocusOut($event)',
   },
   template: `
     @if (session.me(); as me) {
@@ -89,7 +97,7 @@ export function initials(name: string): string {
           <span class="unseen-dot on-avatar" aria-hidden="true"></span>
         }
         <span class="visually-hidden"
-          >{{ me.display_name }}, {{ role() | t }}. {{ 'Account menu' | t }}
+          >{{ me.display_name }}, {{ role() }}. {{ 'Account menu' | t }}
           @if (nav.unread()) {
             {{ '(new updates to read)' | t }}
           }
@@ -314,7 +322,7 @@ export function initials(name: string): string {
     @include bp.phone {
       .account {
         position: fixed;
-        top: calc(52px + env(safe-area-inset-top));
+        top: calc(var(--chrome-phone-h) + env(safe-area-inset-top));
         right: 8px;
       }
       a,
@@ -409,6 +417,12 @@ export class AccountMenu {
       (page) => this.statusUrl.set(page.url ?? null),
       () => this.statusUrl.set(null), // no link is fine: the menu works without it
     );
+  }
+
+  /** Tab past the last item: an open sheet would cover what has the focus now. */
+  protected onFocusOut(event: FocusEvent): void {
+    const to = event.relatedTarget as Node | null;
+    if (to && !this.host.nativeElement.contains(to)) this.close();
   }
 
   protected onDocumentClick(event: MouseEvent): void {

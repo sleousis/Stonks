@@ -65,7 +65,7 @@ def _opinion(
             ticker=holding.ticker,
             error=str(exc),
         )
-        return say("error", f"Could not score it ({type(exc).__name__}).")
+        return say("error", f"Could not score it ({type(exc).__name__}). Try again later.")
     value = None if expected is None else float(expected)
     is_return = bool(getattr(strategy, "estimate_is_return", False))
     stance, reason = judge(holding.side, value, is_return=is_return)

@@ -799,7 +799,7 @@ export const ERROR_CODES: Readonly<Record<string, ErrorCodeInfo>> = {
   },
   too_many_streams: {
     status: 429,
-    meaning: 'Too many open live streams for your account.',
+    meaning: 'Too many open update streams for your account.',
     action: 'Close another tab or chat and try again.',
     refusal: false,
     generic: false,

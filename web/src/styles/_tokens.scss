@@ -310,6 +310,17 @@
   }
 }
 
+// Low windows, any width: a phone on its side, or a page zoomed to 200%.
+// The bars that stay on screen are as slim as a 44px target allows
+// (REQ-UX-SHELL-16). Keep the height in step with `bp.short`.
+@media (max-height: 499.98px) {
+  :root {
+    --chrome-h: 48px;
+    --chrome-phone-h: 48px;
+    --bottom-nav-h: 48px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --dur-fast: 0ms;

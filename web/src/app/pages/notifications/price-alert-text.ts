@@ -1,5 +1,5 @@
 import type { PriceAlertView, WatchlistView } from '../../api/models';
-import { formatNumber, formatPrice } from '../../core/format/format';
+import { formatDate, formatNumber, formatPrice } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 
 export type AlertCondition = PriceAlertView['condition'];
@@ -82,10 +82,12 @@ export function frequencyText(
   const base =
     a.trigger_mode === 'every'
       ? a.cooldown_hours
-        ? t('Every time, {hours} h apart', { hours: a.cooldown_hours })
+        ? t('Every time, {n} h apart', { n: a.cooldown_hours })
         : t('Every time')
       : t('Once');
-  return a.expires_on ? t('{often}, ends {day}', { often: base, day: a.expires_on }) : base;
+  return a.expires_on
+    ? t('{how}, ends {date}', { how: base, date: formatDate(a.expires_on) })
+    : base;
 }
 
 /**
@@ -112,13 +114,28 @@ export function checkTimeText(
     : t('On daily closes, {minutes} min after the session close', { minutes });
 }
 
-/** The price a ticker alert last checked; a watchlist alert has one per ticker, so none. */
-export function lastPrice(
-  a: Pick<PriceAlertView, 'target_kind' | 'ticker' | 'last_seen'>,
-): number | null {
+type Seen = Pick<
+  PriceAlertView,
+  'target_kind' | 'ticker' | 'last_seen' | 'last_close' | 'last_close_on'
+>;
+
+/**
+ * The price a ticker alert last checked and, until its first check, the last
+ * stored close (REQ-NOTIF-PRICE-17). A watchlist alert has one per ticker, so none.
+ */
+export function lastPrice(a: Seen): number | null {
   if (a.target_kind !== 'ticker' || !a.ticker) return null;
-  const price = (a.last_seen?.[a.ticker] as { price?: unknown } | undefined)?.price;
+  const checked = (a.last_seen?.[a.ticker] as { price?: unknown } | undefined)?.price;
+  const price = checked ?? a.last_close;
   return typeof price === 'number' && Number.isFinite(price) && price > 0 ? price : null;
+}
+
+/** "Close of 1 Apr 2026" under a price no check has read yet, else null. */
+export function lastPriceNote(a: Seen): string | null {
+  if (a.target_kind !== 'ticker' || !a.ticker || a.last_seen?.[a.ticker]) return null;
+  return a.last_close && a.last_close_on
+    ? t('Close of {date}', { date: formatDate(a.last_close_on) })
+    : null;
 }
 
 /**
@@ -126,7 +143,7 @@ export function lastPrice(
  * price: +0.25 means the level is 25% above it. None for a move alert.
  */
 export function distanceToLevel(
-  a: Pick<PriceAlertView, 'target_kind' | 'ticker' | 'last_seen' | 'condition' | 'level'>,
+  a: Seen & Pick<PriceAlertView, 'condition' | 'level'>,
 ): number | null {
   if (a.condition === 'moves_pct' || isEventAlert(a) || a.level === null || a.level === undefined)
     return null;

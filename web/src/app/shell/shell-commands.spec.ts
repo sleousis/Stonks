@@ -8,6 +8,7 @@ import { provideApi } from '../api/provide-api';
 import { type Permission, allowed } from '../core/auth/permissions';
 import { SessionService } from '../core/auth/session.service';
 import { CommandRegistry, commandScore } from '../core/commands/command-registry';
+import { searchWords } from '../core/commands/search-words';
 import { ShortcutsService } from '../core/commands/shortcuts.service';
 import { HaltStateService } from '../core/halts/halt-state.service';
 import { activeLanguage } from '../core/i18n/language';
@@ -48,7 +49,7 @@ describe('registerShellCommands', () => {
   const labels = () => registry.available().map((c) => c.label);
   const best = (q: string) =>
     [...registry.available()]
-      .map((c) => ({ c, s: commandScore(q, c.label, c.keywords) }))
+      .map((c) => ({ c, s: commandScore(q, c.label, searchWords(c)) }))
       .filter((x) => x.s > 0)
       .sort((a, b) => b.s - a.s)[0]?.c.label;
 
@@ -74,6 +75,12 @@ describe('registerShellCommands', () => {
     expect(labels()).toContain('To review');
     expect(best('approval check')).toBe('To review');
     expect(seq('g')?.path).toBe('/strategies?view=review');
+  });
+
+  it('opens Price alerts, not Watchlists, for "price alert" (REQ-UX-NAV-14)', () => {
+    expect(best('price alert')).toBe('Price alerts');
+    expect(best('price alerts')).toBe('Price alerts');
+    expect(best('watchlist')).toBe('Watchlists');
   });
 
   it('lists every page of the new structure, words without "Research" or "Insights"', () => {

@@ -75,7 +75,37 @@ def test_watchlist_validation_and_viewers(client, people):
 # ---- onboarding (13.2) -----------------------------------------------------------
 
 
-def test_onboarding_steps_are_stored_per_person(client, people):
+@pytest.fixture
+def telegram_ready(monkeypatch):
+    """This server can send on Telegram, so the alerts step can be finished."""
+    monkeypatch.setenv("STONKS_TELEGRAM_BOT_TOKEN", "1:for-tests")
+
+
+@pytest.fixture
+def nothing_ready(monkeypatch):
+    for name in ("STONKS_VAPID_PUBLIC_KEY", "STONKS_TELEGRAM_BOT_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_the_alerts_step_waits_for_a_server_that_can_send(client, people, nothing_ready):
+    """REQ-NOTIF-PREF-16: with no push and no Telegram nobody can turn alerts
+    on, so the guide says so and is complete without that step."""
+    vic = people["vic"]["headers"]
+    view = client.get("/api/onboarding", headers=vic).json()
+    assert view["alert_channels"] == []
+    assert next(s for s in view["steps"] if s["id"] == "alerts")["optional"] is True
+    for step in ("account", "follow"):
+        last = client.put(f"/api/onboarding/steps/{step}", json={"state": "done"}, headers=vic)
+    assert last.json()["complete"] is True
+
+
+def test_the_guide_names_the_channels_this_server_can_send_on(client, people, telegram_ready):
+    view = client.get("/api/onboarding", headers=people["vic"]["headers"]).json()
+    assert "telegram" in view["alert_channels"]
+    assert next(s for s in view["steps"] if s["id"] == "alerts")["optional"] is False
+
+
+def test_onboarding_steps_are_stored_per_person(client, people, telegram_ready):
     alice, bob = people["alice"]["headers"], people["bob"]["headers"]
     first = client.get("/api/onboarding", headers=alice).json()
     assert [s["id"] for s in first["steps"]] == ["account", "portfolio", "data", "follow", "alerts"]
@@ -109,7 +139,9 @@ def test_onboarding_steps_are_stored_per_person(client, people):
     assert unknown.status_code == 422
 
 
-def test_onboarding_counts_a_linked_telegram_chat_as_alerts_on(client, people, settings):
+def test_onboarding_counts_a_linked_telegram_chat_as_alerts_on(
+    client, people, settings, telegram_ready
+):
     """Alerts can reach you on Telegram alone, with no push device
     (docs/without-a-broker.md)."""
     alice = people["alice"]

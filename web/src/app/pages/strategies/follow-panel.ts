@@ -165,8 +165,8 @@ export const FOLLOW_MODES = MODES.filter(
                     (change)="start.remember(m.value)"
                   />
                   <span class="mode-text">
-                    <strong>{{ m.label }}</strong>
-                    <span class="muted">{{ m.help }}</span>
+                    <strong>{{ m.label | t }}</strong>
+                    <span class="muted">{{ m.help | t }}</span>
                   </span>
                 </label>
                 <app-help-tip [term]="m.label" />

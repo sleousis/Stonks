@@ -1502,7 +1502,7 @@ it leaves a `request.refused` row in the audit log.
 | `timezone_unknown` | 422 | The time zone is not one Stonks knows. | Pick a time zone from the list. |
 | `too_large` | 413 | The request body or file is over the size limit. | Send a smaller file or split the request. |
 | `too_many_attempts` | 429 | Too many failed tries. | Wait a few minutes, then try again. |
-| `too_many_streams` | 429 | Too many open live streams for your account. | Close another tab or chat and try again. |
+| `too_many_streams` | 429 | Too many open update streams for your account. | Close another tab or chat and try again. |
 | `unauthorized` | 401 | The request has no valid sign-in. | Sign in again. |
 | `undo_failed` | 409 | The change could not be undone. | Read the reason, then try again or change it on its own page. |
 | `universe_in_use` | 409 | Something still uses this universe, so it was not deleted. | Point the items listed in used_by at another universe, then delete it. |
@@ -9196,6 +9196,7 @@ An objective a lab request can name in ``objective``.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `alert_channels` | list[string] | no |  |
 | `complete` | boolean | yes |  |
 | `dismissed` | boolean | yes |  |
 | `show` | boolean | yes |  |
@@ -12246,6 +12247,8 @@ Change the name, the thresholds, how often it fires, its end date or switch the 
 | `expires_on` | date \| null | no |  |
 | `fetch_job_id` | string \| null | no |  |
 | `id` | string | yes |  |
+| `last_close` | number \| null | no |  |
+| `last_close_on` | date \| null | no |  |
 | `last_fired_at` | date-time \| null | no |  |
 | `last_seen` | dict[str, object] | no |  |
 | `level` | number \| null | yes |  |

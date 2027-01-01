@@ -180,21 +180,23 @@ export function checkGroupsText(g: CheckGroups): string | null {
   if (!g.freshness && !g.broker && !g.hidden) return null;
   const pick = (n: number, one: string, many: string) => t(n === 1 ? one : many, { n });
   const parts: string[] = [];
-  if (g.system) parts.push(pick(g.system, '{n} system check', '{n} system checks'));
+  if (g.system) parts.push(pick(g.system, msg('{n} system check'), msg('{n} system checks')));
   if (g.freshness) {
-    parts.push(pick(g.freshness, '{n} ticker in Data freshness', '{n} tickers in Data freshness'));
+    parts.push(
+      pick(g.freshness, msg('{n} ticker in Data freshness'), msg('{n} tickers in Data freshness')),
+    );
   }
   if (g.broker) {
     parts.push(
       pick(
         g.broker,
-        '{n} broker gateway in Broker gateways',
-        '{n} broker gateways in Broker gateways',
+        msg('{n} broker gateway in Broker gateways'),
+        msg('{n} broker gateways in Broker gateways'),
       ),
     );
   }
   if (g.hidden) {
-    parts.push(pick(g.hidden, '{n} idle check not listed', '{n} idle checks not listed'));
+    parts.push(pick(g.hidden, msg('{n} idle check not listed'), msg('{n} idle checks not listed')));
   }
   const last = parts.pop()!;
   const list = parts.length ? t('{list} and {last}', { list: parts.join(', '), last }) : last;
@@ -566,16 +568,16 @@ export function plainDetail(check: HealthCheckView): string {
       if (n === 0) return t('Latest price {date}, no trading day missing.', { date: m[1] });
       return plural(
         n,
-        'Latest price {date}, {n} trading day missing.',
-        'Latest price {date}, {n} trading days missing.',
+        msg('Latest price {date}, {n} trading day missing.'),
+        msg('Latest price {date}, {n} trading days missing.'),
         { date: m[1] },
       );
     }
     if ((m = /^latest bar (\S+) \((\d+)d old/.exec(d))) {
       return plural(
         Number(m[2]),
-        'Latest price {date}, {n} day old.',
-        'Latest price {date}, {n} days old.',
+        msg('Latest price {date}, {n} day old.'),
+        msg('Latest price {date}, {n} days old.'),
         {
           date: m[1],
         },
@@ -621,8 +623,8 @@ export function plainDetail(check: HealthCheckView): string {
       if ((m = /^running > (\d+)m: (.*)$/.exec(d))) {
         return plural(
           listCount(m[2]),
-          '{n} trading run running over {min} minutes.',
-          '{n} trading runs running over {min} minutes.',
+          msg('{n} trading run running over {min} minutes.'),
+          msg('{n} trading runs running over {min} minutes.'),
           { min: m[1] },
         );
       }
@@ -631,16 +633,16 @@ export function plainDetail(check: HealthCheckView): string {
       if ((m = /^no progress for > (\d+)m: (.*)$/.exec(d))) {
         return plural(
           listCount(m[2]),
-          '{n} data update made no progress for over {min} minutes.',
-          '{n} data updates made no progress for over {min} minutes.',
+          msg('{n} data update made no progress for over {min} minutes.'),
+          msg('{n} data updates made no progress for over {min} minutes.'),
           { min: m[1] },
         );
       }
       if ((m = /^running > (\d+)m: (.*)$/.exec(d))) {
         return plural(
           listCount(m[2]),
-          '{n} data update running over {min} minutes.',
-          '{n} data updates running over {min} minutes.',
+          msg('{n} data update running over {min} minutes.'),
+          msg('{n} data updates running over {min} minutes.'),
           { min: m[1] },
         );
       }
@@ -649,8 +651,8 @@ export function plainDetail(check: HealthCheckView): string {
       if ((m = /^failed in last (\d+)h: (.*)$/.exec(d))) {
         return plural(
           listCount(m[2]),
-          '{n} data update failed in the last {h} hours.',
-          '{n} data updates failed in the last {h} hours.',
+          msg('{n} data update failed in the last {h} hours.'),
+          msg('{n} data updates failed in the last {h} hours.'),
           { h: m[1] },
         );
       }
@@ -670,8 +672,8 @@ export function plainDetail(check: HealthCheckView): string {
       if ((m = /^outside [^:]+: (.*)$/.exec(d))) {
         return plural(
           listCount(m[1]),
-          '{n} portfolio outside the expected range.',
-          '{n} portfolios outside the expected range.',
+          msg('{n} portfolio outside the expected range.'),
+          msg('{n} portfolios outside the expected range.'),
         );
       }
       break;
@@ -681,16 +683,16 @@ export function plainDetail(check: HealthCheckView): string {
       const summary = q
         ? plural(
             Number(q[3]),
-            '{waiting} waiting, {running} running, {n} worker up.',
-            '{waiting} waiting, {running} running, {n} workers up.',
+            msg('{waiting} waiting, {running} running, {n} worker up.'),
+            msg('{waiting} waiting, {running} running, {n} workers up.'),
             { waiting: q[1], running: q[2] },
           )
         : '';
       if ((m = /^(\d+) running jobs? without a worker/.exec(d))) {
         const lost = plural(
           Number(m[1]),
-          '{n} running job lost the worker.',
-          '{n} running jobs lost the worker.',
+          msg('{n} running job lost the worker.'),
+          msg('{n} running jobs lost the worker.'),
         );
         return `${lost} ${summary}`.trim();
       }
@@ -706,8 +708,8 @@ export function plainDetail(check: HealthCheckView): string {
         if (Number(m[1]) === 0) return t('None.');
         return plural(
           Number(m[1]),
-          '{n} notification waiting over {min} minutes.',
-          '{n} notifications waiting over {min} minutes.',
+          msg('{n} notification waiting over {min} minutes.'),
+          msg('{n} notifications waiting over {min} minutes.'),
           { min: m[2] },
         );
       }
@@ -729,8 +731,8 @@ export function plainDetail(check: HealthCheckView): string {
       if ((m = /^(\d+) devices? on an old push key/.exec(d))) {
         return plural(
           Number(m[1]),
-          '{n} device moves to the new key on its next visit.',
-          '{n} devices move to the new key on their next visit.',
+          msg('{n} device moves to the new key on its next visit.'),
+          msg('{n} devices move to the new key on their next visit.'),
         );
       }
       break;
@@ -739,8 +741,8 @@ export function plainDetail(check: HealthCheckView): string {
       if ((m = /^nothing delivered for (\d+) min while (\d+) notifications? waited$/.exec(d))) {
         return plural(
           Number(m[2]),
-          'Nothing went out for {min} minutes while {n} notification waited.',
-          'Nothing went out for {min} minutes while {n} notifications waited.',
+          msg('Nothing went out for {min} minutes while {n} notification waited.'),
+          msg('Nothing went out for {min} minutes while {n} notifications waited.'),
           { min: m[1] },
         );
       }
@@ -752,7 +754,7 @@ export function plainDetail(check: HealthCheckView): string {
       break;
     case 'risk_halts':
       if (d === 'no halt in force' || d === 'no risk_halts table') return t('No stop in force.');
-      return plural(d.split(';').length, '{n} stop in force.', '{n} stops in force.');
+      return plural(d.split(';').length, msg('{n} stop in force.'), msg('{n} stops in force.'));
   }
   return d.charAt(0).toUpperCase() + d.slice(1);
 }

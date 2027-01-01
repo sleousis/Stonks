@@ -1,12 +1,14 @@
-import { ChangeDetectionStrategy, Component, inject, resource } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { BriefingsService } from '../../api/briefings.service';
+import { NotificationsService } from '../../api/notifications.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { BriefingPrefs } from '../../shared/ui/briefing-prefs';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { NotificationPrefs } from '../../shared/ui/notification-prefs';
 import { NotificationSettings } from '../../shared/ui/notification-settings';
+import { OutsideChannels, canSend } from '../../shared/ui/outside-channels';
 import { PageHeader } from '../../shared/ui/page-header';
 import { StrategyMutes } from '../../shared/ui/strategy-mutes';
 import { ChannelHealth } from './channel-health';
@@ -23,6 +25,8 @@ import { TelegramLink } from './telegram-link';
  * your devices and more channels), then what reaches you and when (the
  * alert and channel grid, upcoming events, quiet hours, the daily summary,
  * briefings while they are on, a pointer to price alerts). Settings links here.
+ * A channel this server cannot send on is named once at the top, and its
+ * controls stay away (REQ-NOTIF-PREF-16).
  */
 @Component({
   selector: 'app-alert-settings-page',
@@ -39,6 +43,7 @@ import { TelegramLink } from './telegram-link';
     DeliveryHistory,
     FailedDeliveries,
     NotificationSettings,
+    OutsideChannels,
     PushDevices,
     StrategyMutes,
     TelegramLink,
@@ -54,9 +59,15 @@ import { TelegramLink } from './telegram-link';
     <div class="layout">
       <section *appSection class="group" aria-labelledby="where-group">
         <h2 id="where-group" class="group-title">{{ 'Where alerts reach you' | t }}</h2>
-        <app-telegram-link />
-        <app-notification-settings />
-        <app-push-devices />
+        <!-- REQ-NOTIF-PREF-16: say what this server cannot send on first, and offer only what works. -->
+        <app-outside-channels [channels]="outside()" />
+        @if (offers('telegram')) {
+          <app-telegram-link />
+        }
+        @if (offers('webpush')) {
+          <app-notification-settings />
+          <app-push-devices />
+        }
         <app-notification-prefs [only]="['webhook']" />
         <app-channel-health />
         <app-failed-deliveries />
@@ -136,6 +147,23 @@ import { TelegramLink } from './telegram-link';
 })
 export class AlertSettingsPage {
   private readonly briefings = inject(BriefingsService);
+  private readonly notifications = inject(NotificationsService);
+  /** Which of push, email and Telegram this server can send on. */
+  private readonly prefs = resource({
+    loader: async () => {
+      try {
+        return await this.notifications.preferences(true);
+      } catch {
+        return null; // the panels below show the error, with a retry
+      }
+    },
+  });
+  protected readonly outside = computed(() =>
+    this.prefs.hasValue() ? this.prefs.value()?.outside_channels : null,
+  );
+  /** Held back until the server answered, so no control shows and goes again. */
+  protected readonly offers = (channel: string) =>
+    !this.prefs.isLoading() && canSend(this.outside(), channel);
   /** Briefings show only while this install has them (FR-16). */
   private readonly briefingPrefs = resource({
     loader: async () => {

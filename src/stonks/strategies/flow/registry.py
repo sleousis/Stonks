@@ -7,11 +7,11 @@ read this registry (REQ-FLOW-BLOCK-1).
 
 from __future__ import annotations
 
-import unicodedata
 from functools import cache
 
 import stonks.strategies.flow.blocks as _blocks
 from stonks.core.discovery import discover_instances
+from stonks.core.text import fold_search
 from stonks.strategies.flow.base import Block
 
 
@@ -42,24 +42,18 @@ def get_block(kind: str, version: int | None = None) -> Block | None:
     return next((b for b in block_versions(kind) if b.version == version), None)
 
 
-def plain_text(text: str) -> str:
-    """Lower case without accents, so "μεσος" finds "Μέσος"."""
-    split = unicodedata.normalize("NFD", text.casefold())
-    return "".join(c for c in split if not unicodedata.combining(c)).replace("ς", "σ")
-
-
 def search_blocks(text: str) -> list[Block]:
     """The blocks of the Add list whose plain name, trade name, question or
     sentence holds every word of ``text``, in English or Greek
     (REQ-FLOW-BLOCK-17). Matches in a name come first."""
-    words = plain_text(text).split()
+    words = fold_search(text).split()
     offered = [b for b in block_registry().values() if b.offered]
     if not words:
         return offered
 
     def rank(block: Block) -> int | None:
-        names = plain_text(" ".join((*block.name.texts(), *block.trade_name.texts())))
-        rest = plain_text(" ".join((*block.sentence.texts(), *block.question.words.texts())))
+        names = fold_search(" ".join((*block.name.texts(), *block.trade_name.texts())))
+        rest = fold_search(" ".join((*block.sentence.texts(), *block.question.words.texts())))
         if all(w in names for w in words):
             return 0
         return 1 if all(w in f"{names} {rest}" for w in words) else None

@@ -918,8 +918,8 @@ export class Composer {
     });
   }
 
-  focus(): void {
-    this.field()?.nativeElement.focus();
+  focus(options?: FocusOptions): void {
+    this.field()?.nativeElement.focus(options);
   }
 
   setText(text: string): void {

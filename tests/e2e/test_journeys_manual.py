@@ -178,7 +178,8 @@ def test_a_trader_keeps_price_alerts(browse, stack, viewport):
     alerts = page.locator("tbody tr", has=page.locator(".alert-cell"))
     row = alerts.filter(has_text=f"Dip {viewport}")
     # The level names the currency AAA.US trades in, never a bare number.
-    expect(row).to_contain_text("Falls below $5.00")
+    # A browser set to a European region writes US$.
+    expect(row).to_contain_text(re.compile(r"Falls below (US)?\$5\.00"))
     # A new alert fires once by default (REQ-NOTIF-PRICE-8).
     expect(row).to_contain_text("Once")
 
@@ -215,15 +216,21 @@ def test_a_trader_keeps_price_alerts(browse, stack, viewport):
     v.guard.assert_clean()
 
 
-def test_the_telegram_panel_says_when_there_is_no_bot(browse, stack, viewport):
+def test_alert_settings_say_first_what_this_server_cannot_send_on(browse, stack, viewport):
     v = _trader(browse, stack, "telegram", viewport)
     page = v.page
     # Alert settings are their one page (F39, FR-15: Settings has no Alerts tab).
     v.go("/notifications/settings")
     expect(page.get_by_role("heading", level=1)).to_have_text("Alert settings")
     expect(page.get_by_role("heading", name="Where alerts reach you")).to_be_visible()
-    panel = page.locator("app-telegram-link")
-    expect(panel).to_contain_text("Telegram")
-    expect(panel).to_contain_text("no Telegram bot yet")
+    # REQ-NOTIF-PREF-16: this stack has no push keys and no Telegram bot. The
+    # page says so once, before any control, and offers nothing that cannot work.
+    note = page.get_by_test_id("outside-channels")
+    expect(note).to_contain_text("An admin can set them up.")
+    expect(note).not_to_contain_text("STONKS_")
+    first = "el => !!(el.compareDocumentPosition(document.querySelector('main input, main select')) & 4)"
+    assert note.evaluate(first)
+    expect(page.locator("app-telegram-link")).to_have_count(0)
+    expect(page.get_by_role("button", name="Turn on notifications")).to_have_count(0)
     v.check_page("settings-telegram")
     v.guard.assert_clean()

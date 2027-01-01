@@ -225,12 +225,10 @@ def test_a_solo_owner_gets_signals_on_telegram_with_no_broker(browse, stack, vie
     page.reload()
     expect(panel).to_contain_text("Linked")
     grid = page.locator("app-notification-prefs")
-    push = grid.get_by_role("switch", name="Signals by Push")
-    if push.is_checked():
-        push.uncheck()
-    expect(push).not_to_be_checked()
     expect(grid.get_by_role("switch", name="Signals by Telegram")).to_be_checked()
-    # FR-16: a channel that is not set up has no column, so Email is not offered yet.
+    # FR-16, REQ-NOTIF-PREF-16: a channel that is not set up has no column, so
+    # neither Push nor Email is offered yet.
+    expect(grid.get_by_role("switch", name="Signals by Push")).to_have_count(0)
     expect(grid.get_by_role("switch", name="Signals by Email")).to_have_count(0)
     v.check_page("no-broker-alert-settings")
 

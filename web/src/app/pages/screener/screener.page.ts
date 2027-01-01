@@ -298,7 +298,7 @@ export class ScreenerPage {
       const unit = m?.unit ?? 'ratio';
       cols.push({
         key: `m:${id}`,
-        label: m?.label ?? id,
+        label: t(m?.label ?? id),
         format: 'number',
         help: false,
         // On a phone card the sort metric sits beside the ticker, never in Details.
@@ -352,7 +352,7 @@ export class ScreenerPage {
     return t(
       'The filter on {metric} removes the most: {removed} of {candidates} candidates on its own. Loosen it first.',
       {
-        metric: label,
+        metric: t(label),
         removed: formatNumber(top.removed),
         candidates: formatNumber(r.candidates),
       },
@@ -470,22 +470,27 @@ export class ScreenerPage {
    * to narrow the screen. Above the job threshold the screen runs as a
    * background job with progress. Otherwise it runs directly.
    */
+  /** Counts the runs: an answer that comes after a newer run started is dropped. */
+  private latest = 0;
+
   async run(): Promise<void> {
     this.tried.set(true);
     const { spec, errors } = this.checked();
     if (errors.length) return;
     const body: ScreenRunRequest = { spec, as_of: this.asOf() || null };
+    const mine = ++this.latest;
     this.running.set(true);
     this.job()?.stop();
     this.job.set(null);
     this.jobRead.reset();
     try {
-      await this.runSized(body);
+      await this.runSized(body, mine);
     } catch {
       // The error interceptor already showed the API's message.
     } finally {
-      this.running.set(false);
+      if (mine === this.latest) this.running.set(false);
     }
+    if (mine !== this.latest) return;
     if (this.result() || this.capMessage() || this.job()) this.showMatches();
   }
 
@@ -499,22 +504,24 @@ export class ScreenerPage {
     el?.scrollIntoView?.({ block: 'start' });
   }
 
-  private async runSized(body: ScreenRunRequest): Promise<void> {
+  private async runSized(body: ScreenRunRequest, mine: number): Promise<void> {
     this.sortedBy.set(body.spec?.sort_by ?? null);
     try {
       const size = await this.api.size(body);
+      if (mine !== this.latest) return;
       this.size.set(size);
       if (size.over_cap) {
         this.result.set(null);
       } else if (size.use_job) {
-        await this.runAsJob(body);
+        await this.runAsJob(body, mine);
       } else {
-        this.show(body, await this.api.run(body));
+        const result = await this.api.run(body);
+        if (mine === this.latest) this.show(body, result);
       }
     } catch (err) {
       // Few candidates, but slow to answer: the same screen as a job.
       if (!(err instanceof ApiError) || err.code !== NEEDS_JOB_CODE) throw err;
-      await this.runAsJob(body);
+      if (mine === this.latest) await this.runAsJob(body, mine);
     }
   }
 
@@ -523,16 +530,17 @@ export class ScreenerPage {
     this.ranges.fromRun({ spec: startingRules(body.spec ?? {}), asOf: body.as_of ?? '' }, result);
   }
 
-  private async runAsJob(body: ScreenRunRequest): Promise<void> {
+  private async runAsJob(body: ScreenRunRequest, mine: number): Promise<void> {
     this.result.set(null);
     const queued = await this.api.submitJob(body);
+    if (mine !== this.latest) return;
     const handle = this.jobs.track(queued.id, this.destroyRef);
     this.job.set(handle);
     this.showMatches();
     const last = await handle.finished;
-    if (last?.status !== 'succeeded') return;
+    if (last?.status !== 'succeeded' || mine !== this.latest) return;
     const result = await this.jobRead.load(() => this.api.jobResult(queued.id));
-    if (result) this.show(body, result);
+    if (result && mine === this.latest) this.show(body, result);
   }
 
   protected async cancelJob(handle: JobHandle): Promise<void> {
@@ -603,18 +611,34 @@ export class ScreenerPage {
       this.load(fresh);
       this.result.set(null);
       this.savedUniverse.set(null);
-      this.toasts.info(t("Opened {name}. Run it to see today's matches.", { name: fresh.name }));
     } catch (err) {
       // A read: the error interceptor does not toast it, so say so here.
       this.toasts.error(errorMessage(err), t('Could not open {name}', { name: s.name }));
+      return;
     }
+    await this.runOpened();
   }
 
   /**
-   * Fill the form from a preset as a new screen: run it as it is, change
-   * it, or name it and save it as your own. Nothing is saved until then.
+   * A screen or preset someone chose runs at once, and the keyboard goes to
+   * its matches: Run screen is dozens of tab stops further on
+   * (REQ-UNIV-SCR-27). Focus stays put when they moved on meanwhile.
    */
-  openPreset(p: ScreenPresetView): void {
+  private async runOpened(): Promise<void> {
+    const from = this.doc.activeElement;
+    await this.run();
+    if (!this.result() && !this.capMessage()) return;
+    const now = this.doc.activeElement;
+    if (now !== from && now !== this.doc.body) return;
+    if (from && !from.closest?.('.saved')) return;
+    this.host.nativeElement.querySelector<HTMLElement>('#results-title')?.focus();
+  }
+
+  /**
+   * Fill the form from a preset as a new screen and run it: change it, or
+   * name it and save it as your own. Nothing is saved until then.
+   */
+  async openPreset(p: ScreenPresetView): Promise<void> {
     if (!this.metrics.hasValue()) return;
     this.form.set(fromSpec(p.spec, this.metricList()));
     this.open.set(null);
@@ -625,10 +649,11 @@ export class ScreenerPage {
     this.savedUniverse.set(null);
     this.size.set(null);
     this.toasts.info(
-      t('Opened the {name} preset. Run it, change it, or save it as your own.', {
+      t('Opened the {name} preset. Change it, or save it as your own.', {
         name: this.presetName(p),
       }),
     );
+    await this.runOpened();
   }
 
   private load(s: SavedScreenView): void {

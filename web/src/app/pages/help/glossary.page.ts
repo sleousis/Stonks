@@ -14,6 +14,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { GLOSSARY, GLOSSARY_GROUPS } from '../../core/help/glossary';
 import { type HelpGuideId, helpTaskPath } from '../../core/help/tasks';
+import { foldedMatch } from '../../core/i18n/fold';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { GuardedSection } from '../../shared/ui/guarded-section';
@@ -619,15 +620,13 @@ export class GlossaryPage {
 
   /** The sections with the terms that match the filter; empty sections drop out. */
   protected readonly groups = computed(() => {
-    const q = this.query().trim().toLowerCase();
-    if (!q) return this.all;
+    const q = this.query();
+    if (!q.trim()) return this.all;
     return this.all
       .map((g) => ({
         title: g.title,
         entries: g.entries.filter((e) =>
-          [e.term, e.short, t(e.term), t(e.short), ...e.aliases].some((w) =>
-            w.toLowerCase().includes(q),
-          ),
+          foldedMatch(q, e.term, e.short, t(e.term), t(e.short), ...e.aliases),
         ),
       }))
       .filter((g) => g.entries.length > 0);

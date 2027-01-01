@@ -1,0 +1,10 @@
+kind = "better"
+link = "/notifications/price-alerts"
+
+[title]
+en = "Find things faster, in English and Greek"
+el = "Βρείτε τα πάντα πιο γρήγορα, στα αγγλικά και στα ελληνικά"
+
+[body]
+en = "Search now finds Greek words without their accents, and Price alerts has its own place in the menu. A ready-made screen in the Screener runs as soon as you choose it. Menus scroll when the page is zoomed in, and the alert settings say first which ways of sending work here."
+el = "Η αναζήτηση βρίσκει πλέον ελληνικές λέξεις και χωρίς τόνους, και οι Ειδοποιήσεις τιμής έχουν τη δική τους θέση στο μενού. Ένα έτοιμο φίλτρο στον Σαρωτή τρέχει μόλις το διαλέξετε. Τα μενού κυλούν όταν η σελίδα είναι μεγεθυμένη, και οι ρυθμίσεις ειδοποιήσεων λένε πρώτα ποιοι τρόποι αποστολής λειτουργούν εδώ."

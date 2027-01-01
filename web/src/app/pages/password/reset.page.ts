@@ -265,7 +265,7 @@ export class ResetPasswordPage implements OnInit {
     }
     const factor = this.form.controls.code.value.trim();
     if (this.needsFactor() && !factor) {
-      this.codeError.set(t(this.useRecovery() ? 'Enter a recovery code.' : 'Enter the code.'));
+      this.codeError.set(this.useRecovery() ? t('Enter a recovery code.') : t('Enter the code.'));
       return;
     }
     this.busy.set(true);

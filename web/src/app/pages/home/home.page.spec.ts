@@ -13,6 +13,7 @@ import { serverSaysMoved } from '../../../testing/console-events';
 import { nextRequest, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
 import { exchange, markets, mover } from '../../../testing/today-markets-fixtures';
+import { showLatestPrices } from '../../../testing/live-prices';
 import { HomePage, pricesFreshness, sessionDayName, standfirst } from './home.page';
 
 const PORTFOLIO: PortfolioView = {
@@ -71,6 +72,8 @@ describe('HomePage', () => {
     });
     controller = TestBed.inject(HttpTestingController);
     TestBed.inject(TradingDayService)['settledSignal'].set(true);
+    // Live prices are asked for 300 ms later, which a slow run would see.
+    showLatestPrices();
   });
 
   afterEach(() => controller.verify());

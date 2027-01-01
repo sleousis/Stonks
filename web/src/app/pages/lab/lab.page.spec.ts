@@ -946,7 +946,10 @@ describe('LabPage', () => {
     const follow = [...rows[0].querySelectorAll<HTMLButtonElement>('button')].find((b) =>
       b.textContent!.includes('Follow'),
     )!;
-    expect(follow.getAttribute('aria-label')).toBe('Follow lab run of lr-1');
+    // The strategy and when, never the job's id (REQ-UX-COPY-1, usability U-25).
+    expect(follow.getAttribute('aria-label')).toMatch(
+      /^Follow lab run of Momentum, 2026-09-26 \d\d:\d\d$/,
+    );
   });
 
   it('follows a running lab run live, with its steps and the trials so far', async () => {

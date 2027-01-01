@@ -3,7 +3,13 @@ import { ChangeDetectionStrategy, Component, computed, inject, resource } from '
 import { queryPage } from '../../core/router/url-state';
 import { CashFlowsService } from '../../api/cash-flows.service';
 import type { BookChange, BooksEntryView } from '../../api/models';
-import { MONEY_MASK, humanizeTag, moneyHidden } from '../../core/format/format';
+import {
+  MONEY_MASK,
+  formatDate,
+  formatNumber,
+  humanizeTag,
+  moneyHidden,
+} from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { privateText } from '../../core/privacy/amounts';
@@ -24,16 +30,19 @@ const ACTIONS: Record<string, string> = {
   'cash_flow.reversal': msg('Entry corrected'),
   'tax_settings.update': msg('Tax settings changed'),
   'tax_lot_picks.set': msg('Lots picked for a sale'),
+  'tax_year.rebuild': msg('Tax year made again with newer data'),
   'statement.import': msg('Statement imported'),
   'statement.undo': msg('Import undone'),
   'statement.map_symbol': msg('Statement symbol matched'),
 };
 
 const FIELDS: Record<string, string> = {
-  id: msg('Entry'),
   amount: msg('Amount'),
   flow_date: msg('Date'),
   reverses: msg('Takes back'),
+  original_amount: msg('Paid in'),
+  original_currency: msg('Currency'),
+  fx_rate: msg('Exchange rate'),
   base_currency: msg('Base currency'),
   jurisdiction: msg('Where you file'),
   lot_method: msg('Lot method'),
@@ -46,24 +55,80 @@ const FIELDS: Record<string, string> = {
   preset: msg('Preset'),
   ticker: msg('Ticker'),
   rows: msg('Rows'),
+  year: msg('Tax year'),
+  data_known_at: msg('Data as of'),
+  corporate_actions: msg('Corporate actions'),
+  confirmed_effects: msg('Also changed'),
 };
 
+/** Row numbers of the store: they mean nothing to a reader (REQ-BOOKS-AUD-4). */
+const HIDDEN_FIELDS: ReadonlySet<string> = new Set(['id']);
+
 /** Fields that hold a money amount as a bare number. */
-const MONEY_FIELDS: ReadonlySet<string> = new Set(['amount']);
+const MONEY_FIELDS: ReadonlySet<string> = new Set(['amount', 'original_amount']);
+const DATE_FIELDS: ReadonlySet<string> = new Set(['flow_date']);
+
+/** Stored choices in the words the tax settings and the cash flow form use. */
+const VALUES: Readonly<Record<string, string>> = {
+  fifo: msg('Oldest first (FIFO)'),
+  specific: msg('Specific lots'),
+  deposit: msg('deposit'),
+  withdrawal: msg('withdrawal'),
+  yes: msg('yes'),
+  no: msg('no'),
+};
+
+const isNumber = (v: string) => /^-?\d+(\.\d+)?$/.test(v);
 
 export function actionText(action: string): string {
-  return ACTIONS[action] ? t(ACTIONS[action]) : humanizeTag(action);
+  return ACTIONS[action] ? t(ACTIONS[action]) : humanizeTag(action.replaceAll('.', ' '));
 }
 
-/** "Lot method: fifo, now hifo", or "Amount: 500" when nothing stood there before. */
+/** One stored value in words: a taken back entry, picked lots, a date or an amount. */
+function valueText(field: string, v: string): string {
+  if (field === 'reverses') {
+    const m = /kind (\w+), amount (-?[\d.]+), flow_date (\S+)/.exec(v);
+    if (m) {
+      return t('the {kind} of {amount} on {date}', {
+        kind: t(VALUES[m[1]] ?? m[1]),
+        amount: moneyHidden() ? MONEY_MASK : formatNumber(Number(m[2])),
+        date: formatDate(m[3]),
+      });
+    }
+  }
+  if (field === 'picks') {
+    return v.replace(/buy_fill_id (\d+), quantity ([\d.]+)/g, (_, fill: string, n: string) =>
+      t('{n} from buy {fill}', { n: formatNumber(Number(n)), fill }),
+    );
+  }
+  if (field === 'confirmed_effects') {
+    return v
+      .split('; ')
+      .map((e) => /message (.*?)(?:, import_id .*)?$/.exec(e)?.[1] ?? e)
+      .join(' ');
+  }
+  // An amount has no currency beside it here, so it is masked by its field (REQ-BOOKS-X-10).
+  if (MONEY_FIELDS.has(field) && moneyHidden()) return MONEY_MASK;
+  if (DATE_FIELDS.has(field)) return formatDate(v);
+  if (MONEY_FIELDS.has(field) && isNumber(v)) return formatNumber(Number(v));
+  return VALUES[v] ? t(VALUES[v]) : privateText(v);
+}
+
+/** "Lot method: Oldest first (FIFO), now Specific lots", or "Amount: 500" when nothing stood there before. */
 export function changeText(c: BookChange): string {
   const field = FIELDS[c.field] ? t(FIELDS[c.field]) : humanizeTag(c.field);
   const none = t('none');
-  // An amount has no currency beside it here, so it is masked by its field (REQ-BOOKS-X-10).
-  const shown = (v: string | null | undefined) =>
-    v == null ? none : MONEY_FIELDS.has(c.field) && moneyHidden() ? MONEY_MASK : privateText(v);
+  const shown = (v: string | null | undefined) => (v == null ? none : valueText(c.field, v));
   if (c.old == null) return `${field}: ${shown(c.new)}`;
   return t('{field}: {old}, now {new}', { field, old: shown(c.old), new: shown(c.new) });
+}
+
+/** Every value of an entry a reader can use, in one line. */
+export function changesText(changes: readonly BookChange[]): string {
+  return changes
+    .filter((c) => !HIDDEN_FIELDS.has(c.field))
+    .map(changeText)
+    .join('. ');
 }
 
 /**
@@ -174,7 +239,7 @@ export class BooksHistoryPage {
       wrap: true,
       hoist: 'never',
       sortable: false,
-      value: (e) => e.changes.map(changeText).join('. '),
+      value: (e) => changesText(e.changes),
     },
     { key: 'actor_name', label: msg('Who'), hoist: 'never' },
     { key: 'at', label: msg('When'), format: 'datetime', priority: 1, hoist: 'never' },

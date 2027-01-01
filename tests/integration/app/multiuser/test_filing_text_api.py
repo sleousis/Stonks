@@ -103,7 +103,7 @@ def test_a_section_is_quoted_with_its_place_and_link(client, people, edgar, stor
     # a filing never changes: it is read from the SEC once
     assert edgar.asked == ["0000000001-24-000001"]
 
-    found = client.get(URL, params={"section": "1A", "find": "TARIFFS "}, headers=vic).json()
+    found = client.get(URL, params={"section": "1A", "find": "TARÍFFS "}, headers=vic).json()
     assert [p["number"] for p in found["passages"]] == [1, 3]
     whole = client.get(URL, headers=vic).json()
     assert [(s["item"], s["passages"]) for s in whole["sections"]] == [("1A", 3), ("7", 1)]

@@ -218,7 +218,7 @@
             <li [attr.data-clean]="d.clean">
               <span class="day-date num">{{ date(d.session_date) }}</span>
               <app-status-pill
-                [status]="d.clean ? 'clean' : 'not clean'"
+                [status]="d.clean ? 'clean' : 'not_clean'"
                 [label]="d.clean ? ('Clean' | t) : ('Not clean' | t)"
                 [tone]="d.clean ? 'positive' : 'warn'"
                 form="receipt"

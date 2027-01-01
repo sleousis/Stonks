@@ -58,6 +58,20 @@ def test_name_prefix_on_a_later_word(services, instruments):
     assert ids == ["APLD.US"]
 
 
+def test_accents_never_matter(services, instruments, settings):
+    with DuckDBLake(settings.lake.path) as lake:
+        lake.upsert_instrument_profile(_rows_to_df([_profile("NESN.SW", "Nestlé SA", "SW")]))
+    assert _ids(services, q="nestle") == ["NESN.SW"]
+    assert _ids(services, q="NESTLÉ") == ["NESN.SW"]
+
+
+@pytest.mark.parametrize("typed", ["Ελλάς", "ελλας", "ΕΛΛΆΣ", "ελλασ"])
+def test_the_last_sigma_never_matters(services, instruments, settings, typed):
+    with DuckDBLake(settings.lake.path) as lake:
+        lake.upsert_instrument_profile(_rows_to_df([_profile("HEL.AT", "Ελλάς ΑΕ", "AT")]))
+    assert _ids(services, q=typed) == ["HEL.AT"]
+
+
 def test_delisted_left_out_unless_asked(services, instruments):
     assert "AAPL.OLD" not in _ids(services, q="aapl")
     with_delisted = _ids(services, q="aapl", include_delisted=True)

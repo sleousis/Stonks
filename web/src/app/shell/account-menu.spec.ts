@@ -141,7 +141,14 @@ describe('AccountMenu', () => {
       e.textContent?.trim(),
     );
     // Account is the avatar menu only: Settings moved to System and Profile (F24).
-    expect(items).toEqual(['Profile', 'Notifications', "What's new", 'Get set up', 'Help']);
+    expect(items).toEqual([
+      'Profile',
+      'Notifications',
+      'Price alerts',
+      "What's new",
+      'Get set up',
+      'Help',
+    ]);
     expect(el.querySelector('a[href="/welcome"]')).not.toBeNull();
     const themes = [
       ...el.querySelectorAll('[role="radiogroup"][aria-label="Theme"] [role="radio"]'),
@@ -158,6 +165,19 @@ describe('AccountMenu', () => {
     el.querySelector<HTMLButtonElement>('button.sign-out')!.click();
     fixture.detectChanges();
     expect(signOut).toHaveBeenCalled();
+    expect(el.querySelector('#account-menu')).toBeNull();
+  });
+
+  it('closes when the keyboard leaves it, so it never covers the focus (REQ-UX-SHELL-21)', () => {
+    const fixture = render(TRADER);
+    const el = open(fixture);
+    const last = el.querySelector<HTMLElement>('button.sign-out')!;
+    const inside = el.querySelector<HTMLElement>('[data-account-button]')!;
+    last.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: inside }));
+    fixture.detectChanges();
+    expect(el.querySelector('#account-menu')).not.toBeNull();
+    last.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }));
+    fixture.detectChanges();
     expect(el.querySelector('#account-menu')).toBeNull();
   });
 

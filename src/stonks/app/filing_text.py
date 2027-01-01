@@ -31,6 +31,7 @@ from stonks.auth.principal import Principal
 from stonks.config import EdgarSourceConfig
 from stonks.core.clock import SYSTEM_CLOCK, Clock
 from stonks.core.clock import today as clock_today
+from stonks.core.text import fold_search
 from stonks.core.timeutil import as_datetime
 from stonks.ingest.filing_schemas import CorporateFilingRow
 from stonks.ingest.filing_text import (
@@ -191,9 +192,9 @@ class FilingTextService:
                 out.note = f"This {filing.form} has no section {section} that Stonks can find."
                 return out
             found = passages
-        words = " ".join((find or "").split()).casefold()
+        words = fold_search(" ".join((find or "").split()))
         if words:
-            found = [p for p in found if words in p.text.casefold()]
+            found = [p for p in found if words in fold_search(p.text)]
         out.total = len(found)
         page = found[offset : offset + limit]
         out.passages = [

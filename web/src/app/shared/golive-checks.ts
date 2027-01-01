@@ -1,7 +1,7 @@
 import type { GoLiveCheckView, GoLiveReport, PromotionChecklistView } from '../api/models';
 import { MISSING, formatMoney, formatNumber, formatPercent } from '../core/format/format';
 import { msg, t } from '../core/i18n/translate';
-import { toTraderWords } from './governance-labels';
+import { goliveDetail } from './golive-detail';
 import { failReason, sinceApproval } from './strategy-verdict';
 
 export type GoLiveCheckName = GoLiveCheckView['name'];
@@ -164,8 +164,8 @@ export function checkRow(
     value,
     limit,
     detail: sinceApproval(source)
-      ? toTraderWords(c.detail).replace(/ on trial\b/g, ' since approval')
-      : toTraderWords(c.detail),
+      ? goliveDetail(c.detail).replace(/ on trial\b/g, ' since approval')
+      : goliveDetail(c.detail),
     fix: strategyId ? checkFix(c, strategyId, source) : null,
   };
 }

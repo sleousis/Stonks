@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import secrets
 import sqlite3
-import unicodedata
 from collections.abc import Callable, Iterable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
@@ -21,6 +20,8 @@ from stonks.accounts.audit import AuditLog
 from stonks.accounts.credential import Credential
 from stonks.accounts.models import role_of_row
 from stonks.assistant.model import ChatMessage, ToolCall
+from stonks.assistant.word_match import search_words, snippet
+from stonks.core.text import fold_search
 from stonks.store.state import SqliteState
 
 StateFactory = Callable[[], AbstractContextManager[SqliteState]]
@@ -51,12 +52,6 @@ def epoch_ms(iso: str | None) -> int | None:
 
 #: The conversation list's order: pinned first, then most recent. ``id`` follows it.
 _LIST_ORDER = "pinned_at IS NULL, pinned_at DESC, updated_at DESC"
-
-
-def fold_title(text: str) -> str:
-    """``text`` without case and accents, so "πτωση" finds "Πτώση"."""
-    plain = unicodedata.normalize("NFD", text)
-    return "".join(c for c in plain if not unicodedata.combining(c)).casefold()
 
 
 def _j(value: Any) -> str:
@@ -505,7 +500,7 @@ class ChatStore:
         if not deleted:
             where.append("archived_at IS NOT NULL" if archived else "archived_at IS NULL")
         clause = " AND ".join(where)
-        if needle := fold_title(q or "").strip():
+        if needle := fold_search(q or "").strip():
             # SQLite's LIKE folds the case of ASCII alone, so a Greek title
             # is matched here, as the console's own filter does.
             with self._open() as state:
@@ -514,7 +509,7 @@ class ChatStore:
                     f" ORDER BY {_LIST_ORDER}, id DESC",
                     args,
                 )
-            found = [r for r in rows if needle in fold_title(r["title"])]
+            found = [r for r in rows if needle in fold_search(r["title"])]
             return [_conv(r) for r in found[offset : offset + limit]], len(found)
         with self._open() as state:
             total = int(
@@ -1446,7 +1441,10 @@ class ChatStore:
         self, owner_id: str, query: str, *, before_id: int | None, limit: int
     ) -> list[dict[str, Any]]:
         """Full-text hits in the person's live chats, newest first. Each word
-        is matched as a quoted prefix, so search text never reads as FTS syntax."""
+        is matched as a quoted prefix, so search text never reads as FTS syntax.
+        Words with other letters than ASCII skip the index (``word_match``)."""
+        if not query.isascii():
+            return self._search_folded(owner_id, search_words(query), before_id, limit)
         words = [w.replace('"', '""') for w in query.split() if w.strip()][:8]
         if not words:
             return []
@@ -1469,6 +1467,35 @@ class ChatStore:
             )
         return [dict(zip(r.keys(), tuple(r), strict=True)) for r in rows]
 
+    def _search_folded(
+        self, owner_id: str, words: list[str], before_id: int | None, limit: int
+    ) -> list[dict[str, Any]]:
+        """``search`` without the index, for words whose accents it keeps."""
+        if not words:
+            return []
+        args: list[Any] = [owner_id, *(f"%{w.replace('_', '!_')}%" for w in words)]
+        extra = " AND fold(m.content) LIKE ? ESCAPE '!'" * len(words)
+        if before_id is not None:
+            extra += " AND m.id < ?"
+            args.append(before_id)
+        hits: list[dict[str, Any]] = []
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT m.id, m.conversation_id, c.title, m.content"
+                " FROM assistant_messages m JOIN assistant_conversations c"
+                " ON c.id = m.conversation_id WHERE c.owner_id = ? AND c.deleted_at IS NULL"
+                " AND c.temporary = 0 AND m.role IN ('user', 'assistant')"
+                f"{extra} ORDER BY m.id DESC",
+                args,
+            )
+        for r in rows:
+            if (snip := snippet(str(r["content"]), words)) is None:
+                continue
+            hits.append({**{k: r[k] for k in ("id", "conversation_id", "title")}, "snip": snip})
+            if len(hits) == limit:
+                break
+        return hits
+
     def prompt_history(
         self,
         owner_id: str,
@@ -1485,8 +1512,10 @@ class ChatStore:
             extra += " AND m.conversation_id = ?"
             args.append(conversation_id)
         if query.strip():
-            needle = query.strip().replace("!", "!!").replace("%", "!%").replace("_", "!_")
-            extra += " AND m.content LIKE ? ESCAPE '!'"
+            needle = (
+                fold_search(query.strip()).replace("!", "!!").replace("%", "!%").replace("_", "!_")
+            )
+            extra += " AND fold(m.content) LIKE ? ESCAPE '!'"
             args.append(f"%{needle}%")
         with self._open() as state:
             rows = state.sql(

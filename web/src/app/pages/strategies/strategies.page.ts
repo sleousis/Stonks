@@ -54,6 +54,7 @@ import {
   strategyDisplayName,
   strategyKindName,
 } from './strategy-format';
+import { foldedMatch } from '../../core/i18n/fold';
 import { LibraryView } from './views/library-view';
 import { OnTrialView } from './views/on-trial-view';
 import { RankedView } from './views/ranked-view';
@@ -128,7 +129,7 @@ export function withPerformance(
       ...s,
       name: strategyDisplayName(s.id, { starter: s.starter, name: s.name }),
       summary: s.starter?.summary ?? null,
-      kind: s.kind || strategyKindName(s.class_path),
+      kind: strategyKindName(s.class_path, s.kind),
       paper_return: quote ? (p?.cumulative_return ?? null) : null,
       max_drawdown: quote ? (p?.max_drawdown ?? null) : null,
       figures,
@@ -525,16 +526,10 @@ export class StrategiesPage {
   protected readonly visible = computed<StrategyRow[]>(() => {
     const status = this.statusFilter();
     const items = status ? this.rows().filter((r) => r.status === status) : this.rows();
-    const q = this.search().trim().toLowerCase();
-    if (!q) return items;
-    return items.filter(
-      (s) =>
-        s.id.toLowerCase().includes(q) ||
-        s.name.toLowerCase().includes(q) ||
-        (s.summary ?? '').toLowerCase().includes(q) ||
-        s.kind.toLowerCase().includes(q) ||
-        s.class_path.toLowerCase().includes(q) ||
-        s.applicable_asset_classes.some((a) => a.toLowerCase().includes(q)),
+    const q = this.search();
+    if (!q.trim()) return items;
+    return items.filter((s) =>
+      foldedMatch(q, s.id, s.name, s.summary, s.kind, s.class_path, ...s.applicable_asset_classes),
     );
   });
 

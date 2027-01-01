@@ -9,7 +9,7 @@ import { MONEY_MASK, moneyHidden } from '../../core/format/format';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { book } from '../../../testing/portfolio-fixtures';
-import { BooksHistoryPage, actionText, changeText } from './books-history.page';
+import { BooksHistoryPage, actionText, changeText, changesText } from './books-history.page';
 
 const ENTRIES: BooksEntryView[] = [
   {
@@ -69,7 +69,7 @@ describe('BooksHistoryPage (REQ-BOOKS-AUD-1)', () => {
     const el = await render(ENTRIES);
     const rows = [...el.querySelectorAll('tbody tr')].map((r) => r.textContent ?? '');
     expect(rows[0]).toContain('Tax settings changed');
-    expect(rows[0]).toContain('Lot method: fifo, now specific');
+    expect(rows[0]).toContain('Lot method: Oldest first (FIFO), now Specific lots');
     expect(rows[0]).toContain('Alice');
     expect(rows[1]).toContain('Deposit recorded');
     expect(rows[1]).toContain('Amount: 500');
@@ -83,6 +83,26 @@ describe('BooksHistoryPage (REQ-BOOKS-AUD-1)', () => {
     } finally {
       moneyHidden.set(false);
     }
+  });
+
+  // REQ-BOOKS-AUD-4
+  it('never shows a row number or a stored key', () => {
+    const text = changesText([
+      { field: 'id', old: null, new: '4' },
+      { field: 'amount', old: null, new: '-5000.0' },
+      { field: 'flow_date', old: null, new: '2026-09-24' },
+      {
+        field: 'reverses',
+        old: null,
+        new: 'id 3, kind deposit, amount 5000.0, flow_date 2026-09-24',
+      },
+    ]);
+    expect(text).not.toContain('Entry');
+    expect(text).not.toMatch(/\bid\b|flow_date|kind/);
+    expect(text).toContain('Takes back: the deposit of 5,000');
+    expect(changeText({ field: 'picks', old: null, new: 'buy_fill_id 3, quantity 5.0' })).toBe(
+      'Lots: 5 from buy 3',
+    );
   });
 
   it('says what will show before the first change', async () => {

@@ -381,9 +381,10 @@ def test_alert_settings_save_a_route_and_quiet_hours(browse, stack, viewport):
     expect(toast(page, "Quiet from 22:00 until 07:00.")).to_be_visible()
     v.check_page("alert-settings-quiet")
 
-    # A test notification reaches the Inbox.
-    page.get_by_role("button", name="Send a test notification").click()
-    expect(page.locator(".toast").last).to_be_visible()
+    # Nothing outside the Inbox can send here, so there is nothing to test
+    # (REQ-NOTIF-PREF-16).
+    expect(page.get_by_test_id("outside-channels")).to_be_visible()
+    expect(page.get_by_role("button", name="Send a test notification")).to_have_count(0)
 
 
 def test_the_bell_menu_pauses_and_resumes_alerts(browse, stack, viewport):

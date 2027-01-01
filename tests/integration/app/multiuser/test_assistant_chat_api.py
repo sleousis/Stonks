@@ -330,6 +330,26 @@ def test_search_finds_your_messages_only(app, client, people, model):
     assert client.get("/api/assistant/search?q=apple", headers=bob["headers"]).json()["items"] == []
 
 
+def test_search_and_history_find_greek_without_its_accents(app, client, people, model):
+    """REQ-QUAL-I18N-10: the index keeps Greek accents, people do not type them."""
+    alice, bob = people["alice"]["headers"], people["bob"]["headers"]
+    model.turns = [Script(text="Το μέρισμα πληρώνεται τον Μάιο, με τις τιμές της ημέρας.")]
+    cid = _chat(client, alice)
+    tid = _send(client, alice, cid, "Πότε έρχεται το Μέρισμα;", "c-00000001").json()["turn"]["id"]
+    _wait(app, tid)
+
+    def found(q: str, who=alice) -> list[dict]:
+        return client.get("/api/assistant/search", params={"q": q}, headers=who).json()["items"]
+
+    assert len(found("μερισμα")) == len(found("ΜΕΡΙΣΜΑ")) == len(found("μέρισμα")) == 2
+    (hit,) = found("τιμεσ μερισ")
+    assert hit["snippet"][hit["matchStart"] : hit["matchEnd"]] == "μέρισμα"
+    assert found("ερισμα") == [], "a word is matched from its start, as in the index"
+    assert found("μερισμα", bob) == []
+    page = client.get("/api/assistant/prompt-history", params={"q": "μερισμα"}, headers=alice)
+    assert [r["text"] for r in page.json()["items"]] == ["Πότε έρχεται το Μέρισμα;"]
+
+
 def test_unknown_tool_category_is_refused(client, people, model):
     alice = people["alice"]["headers"]
     cid = _chat(client, alice)

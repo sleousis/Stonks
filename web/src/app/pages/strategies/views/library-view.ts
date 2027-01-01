@@ -15,6 +15,7 @@ import { StrategiesService } from '../../../api/strategies.service';
 import { StudioService } from '../../../api/studio.service';
 import { SessionService } from '../../../core/auth/session.service';
 import { formatDate } from '../../../core/format/format';
+import { fold } from '../../../core/i18n/fold';
 import { msg, t } from '../../../core/i18n/translate';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { ToastService } from '../../../core/notify/toast.service';
@@ -89,7 +90,9 @@ interface FilterField {
 
 /** What the search looks through: the name, the tickers and the idea. */
 function searchText(e: LibraryEntry): string {
-  return [e.name, e.summary, e.idea, ...(e.tickers ?? [])].join(' ').toLocaleLowerCase();
+  return fold(
+    [e.name, t(e.name), e.summary, t(e.summary ?? ''), e.idea, ...(e.tickers ?? [])].join(' '),
+  );
 }
 
 function passes(e: LibraryEntry, f: Filters, words: readonly string[]): boolean {
@@ -252,14 +255,14 @@ export function libraryStandfirst(library: Pick<Library, 'entries'>): string {
                 <div class="what">
                   <p class="name">
                     @if (e.kind === 'strategy') {
-                      <a [routerLink]="['/strategies', e.id]">{{ e.name }}</a>
+                      <a [routerLink]="['/strategies', e.id]">{{ e.name | t }}</a>
                     } @else {
-                      <span>{{ e.name }}</span>
+                      <span>{{ e.name | t }}</span>
                     }
                     <span class="status">{{ statusWords(e) | t }}</span>
                   </p>
                   @if (e.summary) {
-                    <p class="summary">{{ e.summary }}</p>
+                    <p class="summary">{{ e.summary | t }}</p>
                   }
                   <p class="facts">{{ facts(e) }}</p>
                 </div>
@@ -283,7 +286,7 @@ export function libraryStandfirst(library: Pick<Library, 'entries'>): string {
                     <p>{{ 'Did not hold up: {tests}' | t: { tests: failedWords(e) } }}</p>
                   }
                   @if (twinName(e); as name) {
-                    <p>{{ 'Almost the same as {name}' | t: { name } }}</p>
+                    <p>{{ 'Almost the same as {name}' | t: { name: name | t } }}</p>
                   }
                   @if (folded().get(e.id); as twins) {
                     <details>
@@ -291,7 +294,7 @@ export function libraryStandfirst(library: Pick<Library, 'entries'>): string {
                       <ul class="twins">
                         @for (x of twins; track x.id) {
                           <li>
-                            <a [routerLink]="['/strategies', x.id]">{{ x.name }}</a>
+                            <a [routerLink]="['/strategies', x.id]">{{ x.name | t }}</a>
                             <span class="status">{{ levelLabel(x) | t }}</span>
                           </li>
                         }
@@ -309,7 +312,7 @@ export function libraryStandfirst(library: Pick<Library, 'entries'>): string {
                         class="btn"
                         [disabled]="copying() !== null"
                         [attr.aria-busy]="copying() === e.id"
-                        [attr.aria-label]="'Copy to my drafts: {name}' | t: { name: e.name }"
+                        [attr.aria-label]="'Copy to my drafts: {name}' | t: { name: e.name | t }"
                         (click)="copy(e)"
                       >
                         {{ copying() === e.id ? ('Copying…' | t) : ('Copy to my drafts' | t) }}
@@ -319,7 +322,7 @@ export function libraryStandfirst(library: Pick<Library, 'entries'>): string {
                         class="btn"
                         routerLink="/lab"
                         [queryParams]="labQuery(e)"
-                        [attr.aria-label]="'Test in the lab: {name}' | t: { name: e.name }"
+                        [attr.aria-label]="'Test in the lab: {name}' | t: { name: e.name | t }"
                         >{{ 'Test in the lab' | t }}</a
                       >
                     }
@@ -403,7 +406,7 @@ export class LibraryView {
 
   /** Entries that pass the search and the four filters, in the server's order. */
   protected readonly matching = computed(() => {
-    const words = this.search().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    const words = fold(this.search()).split(/\s+/).filter(Boolean);
     const filters = this.filters();
     return (this.shown()?.entries ?? []).filter((e) => passes(e, filters, words));
   });

@@ -74,6 +74,11 @@ describe('strategyKindName', () => {
     expect(strategyKindName('stonks.strategies.examples.buy_and_hold:BuyAndHold')).toBe(
       'Buy and hold',
     );
+    // A built-in class reads by the title the lab uses, never its class words.
+    expect(strategyKindName('stonks.strategies.examples.rsi2_reversion:Rsi2Reversion')).toBe(
+      'Short dip buying',
+    );
+    expect(strategyKindName('acme.plugin:Thing', 'Weekend effect')).toBe('Weekend effect');
     expect(strategyKindName('x.TSMOM')).toBe('TSMOM');
   });
 });

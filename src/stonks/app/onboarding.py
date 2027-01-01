@@ -8,6 +8,10 @@ A new install or a new trader is walked through a few plain steps:
 4. ``follow``: follow a strategy for signals or paper trading,
 5. ``alerts``: turn on push alerts on a device, or link Telegram.
 
+When this server can send neither push nor Telegram, nobody can finish the
+``alerts`` step, so it is optional there and ``alert_channels`` is empty
+(REQ-NOTIF-PREF-16).
+
 The console shows them as account, follow, alerts, then the two optional
 steps (FR-01). The guide is complete once every step that is not optional
 is done or skipped.
@@ -33,7 +37,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from stonks.accounts import Role
 from stonks.accounts.audit import iso_now
@@ -73,6 +77,19 @@ def steps_for(role: Role) -> tuple[StepId, ...]:
     return tuple(s for s in STEPS if role_may(role, STEP_PERMISSIONS[s]))
 
 
+def alert_channels() -> list[str]:
+    """Push and Telegram, each only when this server can send on it."""
+    from stonks.notify.settings import NotifySettings
+    from stonks.notify.webpush import vapid_public_key
+    from stonks.telegram.settings import bot_token
+
+    ready = {
+        "webpush": vapid_public_key(NotifySettings.from_env()) is not None,
+        "telegram": bot_token() is not None,
+    }
+    return [channel for channel, on in ready.items() if on]
+
+
 class OnboardingStepView(BaseModel):
     id: StepId
     state: StepState
@@ -90,6 +107,9 @@ class OnboardingView(BaseModel):
     dismissed: bool
     #: The console should offer the guide: not complete and not dismissed.
     show: bool
+    #: The ways this server can send an alert that the alerts step can turn
+    #: on (``webpush``, ``telegram``). Empty: alerts show in the Inbox only.
+    alert_channels: list[str] = Field(default_factory=list)
 
 
 class StepUpdate(BaseModel):
@@ -179,12 +199,14 @@ class OnboardingService:
                 "SELECT step, state FROM onboarding_steps WHERE user_id = ?", [user_id]
             )
         }
+        channels = alert_channels()
+        optional = OPTIONAL_STEPS if channels else OPTIONAL_STEPS | {"alerts"}
         steps = [
             OnboardingStepView(
                 id=s,
                 state="done" if derived[s] else stored.get(s, "todo"),
                 derived=derived[s],
-                optional=s in OPTIONAL_STEPS,
+                optional=s in optional,
             )
             for s in steps_for(principal.role)
         ]
@@ -192,9 +214,13 @@ class OnboardingService:
             "SELECT dismissed_at FROM onboarding_status WHERE user_id = ?", [user_id]
         )
         dismissed = bool(dismissed_rows and dismissed_rows[0]["dismissed_at"])
-        complete = all(s.state != "todo" or s.id in OPTIONAL_STEPS for s in steps)
+        complete = all(s.state != "todo" or s.optional for s in steps)
         return OnboardingView(
-            steps=steps, complete=complete, dismissed=dismissed, show=not (complete or dismissed)
+            steps=steps,
+            complete=complete,
+            dismissed=dismissed,
+            show=not (complete or dismissed),
+            alert_channels=channels,
         )
 
     # ---- the admin's system checklist -----------------------------------------

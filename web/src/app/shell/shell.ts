@@ -25,6 +25,7 @@ import {
   Router,
   RouterLink,
   RouterOutlet,
+  type UrlTree,
 } from '@angular/router';
 import { filter, skip } from 'rxjs';
 
@@ -236,6 +237,7 @@ export class Shell {
       .pipe(
         filter((e) => e instanceof NavigationEnd),
         skip(1),
+        filter(() => !this.inPlace()),
         takeUntilDestroyed(),
       )
       .subscribe(() => {
@@ -284,13 +286,15 @@ export class Shell {
   /**
    * Publishes the pinned header's real height as --header-h on the root, for
    * scroll-padding-top and every sticky top: the bar and rail on wider
-   * screens, the bar alone on phones (where the rail scrolls away), and the
+   * screens, the bar alone on phones and in low windows (where the rail
+   * scrolls away), and the
    * halt band too while it shows (WCAG 2.4.11).
    */
   private publishHeaderHeight(): void {
     const root = globalThis.document?.documentElement;
     if (!root || typeof ResizeObserver === 'undefined') return;
-    const phone = globalThis.matchMedia?.('(max-width: 767.98px)');
+    // The bar alone is pinned on phones and in low windows (_chrome.scss).
+    const phone = globalThis.matchMedia?.('(max-width: 767.98px), (max-height: 499.98px)');
     const publish = () => {
       const header = this.chrome()?.nativeElement;
       const bar = this.chromeBar()?.nativeElement;
@@ -335,6 +339,18 @@ export class Shell {
     queueMicrotask(() => {
       if (!this.app.destroyed) this.app.tick();
     });
+  }
+
+  /**
+   * True for a page that only wrote a choice into its own address (`queryState`):
+   * the reader stays at the sort, the filter or the matches they are on.
+   */
+  private inPlace(): boolean {
+    const now = this.router.currentNavigation();
+    const before = now?.previousNavigation?.finalUrl;
+    if (!now?.extras.replaceUrl || !now.finalUrl || !before) return false;
+    const path = (url: UrlTree) => this.router.serializeUrl(url).split(/[?#]/)[0];
+    return path(now.finalUrl) === path(before);
   }
 
   private focusPage(): void {

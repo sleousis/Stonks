@@ -79,6 +79,7 @@ export const PATH_SENTENCES: readonly string[] = [
 
 const STILL_NEEDED = 'Still needed: ';
 /** A fixed mix plan counts from its first day, also at 0. */
+// check-i18n: not shown, it only recognises the server's sentence.
 const PLAN_DAYS = 'Paper days of your plan: ';
 
 /** The one action that clears a gate, except for the admin's own commands. */

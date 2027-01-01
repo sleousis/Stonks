@@ -29,6 +29,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
   host: {
     '(document:click)': 'onDocumentClick($event)',
     '(keydown.escape)': 'close(true)',
+    '(focusout)': 'onFocusOut($event)',
   },
   template: `
     <button
@@ -224,13 +225,11 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
     @include bp.phone {
       .ws-menu {
         position: fixed;
-        top: calc(52px + env(safe-area-inset-top));
+        top: calc(var(--chrome-phone-h) + env(safe-area-inset-top));
         left: 8px;
         right: 8px;
         width: auto;
         max-width: none;
-        max-height: calc(100dvh - 140px);
-        overflow-y: auto;
         grid-template-columns: minmax(0, 1fr);
       }
       .cell:last-child:nth-child(odd) {
@@ -281,6 +280,12 @@ export class WorkspaceMenu {
     if (!this.open()) return;
     this.open.set(false);
     if (returnFocus) this.host.nativeElement.querySelector<HTMLElement>('.ws-button')?.focus();
+  }
+
+  /** Tab past the last item: an open sheet would cover what has the focus now. */
+  protected onFocusOut(event: FocusEvent): void {
+    const to = event.relatedTarget as Node | null;
+    if (to && !this.host.nativeElement.contains(to)) this.close();
   }
 
   protected onDocumentClick(event: MouseEvent): void {

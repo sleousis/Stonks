@@ -75,6 +75,27 @@ describe('stk-chat-view', () => {
     expect(document.activeElement).toBe(el.querySelector('app-composer textarea'));
   });
 
+  it('an empty chat opens at its top, not at its end (REQ-UX-SHELL-16)', async () => {
+    const { f, el, session } = setup();
+    const box = el.querySelector<HTMLElement>('.scroller')!;
+    Object.defineProperty(box, 'scrollHeight', { value: 900, configurable: true });
+    Object.defineProperty(box, 'clientHeight', { value: 300, configurable: true });
+    session.state.update((s) => ({ ...s }));
+    await f.whenStable();
+    expect(box.scrollTop).toBe(0);
+  });
+
+  it('opening a chat never scrolls the page past its heading (REQ-UX-SHELL-16)', async () => {
+    const focus = vi.spyOn(HTMLTextAreaElement.prototype, 'focus');
+    try {
+      const { f } = setup();
+      await f.whenStable();
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    } finally {
+      focus.mockRestore();
+    }
+  });
+
   it('spec 9.8: on a touch screen opening a chat leaves the keyboard closed and the bottom nav in place', async () => {
     const real = window.matchMedia;
     window.matchMedia = ((q: string) =>

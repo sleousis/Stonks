@@ -74,10 +74,10 @@
                 (click)="toggle(s.id)"
               >
                 <span class="step-text">
-                  <span class="step-title">{{ copy[s.id].title | t }}</span>
+                  <span class="step-title">{{ copyOf(s.id).title | t }}</span>
                   @if (open() !== s.id) {
                     <span class="step-lead">{{
-                      (s.state === 'done' ? copy[s.id].done : copy[s.id].lead) | t
+                      (s.state === 'done' ? copyOf(s.id).done : copyOf(s.id).lead) | t
                     }}</span>
                   }
                 </span>
@@ -112,7 +112,7 @@
               @if (open() === s.id) {
                 <div class="step-panel" [id]="'step-' + s.id">
                   <p class="lead">
-                    {{ (s.state === 'done' ? copy[s.id].done : copy[s.id].lead) | t }}
+                    {{ (s.state === 'done' ? copyOf(s.id).done : copyOf(s.id).lead) | t }}
                   </p>
 
                   @switch (s.id) {
@@ -332,13 +332,31 @@
                       }
                     }
                     @case ('alerts') {
-                      <div class="channels">
-                        <app-notification-settings
-                          [title]="'This device' | t"
-                          (turnedOn)="guide.reload()"
-                        />
-                        <app-telegram-link (linked)="guide.reload()" />
-                      </div>
+                      @if (canTurnOnAlerts(view)) {
+                        <div class="channels">
+                          @if (offers(view, 'webpush')) {
+                            <app-notification-settings
+                              [title]="'This device' | t"
+                              (turnedOn)="guide.reload()"
+                            />
+                          }
+                          @if (offers(view, 'telegram')) {
+                            <app-telegram-link (linked)="guide.reload()" />
+                          }
+                        </div>
+                      } @else {
+                        <p class="muted">
+                          {{
+                            (session.isAdmin()
+                              ? 'Alert settings names what to set on the server to turn them on.'
+                              : 'An admin can set them up. Your alert settings then show how to turn them on.'
+                            ) | t
+                          }}
+                        </p>
+                        <a routerLink="/notifications/settings" class="btn">{{
+                          'Open alert settings' | t
+                        }}</a>
+                      }
                     }
                   }
 
@@ -359,14 +377,16 @@
                             {{ 'Mark as done' | t }}
                           </button>
                         }
-                        <button
-                          type="button"
-                          class="btn btn-tertiary"
-                          [disabled]="!!busy()"
-                          (click)="mark(s.id, 'skipped')"
-                        >
-                          {{ 'Skip this step' | t }}
-                        </button>
+                        @if (s.id !== 'alerts' || canTurnOnAlerts(view)) {
+                          <button
+                            type="button"
+                            class="btn btn-tertiary"
+                            [disabled]="!!busy()"
+                            (click)="mark(s.id, 'skipped')"
+                          >
+                            {{ 'Skip this step' | t }}
+                          </button>
+                        }
                       } @else {
                         <button
                           type="button"

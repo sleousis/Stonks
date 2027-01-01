@@ -275,7 +275,7 @@
                   <option value="" [selected]="!form().sortBy">{{ 'Ticker' | t }}</option>
                   @for (m of priceMetrics(); track m.id) {
                     <option [value]="m.id" [selected]="form().sortBy === m.id">
-                      {{ m.label }}
+                      {{ m.label | t }}
                     </option>
                   }
                   @for (m of fundamentalMetrics(); track m.id) {
@@ -284,12 +284,12 @@
                       [selected]="form().sortBy === m.id"
                       [disabled]="fundamentalsMissing() && form().sortBy !== m.id"
                     >
-                      {{ m.label }}{{ fundamentalsMissing() ? (needsPlan | t) : '' }}
+                      {{ m.label | t }}{{ fundamentalsMissing() ? (needsPlan | t) : '' }}
                     </option>
                   }
                   @for (m of calendarMetrics(); track m.id) {
                     <option [value]="m.id" [selected]="form().sortBy === m.id">
-                      {{ m.label }}
+                      {{ m.label | t }}
                     </option>
                   }
                 </select>
@@ -339,7 +339,7 @@
                       [checked]="form().columns.includes(m.id)"
                       (change)="toggleColumn(m.id, $any($event.target).checked)"
                     />
-                    {{ m.label }}
+                    {{ m.label | t }}
                   </label>
                 }
                 @for (m of fundamentalMetrics(); track m.id) {
@@ -351,7 +351,7 @@
                       [checked]="form().columns.includes(m.id)"
                       (change)="toggleColumn(m.id, $any($event.target).checked)"
                     />
-                    {{ m.label }}{{ fundamentalsMissing() ? (needsPlan | t) : '' }}
+                    {{ m.label | t }}{{ fundamentalsMissing() ? (needsPlan | t) : '' }}
                   </label>
                 }
                 @for (m of calendarMetrics(); track m.id) {
@@ -361,7 +361,7 @@
                       [checked]="form().columns.includes(m.id)"
                       (change)="toggleColumn(m.id, $any($event.target).checked)"
                     />
-                    {{ m.label }}
+                    {{ m.label | t }}
                   </label>
                 }
               </div>
@@ -479,7 +479,7 @@
         aria-labelledby="results-title"
       >
         <header class="section-head">
-          <h2 id="results-title">
+          <h2 id="results-title" tabindex="-1">
             {{ 'Matches' | t }}
             @if (result(); as r) {
               <span class="count num">{{ r.matched }}</span>

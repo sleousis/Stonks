@@ -226,6 +226,16 @@ const THEMES: readonly { value: ThemeMode; label: string }[] = [
       width: 22px;
       height: 22px;
     }
+    /* A low window: smaller marks, the same words and the full 44px. */
+    @include bp.short {
+      .tab {
+        gap: 1px;
+      }
+      .tab svg {
+        width: 18px;
+        height: 18px;
+      }
+    }
     .tab-badge {
       position: absolute;
       top: -5px;

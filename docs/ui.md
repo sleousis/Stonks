@@ -2596,11 +2596,12 @@ The console must work on phones (360–430px) as well as tablets and desktops.
 |---|---|---|
 | phone | < 768px | Chrome bar without tabs, the wrapped session rail and a bottom nav with a More sheet; one column; 16px gutter; table rows become list items; dialogs are full-screen sheets |
 | tablet | 768–1099px | Chrome bar with tabs and a search icon; no day spine; one-column bodies |
+| short | under 500px tall, any width | A phone on its side, or 200% zoom. Only a 48px bar and a 48px bottom bar stay on screen; the rail and the notices scroll away, and sheets scroll in the room between |
 | desktop | ≥ 1100px | The day spine; two-column bodies (`.cols`) and the 12-column `.page-grid`. From 1440px the full search field |
 
 Use the mixins (`@use 'breakpoints' as bp;` then `@include bp.phone { … }`,
 `bp.from-tablet`, `bp.below-desktop`, `bp.from-desktop`, `bp.below-wide`,
-`bp.below-xwide`, `bp.from-wide`, `bp.coarse`) and write phone styles first.
+`bp.below-xwide`, `bp.from-wide`, `bp.coarse`, `bp.short`) and write phone styles first.
 
 - **No horizontal page scroll.** Wide content scrolls inside its own box
   (the data table does this on tablets). Use `min-width: 0` on grid and flex

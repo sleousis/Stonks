@@ -125,18 +125,18 @@ export function plainRefusal(
     const sentence = buy
       ? stop
         ? below
-          ? 'For a buy, the stop goes below the price.'
-          : 'For a buy, the stop goes above the price.'
+          ? msg('For a buy, the stop goes below the price.')
+          : msg('For a buy, the stop goes above the price.')
         : below
-          ? 'For a buy, the target goes below the price.'
-          : 'For a buy, the target goes above the price.'
+          ? msg('For a buy, the target goes below the price.')
+          : msg('For a buy, the target goes above the price.')
       : stop
         ? below
-          ? 'For a sale, the stop goes below the price.'
-          : 'For a sale, the stop goes above the price.'
+          ? msg('For a sale, the stop goes below the price.')
+          : msg('For a sale, the stop goes above the price.')
         : below
-          ? 'For a sale, the target goes below the price.'
-          : 'For a sale, the target goes above the price.';
+          ? msg('For a sale, the target goes below the price.')
+          : msg('For a sale, the target goes above the price.');
     return plain(t(sentence));
   }
   if (/would close a position and open the other way/i.test(m)) {

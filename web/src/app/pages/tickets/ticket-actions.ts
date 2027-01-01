@@ -83,6 +83,7 @@ function runCosts(run: Pick<TicketRun, 'tickets'>): TicketLine {
  * (REQ-UX-TODAY-3), so the console says that instead of asking for words.
  * Not translated: the audit log is one language.
  */
+// check-i18n: not shown
 export const APPROVED_AS_SUGGESTED = 'Approved in the console as the strategy suggested it.';
 
 /** What approving a run does with its orders: every ticket of a run goes the same way. */

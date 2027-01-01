@@ -119,7 +119,9 @@ type LoadState = 'loading' | 'ready' | 'failed';
                 <ul class="rows">
                   @for (h of b.halts; track h.id) {
                     <li>
-                      <span>{{ (h.halt === 'buys' ? 'No new buys' : 'No new orders') | t }}</span>
+                      <span>{{
+                        h.halt === 'buys' ? ('No new buys' | t) : ('No new orders' | t)
+                      }}</span>
                       <span class="muted">{{ h.reason }}</span>
                     </li>
                   }

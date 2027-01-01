@@ -13,6 +13,7 @@ import { trigger } from '../../../testing/alert-trigger-fixtures';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { setTickers, tickerChips } from '../../../testing/ticker-field';
 import { book } from '../../../testing/portfolio-fixtures';
+import { showLatestPrices } from '../../../testing/live-prices';
 import { auditTable } from '../../shared/ui/data-table/table-audit';
 import { ChartPage } from './chart.page';
 
@@ -113,6 +114,8 @@ describe('ChartPage', () => {
       ],
     });
     http = TestBed.inject(HttpTestingController);
+    // Live prices are asked for 300 ms later, which a slow run would see.
+    showLatestPrices();
     const session = TestBed.inject(SessionService);
     const loading = session.load();
     (await nextRequest(http, '/api/auth/me')).flush(TRADER);

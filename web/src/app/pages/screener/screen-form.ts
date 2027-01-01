@@ -1,5 +1,6 @@
 import type { MetricRange, MetricView, ScreenSpec } from '../../api/models';
 import { formatMoney, formatNumber, formatPercent } from '../../core/format/format';
+import { fold } from '../../core/i18n/fold';
 import { msg, t } from '../../core/i18n/translate';
 
 /**
@@ -118,7 +119,7 @@ export interface SpecResult {
 /** The form as a spec, with what is wrong in words. */
 export function toSpec(form: ScreenForm, metrics: readonly MetricView[]): SpecResult {
   const errors: string[] = [];
-  const label = (id: string) => metrics.find((m) => m.id === id)?.label ?? id;
+  const label = (id: string) => t(metrics.find((m) => m.id === id)?.label ?? id);
   const spec: ScreenSpec = {};
   if (form.universeId) spec.universe_id = form.universeId;
   if (form.assetClasses.length) {
@@ -266,9 +267,7 @@ export const NEEDS_PLAN = msg(' (needs a data plan)');
 
 /** A universe id from a name: `Cheap dividend payers` to `cheap-dividend-payers`. */
 export function universeSlug(name: string): string {
-  const slug = name
-    .toLowerCase()
-    .normalize('NFKD')
+  const slug = fold(name)
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 60)

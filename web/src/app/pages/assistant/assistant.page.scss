@@ -50,7 +50,9 @@
   // A fixed height, so the transcript scrolls inside the chat view (follow and
   // the Jump to latest pill, CHAT-STREAM-2 and -3) instead of growing the page.
   // The floor keeps a usable chat on short screens (320x568).
-  height: max(360px, calc(100dvh - 160px));
+  // Header, page padding and title take the rest, so the composer is in view
+  // with the page at its top.
+  height: max(360px, calc(100dvh - var(--header-h) - 100px));
 }
 
 .chat-head {
