@@ -3229,6 +3229,16 @@ class DuckDBLake:
             snapshot_col="snapshot_date",
         )
 
+    def get_analyst_ratings(self, ticker: str) -> pd.DataFrame:
+        """One ticker's stored analyst ratings, oldest first: a row per day
+        Stonks saw them change (``snapshot_date``)."""
+        cols = ", ".join(self._ANALYST_RATINGS_COLS)
+        df = self.con.execute(
+            f"SELECT {cols} FROM analyst_ratings WHERE ticker = ? ORDER BY snapshot_date",
+            [ticker],
+        ).fetchdf()
+        return _dates_to_python(df, ("snapshot_date",))
+
     def upsert_shares_outstanding(self, df: pd.DataFrame) -> int:
         return self._upsert(
             df,
@@ -3830,6 +3840,19 @@ class DuckDBLake:
             snapshot_col="snapshot_date",
         )
 
+    def get_institutional_holders(self, ticker: str) -> pd.DataFrame:
+        """Every stored row of one ticker's largest holders, oldest report
+        first. ``snapshot_date`` is the end of the period the holder
+        reported, not the day the report was public: point-in-time reads
+        wait for that (``PointInTimeLake``)."""
+        cols = ", ".join(self._INSTITUTIONAL_HOLDERS_COLS)
+        df = self.con.execute(
+            f"SELECT {cols} FROM institutional_holders WHERE ticker = ?"
+            " ORDER BY snapshot_date, holder_kind, name",
+            [ticker],
+        ).fetchdf()
+        return _dates_to_python(df, ("snapshot_date",))
+
     def upsert_earnings_announcements(self, df: pd.DataFrame) -> int:
         return self._upsert(
             df,
@@ -3869,6 +3892,23 @@ class DuckDBLake:
             "SELECT * FROM analyst_forecasts_versions WHERE ticker = ?"
             " ORDER BY period_end, period_relative, known_at",
             [ticker],
+        ).fetchdf()
+
+    def get_current_analyst_forecasts(self, ticker: str) -> pd.DataFrame:
+        """``ticker``'s latest estimates with ``known_at``, when Stonks saw
+        them (null for a row stored before DuckDB 037), newest period first.
+        For showing today only: a decision reads the versions."""
+        return self.con.execute(
+            """
+            SELECT f.*, v.known_at
+              FROM analyst_forecasts f
+              LEFT JOIN (SELECT ticker, period_end, period_relative, MAX(known_at) AS known_at
+                           FROM analyst_forecasts_versions WHERE ticker = ? GROUP BY ALL) v
+             USING (ticker, period_end, period_relative)
+             WHERE f.ticker = ?
+             ORDER BY f.period_end DESC, f.period_relative
+            """,
+            [ticker, ticker],
         ).fetchdf()
 
     def get_analyst_forecasts_as_of(self, ticker: str, known_by: datetime) -> pd.DataFrame:

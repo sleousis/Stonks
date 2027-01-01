@@ -171,6 +171,8 @@ REVISABLE_READS: dict[tuple[str, str], str] = {
     ("get", "/api/market/breadth"): "query",
     # sectors and reference data on the instrument page
     ("get", "/api/market/instruments/{ticker}"): "query",
+    # a company's accounts, restated later
+    ("get", "/api/market/instruments/{ticker}/statements"): "query",
     # fund holdings
     ("get", "/api/insights/look-through"): "query",
     ("post", "/api/insights/together"): "body",

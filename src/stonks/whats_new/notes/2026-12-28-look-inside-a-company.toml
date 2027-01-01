@@ -1,0 +1,10 @@
+kind = "new"
+link = "/charts"
+
+[title]
+en = "Look inside a company"
+el = "Δείτε τα στοιχεία μιας εταιρείας"
+
+[body]
+en = "A company's chart now shows its accounts, what its own people bought and sold, what analysts expect and who owns the most shares. Pick a past day to see only what was known then, or ask the assistant about the same figures. The figures show once they have been loaded for that company."
+el = "Το γράφημα μιας εταιρείας δείχνει πλέον τις οικονομικές της καταστάσεις, τι αγόρασαν και πούλησαν τα στελέχη της, τι περιμένουν οι αναλυτές και ποιοι έχουν τις περισσότερες μετοχές. Επιλέξτε μια παλιότερη ημέρα για να δείτε όσα ήταν γνωστά τότε ή ρωτήστε τον βοηθό. Εμφανίζονται αφού φορτωθούν για την εταιρεία."

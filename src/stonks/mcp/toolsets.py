@@ -82,6 +82,10 @@ TOOLSET_COPY: dict[str, tuple[str, str]] = {
     "workspace": ("Workspace", "Charts, the leaderboard, your watchlists and your risk limits."),
     "research": ("AI research", "Start a research session that only runs lab tests."),
     "calendars": ("Calendars", "Read earnings, dividends, economic releases and news."),
+    "company": (
+        "Company figures",
+        "Read a company's accounts, insider trades, analysts and largest holders.",
+    ),
     "screener": ("Screener", "Run screens and keep your saved screens."),
     "screen_alerts": ("Screen alerts", "Get told when new stocks match a saved screen."),
     "live": ("Real money", "Read a real money portfolio's stage, limits and margin."),

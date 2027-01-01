@@ -3,7 +3,7 @@
 import type { RequestResult } from '../client';
 import { client } from '../client.gen';
 import type { Options } from '../sdk.gen';
-import type { GetBarsData, GetBarsErrors, GetBarsResponses, GetDataCoverageData, GetDataCoverageErrors, GetDataCoverageResponses, GetFiledAccountsData, GetFiledAccountsErrors, GetFiledAccountsResponses, GetFilingTextData, GetFilingTextErrors, GetFilingTextResponses, GetHistoryCoverageData, GetHistoryCoverageErrors, GetHistoryCoverageResponses, GetIndexMembersData, GetIndexMembersErrors, GetIndexMembersResponses, GetInstrumentNamesData, GetInstrumentNamesErrors, GetInstrumentNamesResponses, GetInstrumentOverviewData, GetInstrumentOverviewErrors, GetInstrumentOverviewResponses, GetMarketBreadthData, GetMarketBreadthErrors, GetMarketBreadthResponses, GetPriceFreshnessData, GetPriceFreshnessErrors, GetPriceFreshnessResponses, ListCoverageData, ListCoverageErrors, ListCoverageResponses, ListIndicesData, ListIndicesErrors, ListIndicesResponses, ListInstrumentsData, ListInstrumentsErrors, ListInstrumentsResponses, ListListingsData, ListListingsErrors, ListListingsResponses, StartIndexFetchData, StartIndexFetchErrors, StartIndexFetchResponses } from '../types.gen';
+import type { GetBarsData, GetBarsErrors, GetBarsResponses, GetCompanyAnalystsData, GetCompanyAnalystsErrors, GetCompanyAnalystsResponses, GetCompanyHoldersData, GetCompanyHoldersErrors, GetCompanyHoldersResponses, GetCompanyInsidersData, GetCompanyInsidersErrors, GetCompanyInsidersResponses, GetCompanyStatementsData, GetCompanyStatementsErrors, GetCompanyStatementsResponses, GetDataCoverageData, GetDataCoverageErrors, GetDataCoverageResponses, GetFiledAccountsData, GetFiledAccountsErrors, GetFiledAccountsResponses, GetFilingTextData, GetFilingTextErrors, GetFilingTextResponses, GetHistoryCoverageData, GetHistoryCoverageErrors, GetHistoryCoverageResponses, GetIndexMembersData, GetIndexMembersErrors, GetIndexMembersResponses, GetInstrumentNamesData, GetInstrumentNamesErrors, GetInstrumentNamesResponses, GetInstrumentOverviewData, GetInstrumentOverviewErrors, GetInstrumentOverviewResponses, GetMarketBreadthData, GetMarketBreadthErrors, GetMarketBreadthResponses, GetPriceFreshnessData, GetPriceFreshnessErrors, GetPriceFreshnessResponses, ListCoverageData, ListCoverageErrors, ListCoverageResponses, ListIndicesData, ListIndicesErrors, ListIndicesResponses, ListInstrumentsData, ListInstrumentsErrors, ListInstrumentsResponses, ListListingsData, ListListingsErrors, ListListingsResponses, StartIndexFetchData, StartIndexFetchErrors, StartIndexFetchResponses } from '../types.gen';
 
 /**
  * Get Bars
@@ -152,6 +152,18 @@ export const getInstrumentOverview = <ThrowOnError extends boolean = false>(opti
 });
 
 /**
+ * Get Company Analysts
+ *
+ * Analyst ratings with the average price target, and the estimates of
+ * the coming periods, each with the day Stonks saw it.
+ */
+export const getCompanyAnalysts = <ThrowOnError extends boolean = false>(options: Options<GetCompanyAnalystsData, ThrowOnError>): RequestResult<GetCompanyAnalystsResponses, GetCompanyAnalystsErrors, ThrowOnError> => (options.client ?? client).get<GetCompanyAnalystsResponses, GetCompanyAnalystsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/market/instruments/{ticker}/analysts',
+    ...options
+});
+
+/**
  * Get Filed Accounts
  *
  * A US company's quarters, years, last twelve months and basic ratios,
@@ -176,6 +188,45 @@ export const getFiledAccounts = <ThrowOnError extends boolean = false>(options: 
 export const getFilingText = <ThrowOnError extends boolean = false>(options: Options<GetFilingTextData, ThrowOnError>): RequestResult<GetFilingTextResponses, GetFilingTextErrors, ThrowOnError> => (options.client ?? client).get<GetFilingTextResponses, GetFilingTextErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/market/instruments/{ticker}/filing-text',
+    ...options
+});
+
+/**
+ * Get Company Holders
+ *
+ * The largest institutions and funds that hold the shares, by share of
+ * the company, each with the period end it reported. On a past day a
+ * report counts from when it was due to be public.
+ */
+export const getCompanyHolders = <ThrowOnError extends boolean = false>(options: Options<GetCompanyHoldersData, ThrowOnError>): RequestResult<GetCompanyHoldersResponses, GetCompanyHoldersErrors, ThrowOnError> => (options.client ?? client).get<GetCompanyHoldersResponses, GetCompanyHoldersErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/market/instruments/{ticker}/holders',
+    ...options
+});
+
+/**
+ * Get Company Insiders
+ *
+ * What the company's officers, directors and large owners bought and
+ * sold, newest first, with the last 90 days summed. On a past day a trade
+ * counts from its report, not from the trade.
+ */
+export const getCompanyInsiders = <ThrowOnError extends boolean = false>(options: Options<GetCompanyInsidersData, ThrowOnError>): RequestResult<GetCompanyInsidersResponses, GetCompanyInsidersErrors, ThrowOnError> => (options.client ?? client).get<GetCompanyInsidersResponses, GetCompanyInsidersErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/market/instruments/{ticker}/insiders',
+    ...options
+});
+
+/**
+ * Get Company Statements
+ *
+ * One financial statement of a company, newest period first, with the
+ * source and filing of every figure. On a past day a later restatement is
+ * not in it (REQ-UNIV-MKT-14).
+ */
+export const getCompanyStatements = <ThrowOnError extends boolean = false>(options: Options<GetCompanyStatementsData, ThrowOnError>): RequestResult<GetCompanyStatementsResponses, GetCompanyStatementsErrors, ThrowOnError> => (options.client ?? client).get<GetCompanyStatementsResponses, GetCompanyStatementsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/market/instruments/{ticker}/statements',
     ...options
 });
 

@@ -73,18 +73,22 @@ def known_versions(
     return out.reset_index(drop=True)
 
 
-def estimates_known_by(versions: pd.DataFrame, known_by: datetime) -> pd.DataFrame:
+def estimates_known_by(
+    versions: pd.DataFrame, known_by: datetime, *, keep_known_at: bool = False
+) -> pd.DataFrame:
     """Per estimate period, the newest version seen by ``known_by``
     (REQ-LEAD-HIST-5). Estimates are never filed, so there is no first
     version exemption: before the first stored version there is nothing.
-    ``known_at`` is dropped and the newest period comes first."""
+    ``known_at`` is dropped unless ``keep_known_at``, and the newest period
+    comes first."""
+    dropped = [] if keep_known_at else [KNOWN_AT]
     if versions.empty:
-        return versions.drop(columns=[KNOWN_AT], errors="ignore").reset_index(drop=True)
+        return versions.drop(columns=dropped, errors="ignore").reset_index(drop=True)
     stamps = pd.to_datetime(versions[KNOWN_AT])
     seen = versions.loc[(stamps <= pd.Timestamp(known_by)).to_numpy()]
     if seen.empty:
-        return seen.drop(columns=[KNOWN_AT]).reset_index(drop=True)
+        return seen.drop(columns=dropped).reset_index(drop=True)
     seen = seen.sort_values(KNOWN_AT, kind="stable")
     latest = seen.groupby(list(ESTIMATE_KEY), sort=False).tail(1)
     out = latest.sort_values(["period_end", "period_relative"], ascending=[False, True])
-    return out.drop(columns=[KNOWN_AT]).reset_index(drop=True)
+    return out.drop(columns=dropped).reset_index(drop=True)

@@ -737,8 +737,12 @@ Every route follows these rules. `tests/unit/test_api_conventions.py` and
 | GET | `/api/market/instrument-names` | Get Instrument Names | sign-in |  | [InstrumentNames](#instrumentnames) |
 | GET | `/api/market/instruments` | List Instruments | sign-in |  | [Page_InstrumentView_](#page_instrumentview_) |
 | GET | `/api/market/instruments/{ticker}` | Get Instrument Overview | sign-in |  | [InstrumentOverview](#instrumentoverview) |
+| GET | `/api/market/instruments/{ticker}/analysts` | Get Company Analysts | sign-in |  | [CompanyAnalysts](#companyanalysts) |
 | GET | `/api/market/instruments/{ticker}/filed-accounts` | Get Filed Accounts | sign-in |  | [CompanyFiledAccounts](#companyfiledaccounts) |
 | GET | `/api/market/instruments/{ticker}/filing-text` | Get Filing Text | sign-in |  | [FilingText](#filingtext) |
+| GET | `/api/market/instruments/{ticker}/holders` | Get Company Holders | sign-in |  | [CompanyHolders](#companyholders) |
+| GET | `/api/market/instruments/{ticker}/insiders` | Get Company Insiders | sign-in |  | [CompanyInsiders](#companyinsiders) |
+| GET | `/api/market/instruments/{ticker}/statements` | Get Company Statements | sign-in |  | [CompanyStatements](#companystatements) |
 | GET | `/api/market/listings` | List Listings | sign-in |  | [ListingsPage](#listingspage) |
 | GET | `/api/market/price-freshness` | Get Price Freshness | sign-in |  | [PriceFreshness](#pricefreshness) |
 
@@ -1803,6 +1807,34 @@ What triggered one alert, for the ticker page and the order ticket.
 | `beta` | number \| null | no |  |
 | `n_periods` | integer | no |  |
 | `r_squared` | number \| null | no |  |
+
+### AnalystEstimate
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `eps_analysts` | integer \| null | no |  |
+| `eps_avg` | number \| null | no |  |
+| `eps_high` | number \| null | no |  |
+| `eps_low` | number \| null | no |  |
+| `period` | "prior_year" \| "prior_quarter" \| "current_quarter" \| "next_quarter" \| "current_year" \| "next_year" | yes |  |
+| `period_end` | date | yes |  |
+| `revenue_analysts` | integer \| null | no |  |
+| `revenue_avg` | number \| null | no |  |
+| `revenue_high` | number \| null | no |  |
+| `revenue_low` | number \| null | no |  |
+| `seen_at` | date-time \| null | no |  |
+
+### AnalystRatings
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `buy` | integer | no |  |
+| `hold` | integer | no |  |
+| `seen_on` | date | yes |  |
+| `sell` | integer | no |  |
+| `strong_buy` | integer | no |  |
+| `strong_sell` | integer | no |  |
+| `target_price` | number \| null | no |  |
 
 ### AnnotationRequest
 
@@ -3358,6 +3390,18 @@ Which CSV column holds which field. Only ``date`` is required, plus either a ``t
 | `sha` | string | yes |  |
 | `title` | string \| null | no |  |
 
+### CompanyAnalysts
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `currency` | string \| null | no |  |
+| `estimates` | list[[AnalystEstimate](#analystestimate)] | no |  |
+| `missing` | "not_stored" \| "not_known_then" \| "not_a_company" \| null | no |  |
+| `note` | string \| null | no |  |
+| `ratings` | list[[AnalystRatings](#analystratings)] | no |  |
+| `ticker` | string | yes |  |
+
 ### CompanyFiledAccounts
 
 | Field | Type | Required | Description |
@@ -3381,6 +3425,41 @@ Which CSV column holds which field. Only ``date`` is required, plus either a ``t
 | `form` | string | yes |  |
 | `url` | string | yes |  |
 
+### CompanyHolder
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `change_pct` | number \| null | no |  |
+| `change_shares` | number \| null | no |  |
+| `kind` | "institution" \| "fund" | yes |  |
+| `name` | string | yes |  |
+| `report_date` | date | yes |  |
+| `shares` | number \| null | no |  |
+| `shares_pct` | number \| null | no |  |
+
+### CompanyHolders
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `holders` | list[[CompanyHolder](#companyholder)] | no |  |
+| `missing` | "not_stored" \| "not_known_then" \| "not_a_company" \| null | no |  |
+| `note` | string \| null | no |  |
+| `ticker` | string | yes |  |
+| `total` | integer | no |  |
+
+### CompanyInsiders
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `missing` | "not_stored" \| "not_known_then" \| "not_a_company" \| null | no |  |
+| `note` | string \| null | no |  |
+| `recent` | [InsiderSummary](#insidersummary) | no |  |
+| `ticker` | string | yes |  |
+| `total` | integer | no |  |
+| `trades` | list[[InsiderTrade](#insidertrade)] | no |  |
+
 ### CompanyRisk
 
 One company through every way it is held, or what is left of a fund.
@@ -3395,6 +3474,18 @@ One company through every way it is held, or what is left of a fund.
 | `name` | string \| null | no |  |
 | `risk_share` | number | yes |  |
 | `ticker` | string | yes | The company, or the fund for the rest of it. |
+
+### CompanyStatements
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `as_of` | date | yes |  |
+| `frequency` | "A" \| "Q" | yes |  |
+| `missing` | "not_stored" \| "not_known_then" \| "not_a_company" \| null | no |  |
+| `note` | string \| null | no |  |
+| `periods` | list[[StatementPeriod](#statementperiod)] | no |  |
+| `statement` | "income_statement" \| "balance_sheet" \| "cash_flow_statement" | yes |  |
+| `ticker` | string | yes |  |
 
 ### ComparePoint
 
@@ -5602,6 +5693,18 @@ Names the block values lack bars for, to fetch (REQ-FLOW-LIVE-8).
 |-------|------|----------|-------------|
 | `reading` | number | yes |  |
 
+### FigureSource
+
+Where some lines of a statement came from.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `accession_number` | string \| null | no |  |
+| `evidence` | "as_filed" \| "seen_live" \| "loaded_later" \| "date_assumed" \| null | no |  |
+| `filing_date` | date \| null | no |  |
+| `lines` | list[string] | yes |  |
+| `source` | "sec" \| "vendor" | yes |  |
+
 ### FiledFigure
 
 | Field | Type | Required | Description |
@@ -6831,6 +6934,37 @@ A run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what was
 | `target_interval` | string \| null | no |  |
 | `tickers` | list[string] | no |  |
 | `until` | date \| null | no |  |
+
+### InsiderSummary
+
+Market purchases and sales over the last ``days`` days, by trade day.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `currency` | string \| null | no |  |
+| `days` | integer | no |  |
+| `purchased_value` | number \| null | no |  |
+| `purchases` | integer | no |  |
+| `sales` | integer | no |  |
+| `sold_value` | number \| null | no |  |
+
+### InsiderTrade
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `code` | string \| null | no |  |
+| `currency` | string \| null | no |  |
+| `filing_date` | date \| null | no |  |
+| `kind` | "purchase" \| "sale" \| "award" \| "option_exercise" \| "tax_payment" \| "gift" \| "return" \| "other" | yes |  |
+| `owner_name` | string \| null | no |  |
+| `owner_relation` | string \| null | no |  |
+| `owner_title` | string \| null | no |  |
+| `price` | number \| null | no |  |
+| `shares` | number \| null | no |  |
+| `shares_after` | number \| null | no |  |
+| `transaction_date` | date | yes |  |
+| `url` | string \| null | no |  |
+| `value` | number \| null | no |  |
 
 ### InsightsTotalsView
 
@@ -15358,6 +15492,18 @@ A CSV to preview or import, into ``portfolio_id`` (a broker portfolio of yours) 
 | `rows_skipped` | integer | yes |  |
 | `rows_total` | integer | yes |  |
 | `undone_at` | date-time \| null | yes |  |
+
+### StatementPeriod
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `currency` | string \| null | no |  |
+| `failed_checks` | list[string] | no |  |
+| `filing_date` | date \| null | no |  |
+| `frequency` | "A" \| "Q" | yes |  |
+| `period_end` | date | yes |  |
+| `sources` | list[[FigureSource](#figuresource)] | yes |  |
+| `values` | dict[str, number] | yes |  |
 
 ### StatementPresetView
 
