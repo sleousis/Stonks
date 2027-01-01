@@ -45,11 +45,12 @@ address leaves the queue once it is sent.
 from __future__ import annotations
 
 import shutil
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from stonks.accounts.access import clear_second_factor
 from stonks.accounts.audit import AuditLog
 from stonks.accounts.hooks.base import EraseContext, account_hooks
 from stonks.accounts.models import NotFound, User
@@ -188,9 +189,12 @@ class AccountErasure:
     @staticmethod
     def stop(ctx: EraseContext) -> None:
         """Every hook's ``stop``, in order: follows off, then working orders
-        cancelled, then every way in revoked."""
-        for hook in account_hooks():
+        cancelled. Then every way in ends."""
+        hooks = account_hooks()
+        for hook in hooks:
             hook.stop(ctx)
+        for hook in hooks:
+            hook.end_access(ctx, "deletion")
 
     # ---- erase -------------------------------------------------------------------
 
@@ -203,21 +207,53 @@ class AccountErasure:
         ip: str | None = None,
         replay: bool = False,
         reason: str | None = None,
-    ) -> None:
+        still: Callable[[str], bool] | None = None,
+    ) -> bool:
         """Erase one account. ``replay``: the deletion already happened once
         and a restore brought the account back (REQ-QUAL-PRIV-4), so the
         last-admin and live-portfolio checks that guard a first deletion
         are skipped. ``reason``: why an admin deleted it (kept in the
         audit row, REQ-BOOKS-SEC-4). :class:`ErasureIncomplete` when a table
-        refused a write: nothing is erased and the account stays due."""
+        refused a write: nothing is erased and the account stays due.
+        ``still`` is asked inside the write lock, and False when it says no.
+        The person's files go after the commit, so an erasure that rolls
+        back has lost none."""
         try:
-            self._erase(user_id, actor=actor, by=by, ip=ip, replay=replay, reason=reason)
+            return self._erase(
+                user_id, actor=actor, by=by, ip=ip, replay=replay, reason=reason, still=still
+            )
         except ErasureIncomplete as exc:
-            # inside a caller's transaction, which still has to roll back,
-            # the caller does this (AccountDeletion.run_due)
+            # a caller's transaction still has to roll back
             if not self._state.con.in_transaction:
                 self.keep_due(user_id, exc, actor=actor, ip=ip, close=replay)
             raise
+
+    def erase_each(
+        self, user_ids: Iterable[str], *, still: Callable[[str], bool], actor: str, by: str
+    ) -> dict[str, int]:
+        """Erase several accounts for a daily job. ``still`` is asked again
+        inside the write lock: a sign-in may have just kept the account. One
+        that is refused (a live portfolio) or that fails is logged, waits
+        for the next run and never stops the others."""
+        counts = {"erased": 0, "blocked": 0, "failed": 0}
+        for user_id in user_ids:
+            try:
+                if self.erase(user_id, actor=actor, by=by, still=still):
+                    counts["erased"] += 1
+            except ErasureIncomplete:  # noted by erase, which keeps it due
+                counts["blocked"] += 1
+            except ErasureRefused as exc:
+                counts["blocked"] += 1
+                _log.warning("account.deletion_blocked", user_id=user_id, code=exc.code)
+            except (ConflictError, NotFoundError):
+                counts["blocked"] += 1
+                _log.warning("account.deletion_failed", user_id=user_id)
+            except Exception as exc:
+                counts["failed"] += 1
+                _log.error(
+                    "account.deletion_failed", user_id=user_id, error_type=type(exc).__name__
+                )
+        return counts
 
     def keep_due(
         self,
@@ -260,8 +296,11 @@ class AccountErasure:
         ip: str | None,
         replay: bool,
         reason: str | None,
-    ) -> None:
+        still: Callable[[str], bool] | None,
+    ) -> bool:
         with self._state.transaction():
+            if still is not None and not still(user_id):
+                return False
             try:
                 user = UserRepository(self._state).get(user_id)
             except NotFound:
@@ -283,14 +322,13 @@ class AccountErasure:
                 raise ErasureIncomplete(held)
             self._state.execute(
                 "UPDATE users SET email = NULL, display_name = ?, password_hash = NULL,"
-                " totp_secret_enc = NULL, mfa_enrolled_at = NULL, totp_last_step = NULL,"
-                " mfa_failures = 0, mfa_locked_at = NULL,"
                 " timezone = 'UTC', timezone_set_at = NULL,"
                 " status = 'disabled', deleted_at = ?, quota_overrides_json = '{}',"
                 " risk_policy_json = '{}', deletion_requested_at = NULL, deletion_due_at = NULL"
                 " WHERE id = ?",
                 [DELETED_NAME, now, user_id],
             )
+            clear_second_factor(self._state, user_id)
             if not replay:
                 self._farewell(user)
             AuditLog(self._state).record(
@@ -308,6 +346,7 @@ class AccountErasure:
                 shutil.rmtree(path, ignore_errors=True)
             else:
                 path.unlink(missing_ok=True)
+        return True
 
     # ---- helpers -------------------------------------------------------------------
 

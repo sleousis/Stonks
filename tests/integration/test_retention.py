@@ -17,6 +17,7 @@ from stonks.retention import RetentionContext, RetentionSettings, retention_rule
 from stonks.retention.base import PROTECTED_TABLES, months_before
 from stonks.store.lake import DuckDBLake
 from stonks.store.state import SqliteState
+from tests.fakes.signup import FakeMailer
 from tests.integration.auth.helpers import add_user
 
 NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
@@ -43,7 +44,7 @@ def lake(tmp_path):
     lk.close()
 
 
-def _run(db, *, lake=None, now=NOW, dry_run=False, published=None, **settings):
+def _run(db, *, lake=None, now=NOW, dry_run=False, published=None, mailer=None, **settings):
     with SqliteState(db) as state:
         ctx = RetentionContext(
             settings=RetentionSettings(**settings),
@@ -53,6 +54,7 @@ def _run(db, *, lake=None, now=NOW, dry_run=False, published=None, **settings):
             data_dir=Path(db).parent,
             dry_run=dry_run,
             publish=(published.append if published is not None else None),
+            mailer=mailer or FakeMailer(),
         )
         return run_retention(ctx)
 
@@ -392,6 +394,166 @@ def test_signing_in_after_the_warning_keeps_the_account(db):
     report = _run(db, now=NOW + timedelta(days=40))
     assert _counts(report, "dormant_accounts")["erased"] == 0
     assert _user(db, uid)["deleted_at"] is None
+
+
+def _sleeper(db, email="sleepy@example.com", role=Role.TRADER):
+    uid = add_user(db, email, role)
+    old = _iso(NOW - timedelta(days=800))
+    _set(db, uid, last_login_at=old, created_at=old)
+    return uid
+
+
+def test_the_warning_is_an_email_whatever_the_alert_settings_say(db):
+    uid = _sleeper(db)
+    mailer, published = FakeMailer(), []
+    _run(db, mailer=mailer, published=published)
+    [mail] = mailer.sent
+    assert (mail.user_id, mail.to, mail.email.purpose) == (uid, "sleepy@example.com", "security")
+    assert "within 30 days" in mail.email.body
+    assert published[0].skip_channels == ("email",)  # one email, not two
+
+    _run(db, mailer=mailer, now=NOW + timedelta(days=31))
+    assert _user(db, uid)["deleted_at"] is not None
+    assert mailer.sent[-1].email.subject == "Your Stonks account was deleted"
+    assert mailer.sent[-1].to == "sleepy@example.com"
+
+
+def test_an_account_nobody_can_warn_is_kept(db):
+    uid = _sleeper(db)
+    for days in (0, 31, 62):
+        report = _run(db, mailer=FakeMailer(works=False), now=NOW + timedelta(days=days))
+        counts = _counts(report, "dormant_accounts")
+        assert (counts["warned"], counts["not_warned"], counts["erased"]) == (0, 1, 0)
+    assert _user(db, uid)["dormant_warned_at"] is None
+    # the 30 days start with the first email that goes out
+    _run(db, now=NOW + timedelta(days=63))
+    assert _counts(_run(db, now=NOW + timedelta(days=92)), "dormant_accounts")["erased"] == 0
+    assert _counts(_run(db, now=NOW + timedelta(days=94)), "dormant_accounts")["erased"] == 1
+
+
+def _queued_mailer(now):
+    from stonks.security import KeyRing, SecretBox, generate_key
+    from stonks.signup.mailer import QueuedMailer
+
+    box = SecretBox(KeyRing.parse(f"k1:{generate_key()}"))
+    return QueuedMailer(
+        smtp_configured=lambda: True,
+        base_url=lambda: "https://stonks.example",
+        box=lambda: box,
+        clock=lambda: now,
+    )
+
+
+def _emails(db, sql, params=()):
+    with SqliteState(db) as state:
+        return [dict(r) for r in state.sql(sql, list(params))]
+
+
+def test_a_warning_the_mail_server_never_took_starts_the_wait_again(db):
+    from types import SimpleNamespace
+
+    from stonks.config import AuthConfig
+    from stonks.signup.cleanup import run_cleanup
+
+    uid = _sleeper(db)
+    _run(db, mailer=_queued_mailer(NOW))
+    with SqliteState(db) as state:
+        state.execute("UPDATE account_emails SET status = 'dead'")
+
+    # the daily cleanup keeps the only trace of it
+    later = NOW + timedelta(days=31)
+    settings = SimpleNamespace(
+        state=SimpleNamespace(path=db),
+        auth=AuthConfig(),
+        accounts=SimpleNamespace(signup=None),
+    )
+    run_cleanup(settings, clock=lambda: later)
+    assert len(_emails(db, "SELECT id FROM account_emails")) == 1
+
+    counts = _counts(_run(db, now=later, mailer=_queued_mailer(later)), "dormant_accounts")
+    assert (counts["warned"], counts["erased"]) == (1, 0)
+    with SqliteState(db) as state:
+        state.execute("UPDATE account_emails SET status = 'sent' WHERE status = 'pending'")
+    counts = _counts(_run(db, now=later + timedelta(days=29)), "dormant_accounts")
+    assert (counts["warned"], counts["erased"]) == (0, 0)
+    counts = _counts(_run(db, now=later + timedelta(days=31)), "dormant_accounts")
+    assert counts["erased"] == 1 and _user(db, uid)["deleted_at"] is not None
+
+
+def test_a_warning_that_still_waits_to_be_sent_erases_nobody(db):
+    uid = _sleeper(db)
+    _run(db, mailer=_queued_mailer(NOW))
+    counts = _counts(_run(db, now=NOW + timedelta(days=31)), "dormant_accounts")
+    assert (counts["warned"], counts["erased"]) == (0, 0)
+    assert _user(db, uid)["deleted_at"] is None
+
+
+def test_a_disabled_account_is_neither_warned_nor_erased(db):
+    uid = _sleeper(db)
+    _run(db)
+    _set(db, uid, status="disabled")
+    counts = _counts(_run(db, now=NOW + timedelta(days=31)), "dormant_accounts")
+    assert counts["dormant"] == 0 and _user(db, uid)["deleted_at"] is None
+
+
+def test_using_an_api_token_keeps_the_account(db):
+    uid = _sleeper(db)
+    _run(db)
+    with SqliteState(db) as state:
+        state.execute(
+            "INSERT INTO api_tokens (id, user_id, name, token_hash, scopes, created_at,"
+            " last_used_at) VALUES ('tok_1', ?, 'script', 'h', '[]', ?, ?)",
+            [uid, _iso(NOW - timedelta(days=700)), _iso(NOW + timedelta(days=5))],
+        )
+    counts = _counts(_run(db, now=NOW + timedelta(days=31)), "dormant_accounts")
+    assert counts["dormant"] == 0 and _user(db, uid)["deleted_at"] is None
+
+
+def test_an_error_on_one_dormant_account_leaves_the_others_to_go(db, monkeypatch):
+    from stonks.accounts.erasure import AccountErasure
+
+    first, second = _sleeper(db, "one@example.com"), _sleeper(db, "two@example.com")
+    _run(db)
+    erase = AccountErasure.erase
+
+    def flaky(self, user_id, **kw):
+        if user_id == first:
+            raise RuntimeError("disk full")
+        return erase(self, user_id, **kw)
+
+    monkeypatch.setattr(AccountErasure, "erase", flaky)
+    counts = _counts(_run(db, now=NOW + timedelta(days=31)), "dormant_accounts")
+    assert (counts["erased"], counts["failed"]) == (1, 1)
+    assert _user(db, first)["deleted_at"] is None
+    assert _user(db, second)["deleted_at"] is not None
+
+
+def test_the_persons_files_go_after_the_deletion_is_stored(db, tmp_path, monkeypatch):
+    """Inside the write lock a slow disk would hold every other writer, and
+    a deletion that rolled back would have lost the files."""
+    import shutil
+
+    from stonks.accounts.hooks import exports
+
+    uid = _sleeper(db)
+    _run(db)
+    folder = tmp_path / "files-of-one-person"
+    folder.mkdir()
+    erase = exports.ExportsHook.erase
+    monkeypatch.setattr(
+        exports.ExportsHook, "erase", lambda self, ctx: (erase(self, ctx), ctx.files.append(folder))
+    )
+    stored: list[bool] = []
+    remove = shutil.rmtree
+
+    def watched(path, **kw):
+        if Path(path) == folder:
+            stored.append(_user(db, uid)["deleted_at"] is not None)
+        remove(path, **kw)
+
+    monkeypatch.setattr(shutil, "rmtree", watched)
+    _run(db, now=NOW + timedelta(days=31))
+    assert stored == [True] and not folder.exists()
 
 
 def test_dry_run_neither_warns_nor_erases(db):

@@ -202,7 +202,7 @@ def test_a_due_deletion_that_fails_does_not_hold_up_the_next(db, clock, monkeypa
     def erase(self, user_id, **kw):
         if user_id == first:
             raise RuntimeError("broken")
-        real(self, user_id, **kw)
+        return real(self, user_id, **kw)
 
     monkeypatch.setattr(AccountErasure, "erase", erase)
     clock.advance(days=8)

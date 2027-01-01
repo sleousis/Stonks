@@ -4,6 +4,7 @@ reset, cleanup and the sign-in gate (docs/design/open-signup.md)."""
 
 from __future__ import annotations
 
+import json
 from contextlib import contextmanager
 
 import pytest
@@ -204,6 +205,64 @@ def test_the_honeypot_creates_nothing_and_answers_as_usual(svc, db, mailer):
     assert _sign_up(svc, honeypot="http://spam.example") == "check_email"
     assert _users(db) == [] and mailer.sent == []
     assert "signup.blocked" in _actions(db)
+
+
+def _blocked_rows(db) -> list[dict]:
+    with SqliteState(db) as state:
+        rows = state.sql("SELECT * FROM audit_log WHERE action = 'signup.blocked' ORDER BY id")
+        return [dict(r) for r in rows]
+
+
+def test_the_same_refusal_is_on_record_once_an_hour(svc, cfg, db, clock):
+    cfg.mode = "closed"
+
+    def refused(ip: str) -> None:
+        with pytest.raises(SignupClosed):
+            _sign_up(svc, ip=ip)
+
+    for _ in range(20):
+        refused("203.0.113.7")
+    assert len(_blocked_rows(db)) == 1
+    refused("203.0.113.8")  # another address has its own row
+    assert [r["ip"] for r in _blocked_rows(db)] == ["203.0.113.7", "203.0.113.8"]
+    for i in range(1, 6):  # one IPv6 network is one client
+        refused(f"2001:db8:0:0:{i}::1")
+    assert len(_blocked_rows(db)) == 3
+    clock.advance(minutes=61)
+    refused("203.0.113.7")
+    assert len(_blocked_rows(db)) == 4
+
+
+def test_each_reason_of_a_refusal_has_its_own_row(svc, cfg, captcha, db):
+    for _ in range(3):
+        _sign_up(svc, honeypot="x", ip="203.0.113.7")
+    captcha.answer = False
+    for _ in range(3):
+        with pytest.raises(CaptchaFailed):
+            _sign_up(svc, ip="203.0.113.7")
+    captcha.answer = True
+    cfg.blocked_domains = ["example.org"]
+    for _ in range(3):
+        with pytest.raises(FieldError):
+            _sign_up(svc, email="x@example.org", ip="203.0.113.7")
+    cfg.per_ip_per_hour = 1
+    for _ in range(3):
+        with pytest.raises(RateLimitedError):
+            _sign_up(svc, ip="203.0.113.7")
+    reasons = [json.loads(r["details_json"])["reason"] for r in _blocked_rows(db)]
+    assert reasons == ["honeypot", "captcha", "domain", "rate_limited"]
+
+
+def test_the_record_of_refusals_has_an_hourly_limit_over_all_addresses(svc, cfg, db, clock):
+    cfg.mode = "closed"
+    for i in range(210):
+        with pytest.raises(SignupClosed):
+            _sign_up(svc, ip=f"203.0.{i // 200}.{i % 200}")
+    assert len(_blocked_rows(db)) == 200
+    clock.advance(minutes=61)
+    with pytest.raises(SignupClosed):
+        _sign_up(svc, ip="203.0.113.7")
+    assert len(_blocked_rows(db)) == 201
 
 
 def test_a_failed_captcha_is_refused(svc, captcha, db):

@@ -1,0 +1,9 @@
+kind = "fixed"
+
+[title]
+en = "Your alerts no longer wait behind account emails"
+el = "Οι ειδοποιήσεις σας δεν περιμένουν πια πίσω από τα email λογαριασμού"
+
+[body]
+en = "When email was slow to send, an alert on your phone could wait until sign-up and password emails had gone out. Alerts now go first. An email about your account that was cut off by a restart is sent again."
+el = "Όταν τα email αργούσαν να σταλούν, μια ειδοποίηση στο κινητό σας μπορούσε να περιμένει να φύγουν πρώτα τα email εγγραφής και κωδικού. Τώρα οι ειδοποιήσεις φεύγουν πρώτες. Ένα email για τον λογαριασμό σας που κόπηκε από επανεκκίνηση στέλνεται ξανά."

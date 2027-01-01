@@ -108,7 +108,12 @@ def run_cleanup(settings: Any, *, clock: Callable[[], datetime] | None = None) -
         (
             "account_emails",
             lambda: delete(
-                "DELETE FROM account_emails WHERE created_at < ? AND status IN ('sent', 'dead')",
+                # A warning email that was given up stays for the retention job,
+                # which then warns again instead of deleting the account.
+                "DELETE FROM account_emails WHERE created_at < ? AND (status = 'sent'"
+                " OR (status = 'dead' AND NOT EXISTS (SELECT 1 FROM users u"
+                " WHERE u.id = account_emails.user_id"
+                " AND u.dormant_warned_at <= account_emails.created_at)))",
                 [cutoff],
             ),
             {"emails_pruned": "pruned"},

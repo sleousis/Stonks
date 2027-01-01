@@ -231,7 +231,8 @@ def test_tokens_are_hashed_single_use_and_replaced(state):
 
 class _Result:
     def __init__(self, outcome: str, error: str | None = None) -> None:
-        self.outcome = outcome
+        self.server_down = outcome == "down"
+        self.outcome = "retry" if self.server_down else outcome
         self.error = error
 
 
@@ -260,15 +261,174 @@ def test_queued_emails_are_sealed_sent_and_scrubbed(state):
     assert "SECRET" not in row["body_sealed"]
 
     sender = _Sender(["retry", "sent"])
-    assert mails.deliver_account_emails(state, sender, box, now=NOW) == 1
+    assert mails.deliver_account_emails(state, sender, box, clock=lambda: NOW) == 1
     row = state.sql("SELECT * FROM account_emails")[0]
     assert row["status"] == "failed" and row["attempts"] == 1
-    assert mails.deliver_account_emails(state, sender, box, now=NOW) == 0  # backing off
+    assert mails.deliver_account_emails(state, sender, box, clock=lambda: NOW) == 0  # backing off
     later = NOW + timedelta(hours=1)
-    assert mails.deliver_account_emails(state, sender, box, now=later) == 1
+    assert mails.deliver_account_emails(state, sender, box, clock=lambda: later) == 1
     row = state.sql("SELECT * FROM account_emails")[0]
     assert row["status"] == "sent" and row["to_address"] is None and row["body_sealed"] is None
     assert "SECRET" in sender.sent[-1][2]
+
+
+def _queued(state, box, *, at=NOW, count=1) -> None:
+    mailer = mails.QueuedMailer(
+        smtp_configured=lambda: True,
+        base_url=lambda: "https://stonks.example/",
+        box=lambda: box,
+        clock=lambda: at,
+    )
+    for i in range(count):
+        mailer.queue(
+            state,
+            user_id=None,
+            to=f"p{i}@example.com",
+            email=mails.reset_email("https://stonks.example/r", 30),
+        )
+
+
+@pytest.fixture
+def box():
+    return SecretBox(KeyRing.parse(f"k1:{generate_key()}"))
+
+
+def test_an_email_whose_send_was_cut_off_goes_out_after_the_restart(state, box):
+    class Killed(_Sender):
+        def send_account_email(self, to, subject, body):
+            raise KeyboardInterrupt
+
+    _queued(state, box)
+    with pytest.raises(KeyboardInterrupt):
+        mails.deliver_account_emails(state, Killed([]), box, clock=lambda: NOW)
+    assert state.sql("SELECT status FROM account_emails")[0]["status"] == "sending"
+
+    sender = _Sender(["sent"])
+    # another worker leaves it alone while the claim may still be alive
+    soon = NOW + timedelta(seconds=60)
+    assert mails.deliver_account_emails(state, sender, box, clock=lambda: soon) == 0
+    later = NOW + timedelta(minutes=5)
+    assert mails.deliver_account_emails(state, sender, box, clock=lambda: later) == 1
+    assert [to for to, _, _ in sender.sent] == ["p0@example.com"]
+    assert state.sql("SELECT status FROM account_emails")[0]["status"] == "sent"
+
+
+def test_an_email_that_always_kills_the_send_is_given_up(state, box):
+    class Killed(_Sender):
+        calls = 0
+
+        def send_account_email(self, to, subject, body):
+            Killed.calls += 1
+            raise KeyboardInterrupt
+
+    _queued(state, box)
+    at = NOW
+    while Killed.calls < mails.MAX_ATTEMPTS:
+        with pytest.raises(KeyboardInterrupt):
+            mails.deliver_account_emails(state, Killed([]), box, clock=lambda at=at: at)
+        at += timedelta(hours=1)
+    mails.deliver_account_emails(state, Killed([]), box, clock=lambda: at)
+    [row] = state.sql("SELECT * FROM account_emails")
+    assert row["status"] == "dead" and row["to_address"] is None
+    assert Killed.calls == mails.MAX_ATTEMPTS
+
+
+def test_a_send_that_raises_is_tried_again_and_stops_no_other_email(state, box):
+    class Faulty(_Sender):
+        def send_account_email(self, to, subject, body):
+            if to == "p0@example.com":
+                raise RuntimeError(f"bug with {to}")
+            return super().send_account_email(to, subject, body)
+
+    _queued(state, box, count=2)
+    assert mails.deliver_account_emails(state, Faulty(["sent"]), box, clock=lambda: NOW) == 2
+    first, second = state.sql("SELECT * FROM account_emails ORDER BY id")
+    assert (first["status"], first["last_error"]) == ("failed", "RuntimeError")
+    assert second["status"] == "sent"
+
+
+def test_a_claim_that_ran_out_does_not_undo_the_other_workers_send(state, box):
+    _queued(state, box)
+    clock = {"now": NOW}
+
+    class Slow(_Sender):
+        def send_account_email(self, to, subject, body):
+            clock["now"] = NOW + timedelta(minutes=5)  # past the lease
+            other = _Sender(["sent"])
+            assert mails.deliver_account_emails(state, other, box, clock=lambda: clock["now"]) == 1
+            return _Result("retry", "timed out")
+
+    mails.deliver_account_emails(state, Slow([]), box, clock=lambda: clock["now"])
+    assert state.sql("SELECT status FROM account_emails")[0]["status"] == "sent"
+
+
+def test_a_mail_server_that_is_down_is_asked_once(state, box):
+    _queued(state, box, count=5)
+    sender = _Sender(["sent", "down"])
+    assert mails.deliver_account_emails(state, sender, box, clock=lambda: NOW) == 2
+    statuses = [r["status"] for r in state.sql("SELECT status FROM account_emails ORDER BY id")]
+    assert statuses == ["sent", "failed", "pending", "pending", "pending"]
+
+
+def test_a_call_has_a_time_budget_and_stops_when_asked(state, box):
+    _queued(state, box, count=5)
+    ticks = iter([0.0, 0.0, 6.0, 12.0])
+    sender = _Sender(["sent"] * 5)
+    clock = lambda: NOW  # noqa: E731
+    assert (
+        mails.deliver_account_emails(state, sender, box, clock=clock, timer=lambda: next(ticks))
+        == 2
+    )
+    answers = iter([False, True])
+    done = mails.deliver_account_emails(
+        state, sender, box, clock=clock, stopping=lambda: next(answers)
+    )
+    assert done == 1
+    assert mails.deliver_account_emails(state, sender, box, clock=clock, batch=1) == 1
+
+
+def test_the_retry_wait_counts_from_the_end_of_the_send(state, box):
+    _queued(state, box)
+    clock = {"now": NOW}
+
+    class Slow(_Sender):
+        def send_account_email(self, to, subject, body):
+            clock["now"] = NOW + timedelta(seconds=40)
+            return super().send_account_email(to, subject, body)
+
+    mails.deliver_account_emails(state, Slow(["retry"]), box, clock=lambda: clock["now"])
+    [row] = state.sql("SELECT next_attempt_at FROM account_emails")
+    assert datetime.fromisoformat(row["next_attempt_at"]) == NOW + timedelta(seconds=70)
+
+
+def test_an_email_left_for_weeks_is_not_sent(state, box):
+    _queued(state, box, at=NOW - timedelta(days=15))
+    sender = _Sender(["sent"])
+    mails.deliver_account_emails(state, sender, box, clock=lambda: NOW)
+    [row] = state.sql("SELECT * FROM account_emails")
+    assert sender.sent == [] and row["status"] == "dead" and row["to_address"] is None
+
+
+def test_the_delivery_status_and_the_drain_count_account_emails(state, box):
+    from contextlib import nullcontext
+
+    from stonks.app.drain_participants.notify import NotifyParticipant
+    from stonks.core.clock import SYSTEM_CLOCK
+    from stonks.notify.heartbeat import read_delivery_status
+
+    _queued(state, box)
+    late = NOW + timedelta(minutes=6)
+    assert read_delivery_status(state, now=late, waiting_minutes=5).waiting == 1
+    mails.deliver_account_emails(state, _Sender(["dead"]), box, clock=lambda: late)
+    found = read_delivery_status(state, now=late, waiting_minutes=5)
+    assert found.waiting == 0 and found.dead == {"email": 1}
+
+    participant = NotifyParticipant(lambda: nullcontext(state))
+    assert participant.items(None) == []  # type: ignore[arg-type]
+    lease = (SYSTEM_CLOCK.now() + timedelta(minutes=2)).isoformat(timespec="seconds")
+    state.execute("UPDATE account_emails SET status = 'sending', next_attempt_at = ?", [lease])
+    [item] = participant.items(None)  # type: ignore[arg-type]
+    assert item.state == "busy"
 
 
 def test_without_smtp_or_a_base_url_email_is_unavailable():

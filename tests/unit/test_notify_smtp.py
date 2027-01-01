@@ -49,6 +49,7 @@ def _message(**kw) -> Message:
 class FakeSMTP:
     instances: list[FakeSMTP] = []
     fail_with: Exception | None = None
+    alive = True
 
     def __init__(self, host, port, timeout=None, **kw):
         self.host, self.port, self.timeout = host, port, timeout
@@ -62,6 +63,10 @@ class FakeSMTP:
 
     def __exit__(self, *exc):
         self.calls.append("quit")
+
+    def noop(self):
+        self.calls.append("noop")
+        return (250, b"ok") if self.alive else (421, b"bye")
 
     def starttls(self, context=None):
         self.calls.append("starttls")
@@ -264,3 +269,40 @@ def test_a_server_without_starttls_is_tried_again(monkeypatch):
     monkeypatch.setattr(FakeSMTP, "starttls", no_starttls)
     for address in ("a@example.com", "zoë@example.com"):
         assert _channel().send(_message(), address).outcome == "retry"
+
+
+def test_account_emails_of_one_pass_share_a_connection():
+    with _channel().account_mail() as mail:
+        assert FakeSMTP.instances == []  # nothing to send, nothing opened
+        for i in range(3):
+            assert mail.send_account_email(f"p{i}@example.com", "Hi", "body").outcome == "sent"
+        assert mail.send_account_email("not an address", "Hi", "body").outcome == "dead"
+    [client] = FakeSMTP.instances
+    assert len(client.sent) == 3 and client.calls.count("starttls") == 1
+    assert client.calls[-1] == "quit"
+
+
+def test_a_connection_the_server_closed_is_opened_again():
+    with _channel().account_mail() as mail:
+        mail.send_account_email("a@example.com", "Hi", "body")
+        FakeSMTP.instances[0].alive = False
+        assert mail.send_account_email("b@example.com", "Hi", "body").outcome == "sent"
+    first, second = FakeSMTP.instances
+    assert len(first.sent) == len(second.sent) == 1
+
+
+@pytest.mark.parametrize(
+    ("exc", "down"),
+    [
+        (smtplib.SMTPServerDisconnected("gone"), True),
+        (TimeoutError("timed out"), True),
+        (smtplib.SMTPAuthenticationError(535, b"no"), True),
+        (smtplib.SMTPResponseException(421, b"too busy"), True),
+        (smtplib.SMTPResponseException(451, b"try later"), False),
+        (smtplib.SMTPRecipientsRefused({"a@example.com": (550, b"no")}), False),
+    ],
+)
+def test_a_fault_of_the_server_is_told_from_one_of_the_message(exc, down):
+    FakeSMTP.fail_with = exc
+    result = _channel().send_account_email("a@example.com", "Hi", "body")
+    assert result.server_down is down

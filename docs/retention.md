@@ -46,7 +46,7 @@ flowchart LR
 | `usage_counters` | `usage_counters` (state): a person's use per day, such as vendor credits and chat messages | yes | 90 days (`usage_counter_days`) | the retention job. Only today's counter is ever read. |
 | `unpicked_signals` | `signals` (state): the score a strategy gave each ticker each day | no | every day by default. Set `signal_days` to keep the scores of names it did not pick only that long. Always kept: a name the model book held, a day with an entry, an exit or another change, and the newest day of each strategy. | the retention job, once `signal_days` is set. The score history on a ticker's page gets shorter. |
 | `undo_deletes` | `undo_deletes` (state): a copy of a watchlist, price alert, saved screen or screen alert a person just deleted | yes | 15 minutes after the delete, so Undo can put the item back | the next delete, else the retention job. A copy past its time can never be put back, and an account's erasure takes the copies with it. |
-| `dormant_accounts` | `users` (state) | yes | until 24 months without a sign-in (`dormant_months`), then 30 days after a warning (`dormant_grace_days`) | the retention job: a warning first, the erasure later |
+| `dormant_accounts` | `users` (state) | yes | until 24 months without a sign-in or token use (`dormant_months`), then 30 days after a warning (`dormant_grace_days`) | the retention job: a warning email first, the erasure later |
 
 Five rules live elsewhere:
 
@@ -85,16 +85,22 @@ Five rules live elsewhere:
 
 ## Dormant accounts
 
-1. An account with no sign-in for 24 months is dormant. Admins are left
-   out: they run the install.
-2. The job stamps `users.dormant_warned_at`, writes `account.dormant_warned`
-   to the audit log and notifies the person (push, Telegram or email, as
-   they set it).
-3. If the person signs in, the warning lapses.
+1. An account with no sign-in and no API token use for 24 months is
+   dormant. Admins are left out: they run the install. Disabled accounts
+   are left out too: their owner cannot sign in to keep them.
+2. The job emails the person at their account address, even when email
+   alerts are off, and tells them on their other channels. With the email
+   queued it stamps `users.dormant_warned_at` and writes
+   `account.dormant_warned` to the audit log. Without email on this server
+   nobody is warned, so nothing is erased: the job reports `not_warned`.
+   When the mail server never took the email, the job sends the warning
+   again after the 30 days and they start anew.
+3. If the person signs in or uses an API token, the warning lapses.
 4. 30 days after the warning, the account is erased the way a person
    deletes their own: the personal data goes, the audit log and trade and
    tax records stay under the pseudonymous id. A live portfolio or open
-   orders block the erasure; the job reports it as `blocked`.
+   orders block the erasure; the job reports it as `blocked`. A last email
+   says that the account is gone.
 
 Any erasure keeps shared data. Bars, ingest runs and the rest of the lake
 are global, so an erasure never touches them. Universes the person made

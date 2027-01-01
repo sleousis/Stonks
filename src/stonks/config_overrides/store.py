@@ -39,9 +39,15 @@ class OverrideStore:
         self._state = state
 
     def rows(self) -> list[OverrideRow]:
+        """Every stored override. Empty only when nobody set one, or before
+        migration 048 made the table. A read that fails (a held lock, a disk
+        error) raises: an empty answer would bring back the file's looser
+        limits without a word."""
         try:
             found = self._state.sql("SELECT * FROM settings_overrides ORDER BY key")
-        except sqlite3.OperationalError:  # before migration 048
+        except sqlite3.OperationalError as exc:
+            if "no such table" not in str(exc):
+                raise
             return []
         return [
             OverrideRow(

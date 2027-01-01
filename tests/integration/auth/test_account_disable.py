@@ -7,12 +7,15 @@ consistent result."""
 
 from __future__ import annotations
 
+import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
 from stonks.accounts import DEFAULT_OWNER_ID, PortfolioRepository, Role, Scope, UserRepository
+from stonks.accounts.deletion import AccountDeletion
+from stonks.app.errors import ConflictError, FieldError
 from stonks.auth import NotAuthenticated
 from stonks.auth.principal import ApiScope
 from stonks.store.state import SqliteState
@@ -229,3 +232,160 @@ def test_disable_with_no_lab_jobs_writes_no_lab_audit_row(svc, db):
     uid = add_user(db, "erin@example.com")
     svc.update_user(ADMIN, uid, status="disabled")
     assert _sql(db, "SELECT * FROM audit_log WHERE action = 'lab.jobs.cancel_disabled'") == []
+
+
+# ---- every way in, and every flow that ends some of them ------------------------------
+
+TS = "2026-09-01T00:00:00+00:00"
+OPEN = "revoked_at IS NULL"
+#: Every table that holds something that opens, or shows, a person's account:
+#: how to put one in (``?`` is the person) and what still open means.
+WAYS_IN = {
+    "sessions": (
+        "INSERT INTO sessions (id_hash, user_id, csrf_hash, created_at, last_seen_at, expires_at)"
+        " VALUES ('s', ?, 'c', '{ts}', '{ts}', '2999-01-01T00:00:00+00:00')",
+        OPEN,
+    ),
+    "api_tokens": (
+        "INSERT INTO api_tokens (id, user_id, name, token_hash, scopes, created_at)"
+        " VALUES ('tok', ?, 't', 'h', '[]', '{ts}')",
+        OPEN,
+    ),
+    "account_tokens": (
+        "INSERT INTO account_tokens (user_id, purpose, token_hash, created_at, expires_at)"
+        " VALUES (?, 'alert_email', 'h', '{ts}', '2999-01-01T00:00:00+00:00')",
+        OPEN,
+    ),
+    "telegram_links": (
+        "INSERT INTO telegram_links (chat_id, user_id, linked_at) VALUES ('42', ?, '{ts}')",
+        "1",
+    ),
+    "telegram_link_codes": (
+        "INSERT INTO telegram_link_codes (code_hash, user_id, created_at, expires_at)"
+        " VALUES ('h', ?, '{ts}', '2999-01-01T00:00:00+00:00')",
+        "used_at IS NULL",
+    ),
+    "push_subscriptions": (
+        "INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, created_at)"
+        " VALUES ('psh', ?, 'https://push.example/1', 'k', 'a', '{ts}')",
+        OPEN,
+    ),
+    "calendar_feeds": (
+        "INSERT INTO calendar_feeds (id, user_id, token_hash, created_at)"
+        " VALUES ('cf', ?, 'h', '{ts}')",
+        OPEN,
+    ),
+}
+#: Tables that hold a secret of a person and are none of the above, with why.
+NOT_WAYS_IN = {
+    "users": "the password and second factor, checked together with the account's status",
+    "recovery_codes": "part of the second factor: gone with it",
+    "passkeys": "part of the second factor: gone with it",
+    "calendar_push_links": "Stonks writes to a calendar with it, nobody reads Stonks with it",
+    "notification_settings": "signs what Stonks sends to the person's webhook",
+    "account_emails": "a queued email: the link in it is an account_tokens row",
+    "assistant_chat_shares": "a copy of one chat the person chose to show to others",
+}
+#: Push devices and the calendar link only show things, so a reset keeps them.
+SHOWS_ONLY = {"push_subscriptions", "calendar_feeds"}
+FLOWS = {
+    "disable": set(),
+    "deletion": set(),
+    "admin_password": SHOWS_ONLY,
+    "shell_password": SHOWS_ONLY,
+    "own_password": SHOWS_ONLY,
+    "admin_second_factor": SHOWS_ONLY,
+}
+
+
+def test_every_table_with_a_persons_secret_is_accounted_for(db):
+    """A new kind of link or token must say here which flows end it, and end
+    in its account hook."""
+    secret = re.compile(
+        r"^id_hash$|token_hash|code_hash|secret|sealed|_enc$|^p256dh$|chat_id|public_key"
+    )
+    with SqliteState(db) as state:
+        tables = [
+            r["name"]
+            for r in state.sql(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+            )
+        ]
+        found = {
+            t
+            for t in tables
+            for cols in [{r["name"] for r in state.sql(f"PRAGMA table_info('{t}')")}]
+            if (cols & {"user_id", "owner_id"} or t == "users")
+            and any(secret.search(c) for c in cols)
+        }
+    assert set(WAYS_IN) <= found
+    assert found - set(WAYS_IN) - set(NOT_WAYS_IN) == set()
+
+
+@pytest.mark.parametrize("flow", FLOWS)
+def test_each_flow_ends_every_way_in_it_should(svc, db, clock, flow):
+    uid = add_user(db, "alice@example.com")
+    other = session_principal(add_user(db, "bob@example.com"), Role.TRADER)
+    _, bobs = svc.create_token(other, name="bob", scopes=["read"])
+    with SqliteState(db) as state:
+        for insert, _ in WAYS_IN.values():
+            state.execute(insert.format(ts=TS), [uid])
+
+    if flow == "disable":
+        svc.update_user(ADMIN, uid, status="disabled")
+    elif flow == "deletion":
+        with SqliteState(db) as state:
+            AccountDeletion(state, clock=clock).request(uid, actor=f"user:{uid}")
+    elif flow == "admin_password":
+        svc.reset_password(ADMIN, uid, "another long passphrase")
+    elif flow == "shell_password":
+        svc.set_password_by_email("alice@example.com", "another long passphrase")
+    elif flow == "own_password":
+        with SqliteState(db) as state, state.transaction():
+            svc.set_password_after_reset(state, uid, "hash", actor=f"user:{uid}")
+    else:
+        svc.reset_mfa(ADMIN, uid)
+
+    still_open = {
+        table
+        for table, (_, is_open) in WAYS_IN.items()
+        if _sql(db, f"SELECT 1 FROM {table} WHERE user_id = ? AND {is_open}", [uid])
+    }
+    assert still_open == FLOWS[flow]
+    svc.principal_for_bearer(bobs)  # and nobody else's
+
+
+def test_enabling_an_account_again_opens_no_way_in(svc, db):
+    uid = add_user(db, "alice@example.com")
+    with SqliteState(db) as state:
+        for insert, _ in WAYS_IN.values():
+            state.execute(insert.format(ts=TS), [uid])
+    svc.update_user(ADMIN, uid, status="disabled")
+    svc.update_user(ADMIN, uid, status="active")
+    for table, (_, is_open) in WAYS_IN.items():
+        assert not _sql(db, f"SELECT 1 FROM {table} WHERE user_id = ? AND {is_open}", [uid]), table
+
+
+def test_a_disable_that_cannot_end_everything_changes_nothing(svc, db):
+    uid = add_user(db, "alice@example.com")
+    with SqliteState(db) as state:
+        for insert, _ in WAYS_IN.values():
+            state.execute(insert.format(ts=TS), [uid])
+        state.execute(
+            "CREATE TRIGGER guard BEFORE UPDATE ON calendar_feeds"
+            " BEGIN SELECT RAISE(ABORT, 'held'); END"
+        )
+    with pytest.raises(ConflictError, match="nothing was changed"):
+        svc.update_user(ADMIN, uid, status="disabled")
+    [user] = _sql(db, "SELECT status FROM users WHERE id = ?", [uid])
+    assert user["status"] == "active"
+    assert _sql(db, "SELECT 1 FROM sessions WHERE user_id = ? AND revoked_at IS NULL", [uid])
+
+
+def test_the_shell_checks_a_new_password_against_the_persons_name(svc, db):
+    uid = add_user(db, "a@example.com")
+    with SqliteState(db) as state:
+        state.execute("UPDATE users SET display_name = 'Persephone' WHERE id = ?", [uid])
+    with pytest.raises(FieldError) as refused:
+        svc.set_password_by_email("a@example.com", "Persephone2026!!!!")
+    assert refused.value.code == "password_common"

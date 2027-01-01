@@ -40,6 +40,7 @@ def run_retention_job(
     clock: Callable[[], datetime] | None = None,
 ) -> RetentionReport:
     """Apply ``settings.retention`` (a full :class:`stonks.config.Settings`)."""
+    from stonks.signup.mailer import mailer_from_env
     from stonks.store.state import SqliteState
 
     now = (clock or (lambda: SYSTEM_CLOCK.now()))()
@@ -53,6 +54,7 @@ def run_retention_job(
             data_dir=path.parent,
             dry_run=dry_run,
             publish=router_publisher(state),
+            mailer=mailer_from_env(),
             assistant=settings.assistant,
         )
         return run_retention(ctx, stores=stores)

@@ -24,6 +24,7 @@ is False and sign-up falls back to admin approval.
 
 from __future__ import annotations
 
+import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -52,6 +53,8 @@ Clock = Callable[[], datetime]
 
 BODY_AAD = "account_emails.body"
 MAX_ATTEMPTS = 8
+#: Older than any link in an email can live, and it says nothing any more.
+MAX_AGE = timedelta(days=14)
 _BACKOFF_BASE = 30.0
 _BACKOFF_MAX = 3600.0
 
@@ -305,65 +308,115 @@ def mailer_from_env() -> QueuedMailer:
 
 
 class _Sender(Protocol):
-    def send_account_email(self, to: str, subject: str, body: str) -> object: ...
+    def send_account_email(self, to: str, subject: str, body: str) -> Any: ...
 
 
 def deliver_account_emails(
     state: SqliteState,
-    sender: _Sender | Any,
+    sender: _Sender,
     box: SecretBox | None,
     *,
-    now: datetime | None = None,
-    batch: int = 50,
+    clock: Clock | None = None,
+    batch: int = 10,
+    lease_seconds: float = 120.0,
+    budget_seconds: float = 10.0,
+    stopping: Callable[[], bool] = lambda: False,
+    timer: Callable[[], float] = time.monotonic,
 ) -> int:
-    """Send due account emails. Returns how many were attempted."""
+    """Send due account emails. Returns how many were attempted.
+
+    Trade alerts wait for this, so one call is short: at most ``batch``
+    emails, none started after ``budget_seconds``, none once ``stopping``
+    says so, and none after the mail server did not answer. The rest stay
+    due for the next call.
+
+    Each email is claimed right before it is sent, under a lease like a
+    notification delivery's: a row left in ``sending`` by a stopped process
+    is due again when its lease is over. The lost send counts as an attempt,
+    so an email that brings the process down is not tried for ever."""
     if box is None:
         return 0
-    at = now or datetime.now(UTC)
-    rows = state.sql(
-        "SELECT * FROM account_emails WHERE status IN ('pending', 'failed')"
-        " AND next_attempt_at <= ? ORDER BY id LIMIT ?",
-        [_iso(at), batch],
+    clock = clock or (lambda: datetime.now(UTC))
+    due = state.sql(
+        f"SELECT id FROM account_emails WHERE {_DUE} ORDER BY id LIMIT ?", [_iso(clock()), batch]
     )
     done = 0
-    for row in rows:
-        claimed = state.execute(
-            "UPDATE account_emails SET status = 'sending' WHERE id = ?"
-            " AND status IN ('pending', 'failed')",
-            [row["id"]],
-        )
-        if claimed.rowcount != 1:
+    ends = timer() + budget_seconds
+    for found in due:
+        if stopping() or timer() >= ends:
+            break
+        row = _claim(state, found["id"], clock(), lease_seconds)
+        if row is None:  # another worker has it
             continue
         done += 1
-        try:
-            body = box.open(row["body_sealed"] or "", aad=BODY_AAD).decode("utf-8")
-        except SecretBoxError:
-            _finish(state, row["id"], "dead", at, "the body cannot be opened")
-            continue
-        result = sender.send_account_email(row["to_address"] or "", row["subject"], body)
-        outcome = getattr(result, "outcome", "dead")
-        error = getattr(result, "error", None)
-        if outcome == "sent":
-            _finish(state, row["id"], "sent", at, None)
-        elif outcome == "retry" and int(row["attempts"]) + 1 < MAX_ATTEMPTS:
-            delay = min(_BACKOFF_MAX, _BACKOFF_BASE * 2 ** int(row["attempts"]))
-            state.execute(
-                "UPDATE account_emails SET status = 'failed', attempts = attempts + 1,"
-                " next_attempt_at = ?, last_error = ? WHERE id = ?",
-                [_iso(at + timedelta(seconds=delay)), (error or "")[:500], row["id"]],
-            )
-        else:
-            _finish(state, row["id"], "dead", at, error)
+        if not _send(state, sender, box, row, clock):
+            break
     if done:
         _log.info("signup.account_emails_sent", count=done)
     return done
 
 
-def _finish(state: SqliteState, row_id: int, status: str, at: datetime, error: str | None) -> None:
+#: A row a worker may take: queued, or claimed by one whose lease ran out.
+_DUE = "status IN ('pending', 'failed', 'sending') AND next_attempt_at <= ?"
+
+
+def _claim(state: SqliteState, row_id: int, now: datetime, lease_seconds: float) -> Any | None:
+    cur = state.execute(
+        "UPDATE account_emails SET attempts = attempts + (status = 'sending'),"
+        f" status = 'sending', next_attempt_at = ? WHERE id = ? AND {_DUE} RETURNING *",
+        [_iso(now + timedelta(seconds=lease_seconds)), row_id, _iso(now)],
+    )
+    rows = cur.fetchall()
+    return rows[0] if rows else None
+
+
+def _send(state: SqliteState, sender: _Sender, box: SecretBox, row: Any, clock: Clock) -> bool:
+    """Send one claimed row and store how it went. False when the mail
+    server is down, so the next email would only wait for it as well."""
+    if clock() - datetime.fromisoformat(row["created_at"]) > MAX_AGE:
+        _finish(state, row, "dead", clock(), "too old to send")
+        return True
+    if int(row["attempts"]) >= MAX_ATTEMPTS:
+        _finish(state, row, "dead", clock(), "the send never finished")
+        return True
+    try:
+        body = box.open(row["body_sealed"] or "", aad=BODY_AAD).decode("utf-8")
+    except SecretBoxError:
+        _finish(state, row, "dead", clock(), "the body cannot be opened")
+        return True
+    try:
+        result = sender.send_account_email(row["to_address"] or "", row["subject"], body)
+        outcome, error, down = result.outcome, result.error, result.server_down
+    except Exception as exc:  # only the type: the text may hold the address
+        _log.error("signup.account_email_failed", error_type=type(exc).__name__)
+        outcome, error, down = "retry", type(exc).__name__, False
+    if outcome == "sent":
+        _finish(state, row, "sent", clock(), None)
+    elif outcome == "retry" and int(row["attempts"]) + 1 < MAX_ATTEMPTS:
+        delay = min(_BACKOFF_MAX, _BACKOFF_BASE * 2 ** int(row["attempts"]))
+        state.execute(
+            "UPDATE account_emails SET status = 'failed', attempts = attempts + 1,"
+            f" next_attempt_at = ?, last_error = ? WHERE {_MINE}",
+            [_iso(clock() + timedelta(seconds=delay)), (error or "")[:500], *_mine(row)],
+        )
+    else:
+        _finish(state, row, "dead", clock(), error)
+    return not down
+
+
+#: The row while this worker's claim holds: another worker's has a later lease.
+_MINE = "id = ? AND status = 'sending' AND next_attempt_at = ?"
+
+
+def _mine(row: Any) -> list[object]:
+    return [row["id"], row["next_attempt_at"]]
+
+
+def _finish(state: SqliteState, row: Any, status: str, at: datetime, error: str | None) -> None:
     """``sent`` or ``dead``: the address and the sealed body go, the row
     stays as a record without personal data."""
     state.execute(
         "UPDATE account_emails SET status = ?, attempts = attempts + 1, sent_at = ?,"
-        " last_error = ?, to_address = NULL, body_sealed = NULL WHERE id = ?",
-        [status, _iso(at) if status == "sent" else None, (error or "")[:500] or None, row_id],
+        f" last_error = ?, to_address = NULL, body_sealed = NULL WHERE {_MINE}",
+        [status, _iso(at) if status == "sent" else None, (error or "")[:500] or None, *_mine(row)],
     )

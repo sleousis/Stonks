@@ -300,9 +300,9 @@ Without the key no second factor opens, so nobody can finish signing in. Put a n
 
 ## Admins
 
-Admins manage people under `/api/auth/users`: add a person with an invite link or a first password, change role or status, reset a password, reset the second factor. Disabling a person, resetting their password or resetting their second factor signs them out everywhere and revokes their API tokens. The last active admin cannot be demoted or disabled.
+Admins manage people under `/api/auth/users`: add a person with an invite link or a first password, change role or status, reset a password, reset the second factor. Disabling a person, resetting their password or resetting their second factor signs them out everywhere and revokes their API tokens, their open email links and their Telegram link. The last active admin cannot be demoted or disabled.
 
-A disable also unlinks the person's Telegram chat and turns off their push devices, in the same step. Alerts already queued for them are cancelled at send time, on every channel, and never retried. Turning them back on restores none of this: they sign in again, make new tokens and turn push and Telegram on again. A role change counts at the person's next request, in every open session and for every token, because the role is read from the store on each request and never cached. Admins see names, roles and status here, never anyone's holdings. Each read across people leaves an `admin.read.*` row in the audit log with who read it and from where: the people list, who needs attention, the sign-ups list, the totals, the Insights totals, and one person's real-money status or quotas. The count of waiting sign-ups in the menu names nobody and leaves none.
+A disable also turns off their push devices and their calendar link, in the same step. A reset keeps those two: they only show things, and the notice about the reset arrives on them. Each area ends what it holds in its account hook (`src/stonks/accounts/access.py`). Alerts already queued for them are cancelled at send time, on every channel, and never retried. Turning them back on restores none of this: they sign in again, make new tokens, turn push and Telegram on again and subscribe to the calendar with a new link. A role change counts at the person's next request, in every open session and for every token, because the role is read from the store on each request and never cached. Admins see names, roles and status here, never anyone's holdings. Each read across people leaves an `admin.read.*` row in the audit log with who read it and from where: the people list, who needs attention, the sign-ups list, the totals, the Insights totals, and one person's real-money status or quotas. The count of waiting sign-ups in the menu names nobody and leaves none.
 
 ## Sign-up
 
@@ -524,7 +524,7 @@ A strategy's saved files can hold a fitted model, which Python unpickles. Two ru
 
 ## Settings
 
-The `[auth]` section of `config/default.toml`. Each value can be overridden by `STONKS_AUTH_<NAME>` in the environment.
+The `[auth]` section of `config/default.toml`. Each value can be overridden by `STONKS_AUTH_<NAME>` in the environment. A list takes its values with commas between them: `STONKS_AUTH_PASSKEY_ORIGINS=https://a.example,https://b.example`.
 
 | Setting | Default |
 |---|---|

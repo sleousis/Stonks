@@ -5,11 +5,13 @@ the TOML settings and stored in the state DB with an audit row."""
 from __future__ import annotations
 
 import json
+import sqlite3
 from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
+from stonks.app.context import AppContext
 from stonks.config import DEFAULT_CONFIG_PATH, LakeConfig, Settings, StateConfig, load_settings
 from stonks.config_overrides import (
     NotEditable,
@@ -19,8 +21,9 @@ from stonks.config_overrides import (
     editable_settings,
     find_setting,
     read_value,
+    with_overrides,
 )
-from stonks.store.state import SqliteState
+from stonks.store.state import SqliteState, StateLockTimeout
 
 
 @pytest.fixture
@@ -149,6 +152,62 @@ def test_the_store_keeps_overrides_and_audits_each_change(tmp_path):
 def test_the_store_reads_nothing_before_the_table_exists(tmp_path):
     with SqliteState(tmp_path / "state.sqlite") as state:
         assert OverrideStore(state).values() == {}
+
+
+@pytest.mark.parametrize(
+    "error", ["database is locked", "disk I/O error", "database or disk is full"]
+)
+def test_a_failed_read_is_never_an_empty_answer(tmp_path, monkeypatch, error):
+    """Empty means "nobody set anything": the file's looser limits would
+    apply. Only a database from before the table reads as empty."""
+    with SqliteState(tmp_path / "state.sqlite") as state:
+        state.migrate()
+
+        def fail(*_args, **_kwargs):
+            raise sqlite3.OperationalError(error)
+
+        monkeypatch.setattr(state, "sql", fail)
+        with pytest.raises(sqlite3.OperationalError, match=error):
+            OverrideStore(state).values()
+
+
+def _locked_overrides(monkeypatch) -> None:
+    real = SqliteState.sql
+
+    def sql(self, query, *args, **kwargs):
+        if "FROM settings_overrides" in query:
+            raise StateLockTimeout("database is locked", statement=query)
+        return real(self, query, *args, **kwargs)
+
+    monkeypatch.setattr(SqliteState, "sql", sql)
+
+
+def test_the_app_keeps_the_last_overrides_while_the_state_file_cannot_be_read(
+    base, tmp_path, monkeypatch
+):
+    path = tmp_path / "state.sqlite"
+    key = "production.risk.max_weight_per_ticker"
+    with SqliteState(path) as state:
+        state.migrate()
+        OverrideStore(state).set(key, 0.03, actor="user:a", reason="tighter")
+    context = AppContext(base.model_copy(update={"state": StateConfig(path=path)}))
+    assert read_value(context.settings, key) == 0.03
+
+    _locked_overrides(monkeypatch)
+    for _ in range(2):
+        context.invalidate_settings()  # read again, as after a change or 2 seconds
+        assert read_value(context.settings, key) == 0.03
+
+
+def test_a_run_from_the_shell_does_not_start_on_overrides_it_cannot_read(
+    base, tmp_path, monkeypatch
+):
+    path = tmp_path / "state.sqlite"
+    with SqliteState(path) as state:
+        state.migrate()
+    _locked_overrides(monkeypatch)
+    with pytest.raises(StateLockTimeout):
+        with_overrides(base.model_copy(update={"state": StateConfig(path=path)}))
 
 
 def test_risk_labels_match_the_traders_own_limits(base):

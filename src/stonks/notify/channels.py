@@ -51,6 +51,9 @@ class DeliveryResult:
     outcome: Outcome
     error: str | None = None
     retry_after: float | None = None
+    #: A ``retry`` whose fault is the server, not the message: the next
+    #: message would fail the same way.
+    server_down: bool = False
 
     @classmethod
     def sent(cls) -> DeliveryResult:
@@ -59,6 +62,10 @@ class DeliveryResult:
     @classmethod
     def retry(cls, error: str, after: float | None = None) -> DeliveryResult:
         return cls("retry", error, after)
+
+    @classmethod
+    def unreachable(cls, error: str) -> DeliveryResult:
+        return cls("retry", error, server_down=True)
 
     @classmethod
     def later(cls, after: float) -> DeliveryResult:
@@ -126,8 +133,8 @@ class Channel(ABC):
 _REGISTRY: dict[str, type[Channel]] = {}
 
 
-def register_channel(name: str) -> Callable[[type[Channel]], type[Channel]]:
-    def decorator(cls: type[Channel]) -> type[Channel]:
+def register_channel[C: type[Channel]](name: str) -> Callable[[C], C]:
+    def decorator(cls: C) -> C:
         if not (isinstance(cls, type) and issubclass(cls, Channel)):
             raise TypeError(f"@register_channel({name!r}) needs a Channel subclass")
         if name in _REGISTRY and _REGISTRY[name] is not cls:

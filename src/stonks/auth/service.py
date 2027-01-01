@@ -45,10 +45,13 @@ from stonks.accounts import (
     UserRepository,
     sign_in_gate,
 )
+from stonks.accounts.access import clear_second_factor, end_access, end_telegram
 from stonks.accounts.access_requests import AccessRequest, AccessRequests, settle_granted
 from stonks.accounts.consents import ConsentService, ConsentStatus
 from stonks.accounts.credential import Credential
 from stonks.accounts.deletion import AccountDeletion
+from stonks.accounts.dormancy import is_dormant, newest_token_use
+from stonks.accounts.hooks.base import AccessReason
 from stonks.accounts.models import UiLanguage, stored_role
 from stonks.accounts.users import normalize_email
 from stonks.app.errors import ConflictError, FieldError, NotFoundError, ValidationError
@@ -916,8 +919,12 @@ class AuthService:
         user_id = principal.user_id
         with self._state() as state, state.transaction():
             tokens = self._revoke_tokens(state, user_id) if api_tokens else 0
-            unlinked = telegram and self._drop_telegram(
-                state, user_id, actor=principal.actor, reason="password_change"
+            unlinked = telegram and end_telegram(
+                state,
+                user_id,
+                actor=principal.actor,
+                reason="password_change",
+                now=self._now(),
             )
             if tokens:
                 AuditLog(state).record(
@@ -1661,11 +1668,7 @@ class AuthService:
         hash, sign out every session, revoke every API token and drop the
         Telegram link (as an admin reset does). ``notice=False`` tells
         nobody: a sign-up repeated before the mailbox was proved."""
-        if notice:
-            self._notify(state, SecurityNotice(user_id, "password_reset"))
-        self._set_password(state, user_id, password_hash, own=True)
-        self._revoke_tokens(state, user_id)
-        self._drop_telegram(state, user_id, actor=actor, reason="password_reset")
+        self._replace_password(state, user_id, password_hash, actor=actor, own=True, notice=notice)
 
     def set_first_password(
         self, state: SqliteState, user_id: str, password_hash: str, *, ip: str | None = None
@@ -1675,13 +1678,6 @@ class AuthService:
         sign-in that follows."""
         self._set_password(state, user_id, password_hash, own=True)
         AuditLog(state).record(f"user:{user_id}", "auth.invite.accept", "user", user_id, ip=ip)
-
-    def revoke_credentials(self, state: SqliteState, user_id: str) -> None:
-        """Every session and API token of ``user_id``, in the caller's
-        transaction (account deletion)."""
-        self._revoke_all(state, user_id)
-        self._revoke_tokens(state, user_id)
-        state.execute("DELETE FROM passkeys WHERE user_id = ?", [user_id])
 
     # ---- API tokens ------------------------------------------------------------
 
@@ -1892,13 +1888,7 @@ class AuthService:
             for r in state.sql("SELECT * FROM api_tokens WHERE revoked_at IS NULL")
             if _stale_token(r, now)
         )
-        token_use = {
-            r["user_id"]: r["used"]
-            for r in state.sql(
-                "SELECT user_id, MAX(last_used_at) AS used FROM api_tokens"
-                " WHERE last_used_at IS NOT NULL GROUP BY user_id"
-            )
-        }
+        token_use = newest_token_use(state)
         cutoff = now - timedelta(days=self.settings.dormant_days)
         return [
             UserAuthInfo(
@@ -1907,7 +1897,7 @@ class AuthService:
                 mfa_locked=factor[u.id]["mfa_locked_at"] is not None,
                 stale_tokens=stale[u.id],
                 last_token_used_at=token_use.get(u.id),
-                dormant=_dormant(u, token_use.get(u.id), cutoff),
+                dormant=is_dormant(u, token_use, cutoff),
                 invited=bool(factor[u.id]["no_password"])
                 and u.status == "active"
                 and u.email is not None,
@@ -2210,10 +2200,7 @@ class AuthService:
         new_hash = self._hash(new_password, email=target.email, name=target.display_name)
         with self._state() as state, state.transaction():
             self._human(UserRepository(state), user_id)
-            self._notify(state, SecurityNotice(user_id, "password_reset"))
-            self._set_password(state, user_id, new_hash)
-            self._revoke_tokens(state, user_id)
-            self._drop_telegram(state, user_id, actor=principal.actor, reason="password_reset")
+            self._replace_password(state, user_id, new_hash, actor=principal.actor)
             AuditLog(state).record(principal.actor, "auth.password.reset", "user", user_id, ip=ip)
 
     def reset_mfa(self, principal: Principal, user_id: str, *, ip: str | None = None) -> None:
@@ -2225,26 +2212,20 @@ class AuthService:
     def _reset_mfa(self, actor: str, user_id: str, *, ip: str | None = None) -> None:
         with self._state() as state, state.transaction():
             self._human(UserRepository(state), user_id)
-            self._clear_mfa(state, user_id, actor=actor)
+            self._clear_mfa(state, user_id, "mfa_reset", actor=actor)
             # Any waiting self-service request is moot now.
             RecoveryRequests(state).cancel(user_id, actor=actor, now=self._now())
             AuditLog(state).record(actor, "auth.mfa.reset", "user", user_id, ip=ip)
 
-    def _clear_mfa(self, state: SqliteState, user_id: str, *, actor: str) -> None:
+    def _clear_mfa(
+        self, state: SqliteState, user_id: str, reason: AccessReason, *, actor: str
+    ) -> None:
         """Clear the second factor in the caller's transaction: the person
-        sets up a new one at the next sign-in. Sessions, API tokens and the
-        Telegram link go too."""
+        sets up a new one at the next sign-in. Sessions, API tokens, email
+        links and the Telegram link go too."""
         self._notify(state, SecurityNotice(user_id, "mfa_reset"))
-        state.execute(
-            "UPDATE users SET totp_secret_enc = NULL, mfa_enrolled_at = NULL,"
-            " totp_last_step = NULL, mfa_failures = 0, mfa_locked_at = NULL WHERE id = ?",
-            [user_id],
-        )
-        state.execute("DELETE FROM recovery_codes WHERE user_id = ?", [user_id])
-        state.execute("DELETE FROM passkeys WHERE user_id = ?", [user_id])
-        self._revoke_all(state, user_id)
-        self._revoke_tokens(state, user_id)
-        self._drop_telegram(state, user_id, actor=actor, reason="mfa_reset")
+        clear_second_factor(state, user_id)
+        end_access(state, user_id, reason, actor=actor, now=self._now())
 
     def _apply_due_recovery(self, state: SqliteState, user_id: str, *, ip: str | None) -> None:
         """A confirmed request to reset a lost second factor whose wait is
@@ -2255,7 +2236,7 @@ class AuthService:
             if due is None:
                 return
             actor = f"user:{user_id}"
-            self._clear_mfa(state, user_id, actor=actor)
+            self._clear_mfa(state, user_id, "mfa_recovered", actor=actor)
             AuditLog(state).record(
                 actor, "auth.mfa.recovered", "user", user_id, details={"request": due.id}, ip=ip
             )
@@ -2273,18 +2254,14 @@ class AuthService:
     def _end_everything(self, state: SqliteState, user_id: str, *, actor: str) -> None:
         """A disable ends every way in and out at once, in the caller's
         transaction: sessions, API tokens (MCP included), email links, the
-        Telegram link and push devices (REQ-QUAL-OPEN-22, REQ-NOTIF-SEC-3).
-        Queued deliveries are cancelled by the worker at send time
-        (REQ-NOTIF-DELIV-11). Queued lab jobs are cancelled and running ones
-        finish (REQ-LAB-ROLE-11). Re-enabling restores none of them."""
+        Telegram link, push devices and the calendar link
+        (REQ-QUAL-OPEN-22, REQ-NOTIF-SEC-3). Queued deliveries are cancelled
+        by the worker at send time (REQ-NOTIF-DELIV-11). Queued lab jobs are
+        cancelled and running ones finish (REQ-LAB-ROLE-11). Re-enabling
+        restores none of them."""
         from stonks.lab.owner_jobs import cancel_queued_lab_jobs
-        from stonks.notify.webpush import revoke_user_devices
 
-        self._revoke_all(state, user_id)
-        _revoke_links(state, user_id)
-        self._revoke_tokens(state, user_id)
-        self._drop_telegram(state, user_id, actor=actor, reason="user_disabled")
-        revoke_user_devices(state, user_id, reason="user_disabled", actor=actor, now=self._now())
+        end_access(state, user_id, "user_disabled", actor=actor, now=self._now())
         cancel_queued_lab_jobs(state, user_id, actor=actor)
 
     def _revoke_tokens(self, state: SqliteState, user_id: str) -> int:
@@ -2301,24 +2278,23 @@ class AuthService:
         )
         return int(row["n"])
 
-    def _drop_telegram(self, state: SqliteState, user_id: str, *, actor: str, reason: str) -> bool:
-        """A reset usually means a suspected leak, and a linked Telegram chat
-        acts as the person. Drop the link and any unused link code. True
-        when a chat was linked."""
-        links = state.sql("SELECT chat_id FROM telegram_links WHERE user_id = ?", [user_id])
-        state.execute("DELETE FROM telegram_links WHERE user_id = ?", [user_id])
-        state.execute(
-            "DELETE FROM telegram_link_codes WHERE user_id = ? AND used_at IS NULL", [user_id]
-        )
-        for row in links:
-            AuditLog(state).record(
-                actor,
-                "telegram.unlink",
-                "telegram_chat",
-                row["chat_id"],
-                details={"reason": reason},
-            )
-        return bool(links)
+    def _replace_password(
+        self,
+        state: SqliteState,
+        user_id: str,
+        password_hash: str,
+        *,
+        actor: str,
+        own: bool = False,
+        notice: bool = True,
+    ) -> None:
+        """A password reset, whoever asked for it, in the caller's
+        transaction. It usually means a suspected leak, so every credential
+        that acts as the person goes with the old password."""
+        if notice:
+            self._notify(state, SecurityNotice(user_id, "password_reset"))
+        self._set_password(state, user_id, password_hash, own=own)
+        end_access(state, user_id, "password_reset", actor=actor, now=self._now())
 
     def _set_password(
         self, state: SqliteState, user_id: str, password_hash: str, *, own: bool = False
@@ -2439,17 +2415,15 @@ class AuthService:
     def set_password_by_email(
         self, email: str, password: str, *, actor: str = "service:cli"
     ) -> User:
-        new_hash = self._hash(password, email=normalize_email(email or ""))
-        with self._state() as state, state.transaction():
+        with self._state() as state:
             try:
                 user = UserRepository(state).get_by_email(email)
             except NotFound:
                 raise NotFoundError("no user with that email") from None
-            self._notify(state, SecurityNotice(user.id, "password_reset"))
-            self._set_password(state, user.id, new_hash)
-            self._revoke_tokens(state, user.id)
-            self._drop_telegram(state, user.id, actor=actor, reason="password_reset")
-            AuditLog(state).record(actor, "auth.password.reset", "user", user.id)
+            new_hash = self._hash(password, email=user.email, name=user.display_name)
+            with state.transaction():
+                self._replace_password(state, user.id, new_hash, actor=actor)
+                AuditLog(state).record(actor, "auth.password.reset", "user", user.id)
             return user
 
 
@@ -2466,17 +2440,6 @@ def _stale_token(row: Any, now: datetime) -> bool:
 
 
 _TOOLSET = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
-
-
-def _dormant(user: User, token_used: str | None, cutoff: datetime) -> bool:
-    """No sign-in and no token use since ``cutoff``; an account newer than
-    that is never dormant. A disabled or deleted account is not counted."""
-    if user.status != "active" or user.deleted:
-        return False
-    seen = [_parse(t) for t in (user.last_login_at, token_used, user.created_at)]
-    aware = [t if t.tzinfo else t.replace(tzinfo=UTC) for t in seen if t is not None]
-    newest = max(aware, default=None)
-    return newest is not None and newest < cutoff
 
 
 def _toolsets(raw: str | None) -> tuple[str, ...] | None:
