@@ -35,12 +35,11 @@ from stonks.core.interval import Interval
 from stonks.core.params import ParameterSpec
 from stonks.core.types import Order, Portfolio
 from stonks.features.momentum import is_quarter_rebalance_day
-from stonks.portfolio.base import ConstructionInput, get_constructor
 from stonks.strategies._common import LakeBarCaches
 from stonks.strategies.base import BaseStrategy
 from stonks.strategies.examples._cross_section import (
     CrossSectionMemo,
-    orders_from_constructor,
+    equal_weight_orders,
     session_cutoff,
 )
 from stonks.strategies.examples._forecast_trend import period_end_mask
@@ -162,12 +161,8 @@ class DualMomentum(BaseStrategy):
         day, _ = session_cutoff(as_of)
         if not is_quarter_rebalance_day(day, _MONTHLY, portfolio.last_decided):
             return []
-        signals = {t: 1.0 for r, t in my_picks if r > 0}
-        inp = ConstructionInput(
-            signals={self.id: signals}, portfolio=portfolio, prices=prices, as_of=day
-        )
-        constructor = get_constructor("equal_weight_top_n", n=max(1, len(signals)))
-        return orders_from_constructor(constructor, inp, strategy_id=self.id)
+        names = [t for r, t in my_picks if r > 0]
+        return equal_weight_orders(self.id, names, portfolio, prices, day)
 
     # ---- internals ---------------------------------------------------------------
 

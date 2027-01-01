@@ -450,6 +450,21 @@ def test_stale_fundamentals_or_prices_produce_no_pick(tmp_path):
         lake.close()
 
 
+def test_a_report_filed_between_two_rebalances_waits_for_the_next(tmp_path):
+    """REQ-STRAT-XC-10: a book that sizes from the scores buys nothing new
+    in between."""
+    lake = _new_lake(tmp_path / "between.duckdb")
+    try:
+        _prices(lake, "A.US")
+        filed = [date(2021, 3, 1), date(2022, 3, 1), date(2023, 3, 1), date(2024, 8, 15)]
+        _write_years(lake, "A.US", _normal(17), filed=filed)
+        s = QuantValue({"value_pct": 1.0, "min_years": 4, "rebalance_months": "6,12"})
+        days = [REBALANCE, date(2024, 8, 20), date(2024, 12, 30), date(2024, 12, 31)]
+        assert [s.estimate_return("A.US", d, lake) for d in days] == [None, None, None, 1.0]
+    finally:
+        lake.close()
+
+
 def test_no_statements_means_no_features(tmp_path):
     lake = _new_lake(tmp_path / "empty.duckdb")
     try:

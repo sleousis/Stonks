@@ -279,7 +279,7 @@ For the newest two periods of each frequency (`--periods`), each figure shows it
 
 ## FactorStrategy
 
-The `factor` strategy holds the top slice of a universe by any factor or formula, equal weight, rebalanced on month ends.
+The `factor` strategy holds the top slice of a universe by any factor or formula, equal weight, rebalanced on month ends. The ranking of a month end stands until the next one, also in a portfolio that sizes from the scores.
 
 ```bash
 uv run stonks lab run factor --start 2020-01-01 --end 2025-01-01 --universe-id sp500 \
@@ -288,7 +288,7 @@ uv run stonks lab run factor --start 2020-01-01 --end 2025-01-01 --universe-id s
 
 `max_per_sector` (0 is off) holds at most that many names from one sector, by the sector known on the day. The free places go to the next best names of other sectors, and a name with no sector is never capped (`factors/selection.py`). The `sector_cap` risk rule still cuts orders later by weight, without refilling.
 
-The factor strategy is a ranking strategy. Its signals carry each name's rank among all scored names that day (`universe_rank` of `universe_size`), and a follower in Alerts only gets each rebalance as one alert: every name to buy and to sell, each with its rank, for example `Buy NVDA.US #1, AAPL.US #4. Sell XOM.US #212. Ranks out of 480.` An alert names five of each and counts the rest. A day with no name bought or sold sends nothing.
+The factor strategy is a ranking strategy. Its signals carry each name's rank among all names scored on the last rebalance day (`universe_rank` of `universe_size`), and a follower in Alerts only gets each rebalance as one alert: every name to buy and to sell, each with its rank, for example `Buy NVDA.US #1, AAPL.US #4. Sell XOM.US #212. Ranks out of 480.` An alert names five of each and counts the rest. A day with no name bought or sold sends nothing.
 
 A formula has no hypothesis of its own. Write one in the lab trial before you trust it (P1). Through the API, `strategy.params` of a lab run stay fixed while the tuner searches the rest, so `{"factor": "mom_12_1"}` keeps the factor.
 

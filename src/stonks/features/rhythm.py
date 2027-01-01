@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterator, Mapping
 from datetime import date, timedelta
+from functools import lru_cache
 from typing import Literal, get_args
 
 from stonks.features.sessions import is_session, last_session_of_month, weekly_session
@@ -28,6 +29,7 @@ __all__ = [
     "is_due",
     "is_month_end_due",
     "is_week_session_due",
+    "last_month_end",
 ]
 
 Rhythm = Literal["daily", "weekly", "monthly", "quarterly", "yearly"]
@@ -70,7 +72,15 @@ def is_month_end_due(day: date, months: Collection[int], last_decided: date | No
     in ``months``."""
     if not months:
         return False
-    return is_due(day, next(_month_ends(day, months)), last_decided)
+    return is_due(day, last_month_end(day, frozenset(months)), last_decided)
+
+
+@lru_cache(maxsize=1024)
+def last_month_end(day: date, months: frozenset[int]) -> date:
+    """The newest last session of a month in ``months`` on or before ``day``."""
+    if not months or not months <= set(range(1, 13)):
+        raise ValueError(f"no rebalance month in {sorted(months)}")
+    return next(_month_ends(day, months))
 
 
 def is_week_session_due(day: date, weekday: int, last_decided: date | None = None) -> bool:
