@@ -98,7 +98,7 @@ export const ALLOW = {
     'kill-switch',
   ],
   // Search keywords: people may still type the old name to find the page.
-  'src/app/shell/nav-items.ts': ['kill-switch'],
+  'src/app/core/commands/search-words.ts': ['kill-switch'],
   // Admins only: the start command an operator copies when the scheduler is stopped (F93).
   'src/app/pages/ops/schedule.page.ts': ['cli'],
   // Admins only: the drill command an operator copies for the controls review (PORT8).
@@ -106,7 +106,6 @@ export const ALLOW = {
   // Admins only: the one command that loads option chains, shown on an empty
   // options page to admins and never to a trader (REQ-ADV-OPTVIEW-14).
   'src/app/pages/options/options.page.ts': ['ingest'],
-  'src/app/shell/shell-commands.ts': ['kill-switch'],
   // The code the server stores on a cancelled order, matched to show plain words instead.
   'src/app/shared/broker-words.ts': ['kill-switch'],
   // Admins only: the one setting that connects the Platform tab to the monitor.

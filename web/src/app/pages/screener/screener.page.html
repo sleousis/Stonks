@@ -289,7 +289,7 @@
                   }
                   @for (m of calendarMetrics(); track m.id) {
                     <option [value]="m.id" [selected]="form().sortBy === m.id">
-                      {{ m.label }}
+                      {{ m.label | t }}
                     </option>
                   }
                 </select>
@@ -361,7 +361,7 @@
                       [checked]="form().columns.includes(m.id)"
                       (change)="toggleColumn(m.id, $any($event.target).checked)"
                     />
-                    {{ m.label }}
+                    {{ m.label | t }}
                   </label>
                 }
               </div>

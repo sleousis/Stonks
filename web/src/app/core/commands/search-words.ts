@@ -207,7 +207,7 @@ const SEARCH_WORDS: Readonly<Record<string, readonly string[]>> = {
   ],
   'action.dry-run-tick': [msg('trading run'), msg('dry run'), msg('practice'), msg('orders')],
   'action.new-backtest': [msg('lab'), msg('test'), msg('simulate')],
-  'action.stop-trading': ['kill switch', 'σταμάτα', 'σταμάτημα', msg('halt'), msg('emergency')],
+  'action.stop-trading': ['kill switch', msg('halt'), msg('emergency')],
   'action.resume-trading': [
     'kill switch',
     msg('halt'),

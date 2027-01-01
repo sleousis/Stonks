@@ -1,6 +1,7 @@
 import type { GoLiveCheckView, GoLiveReport, StrategyStatus } from '../api/models';
 import { formatNumber, formatPercent } from '../core/format/format';
 import { msg, t } from '../core/i18n/translate';
+import { goliveDetail } from './golive-detail';
 
 /**
  * One plain verdict per strategy (F33): is it worth following? Built from
@@ -193,8 +194,14 @@ export function failReason(c: GoLiveCheckView, source?: GoLiveReport['source']):
             limit: count(c.limit),
           })
         : t('Its backtest has no closed trades on record.');
+    case 'crisis_window':
+      return t('Nobody has checked yet whether its backtest went through a market crisis.');
+    case 'short_borrow_costs':
+      return known
+        ? t('It does not hold up once its backtest pays a realistic fee to borrow shares.')
+        : t('Its backtest has not been tested with a fee for borrowing shares.');
   }
-  return c.detail;
+  return goliveDetail(c.detail);
 }
 
 function trialLine(trial: TrialResult): string {

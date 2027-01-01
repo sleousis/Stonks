@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from stonks.app.library import builtin_ideas
 from stonks.app.market_breadth import STOCK_RULE_LABEL
 from stonks.breadth.compute import AboveAverage, Breadth, describe
 from stonks.calendars.importance import IMPORTANCE_LABELS
@@ -52,6 +53,7 @@ def test_names_shown_from_the_server_have_greek():
         *(m.label for m in all_metrics()),
         *(m.description for m in all_metrics()),
         *(getattr(c, "summary", "") for c in strategy_catalog().values() if _ours(c)),
+        *(idea.title for idea in builtin_ideas()),
         STOCK_RULE_LABEL,
     } - {""}
     assert sorted(n for n in names if n not in GREEK) == []

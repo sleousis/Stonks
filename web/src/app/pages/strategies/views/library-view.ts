@@ -286,7 +286,7 @@ export function libraryStandfirst(library: Pick<Library, 'entries'>): string {
                     <p>{{ 'Did not hold up: {tests}' | t: { tests: failedWords(e) } }}</p>
                   }
                   @if (twinName(e); as name) {
-                    <p>{{ 'Almost the same as {name}' | t: { name } }}</p>
+                    <p>{{ 'Almost the same as {name}' | t: { name: name | t } }}</p>
                   }
                   @if (folded().get(e.id); as twins) {
                     <details>
@@ -294,7 +294,7 @@ export function libraryStandfirst(library: Pick<Library, 'entries'>): string {
                       <ul class="twins">
                         @for (x of twins; track x.id) {
                           <li>
-                            <a [routerLink]="['/strategies', x.id]">{{ x.name }}</a>
+                            <a [routerLink]="['/strategies', x.id]">{{ x.name | t }}</a>
                             <span class="status">{{ levelLabel(x) | t }}</span>
                           </li>
                         }
