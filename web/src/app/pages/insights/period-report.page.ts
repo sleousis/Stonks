@@ -222,7 +222,7 @@ export function reportRows(r: PeriodReportView): ReportRow[] {
           />
           <button
             type="button"
-            class="btn"
+            class="btn print"
             [disabled]="!report.hasValue() || report.isLoading()"
             (click)="print()"
           >
@@ -326,6 +326,14 @@ export function reportRows(r: PeriodReportView): ReportRow[] {
     .report {
       @include cards.stack;
     }
+    /* Narrow phones: a long label ("Print or save as PDF" in Greek) gets a row
+       of its own, or it stands three lines deep in half of one. */
+    @media (max-width: 22.5rem) {
+      app-export-button,
+      .print {
+        grid-column: 1 / -1;
+      }
+    }
     .pick {
       display: flex;
       flex-wrap: wrap;
@@ -334,7 +342,7 @@ export function reportRows(r: PeriodReportView): ReportRow[] {
       margin: var(--space-4) 0;
     }
     .hint {
-      max-width: 68ch;
+      max-width: var(--measure);
       margin: 0 0 var(--space-3);
       color: var(--muted);
       font-size: var(--text-sm);

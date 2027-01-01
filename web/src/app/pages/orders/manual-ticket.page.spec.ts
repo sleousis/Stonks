@@ -75,6 +75,9 @@ describe('ManualTicketPage', () => {
             live: computed(() => live()),
             selectedId: computed(() => 'pf_1'),
             state: () => 'ready',
+            askedBefore: () => false,
+            error: () => null,
+            noBook: () => false,
             query: () => ({ portfolio_id: 'pf_1' }),
             checkStamps,
           },
@@ -555,14 +558,14 @@ describe('ManualTicketPage', () => {
     button(el, 'Review order').click();
     button(el, 'Review order').click();
     fixture.detectChanges();
-    expect(button(el, 'Review order').disabled).toBe(true);
+    expect(button(el, 'Review order').getAttribute('aria-disabled')).toBe('true');
     await tick();
     const previews = http.match((r) => r.url === '/api/orders/manual/preview');
     expect(previews.length).toBe(1);
     previews[0].flush(result({}));
     const placed = await nextRequest(http, '/api/orders/manual', 'POST');
     fixture.detectChanges();
-    expect(button(el, 'Review order').disabled).toBe(true);
+    expect(button(el, 'Review order').getAttribute('aria-disabled')).toBe('true');
     placed.flush(result({ status: 'filled', fill_price: 25 }));
     await settle();
     http.expectNone('/api/orders/manual');
@@ -1116,6 +1119,58 @@ describe('ManualTicketPage', () => {
       expect(said).toContain('Could not load your portfolios. Try again in a moment.');
       expect(said).not.toContain('Pick a portfolio');
     });
+  });
+
+  it('says why the portfolio is not known, reads the list again and keeps the order (WCAG 4.1.3)', async () => {
+    setup();
+    const load = vi.fn(async () => undefined);
+    const state = signal('failed');
+    Object.assign(TestBed.inject(PortfolioContextService), {
+      query: () => ({}),
+      current: signal(null),
+      state,
+      askedBefore: () => true,
+      error: signal(new Error('down')),
+      load,
+    });
+    const el = await render();
+    fill(el);
+    const failed = () => el.querySelector('app-no-book [role="alert"]');
+    expect(failed()?.textContent).toContain('Could not load your portfolios');
+    // Nobody knows yet whether this book is real money: never stamp it PAPER.
+    const stamp = el.querySelector<HTMLElement>('#ticket-mode')!;
+    const ticket = el.querySelector('.ticket-sheet')!;
+    expect(stamp.style.visibility).toBe('hidden');
+    expect(ticket.getAttribute('aria-labelledby')).toBe('ticket-form-title');
+    button(el, 'Try again').click();
+    expect(load).toHaveBeenCalledWith(true);
+    state.set('ready');
+    await settle();
+    expect(failed()).toBeNull();
+    expect(stamp.style.visibility).toBe('');
+    expect(ticket.getAttribute('aria-labelledby')).toBe('ticket-mode ticket-form-title');
+    expect(el.querySelector<HTMLInputElement>('#mo-qty')!.value).toBe('10');
+  });
+
+  it('keeps the focus on Review order while the check runs (WCAG 2.4.3)', async () => {
+    setup();
+    const el = await render();
+    document.body.appendChild(fixture.nativeElement);
+    fill(el);
+    const review = button(el, 'Review order');
+    review.focus();
+    review.click();
+    const check = await nextRequest(http, '/api/orders/manual/preview', 'POST');
+    fixture.detectChanges();
+    expect(review.getAttribute('aria-disabled')).toBe('true');
+    expect(review.disabled).toBe(false);
+    expect(document.activeElement).toBe(review);
+    // A second press while it runs sends nothing.
+    review.click();
+    confirm.mockResolvedValueOnce(false);
+    check.flush(result());
+    await settle();
+    expect(review.hasAttribute('aria-disabled')).toBe(false);
   });
 
   it('shows real money once the check says so, whatever the list said', async () => {

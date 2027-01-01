@@ -87,7 +87,7 @@
 }
 
 .thin {
-  max-width: 68ch;
+  max-width: var(--measure);
   margin: 0 0 var(--space-3);
 }
 
@@ -105,13 +105,13 @@
 }
 
 .open-note {
-  max-width: 68ch;
+  max-width: var(--measure);
   margin: var(--space-4) 0 0;
   font-size: var(--text-sm);
 }
 
 .lab-hint {
-  max-width: 68ch;
+  max-width: var(--measure);
   margin: var(--space-4) 0 0;
   font-size: var(--text-sm);
 }
@@ -142,7 +142,7 @@
 }
 
 .intro {
-  max-width: 68ch;
+  max-width: var(--measure);
   margin-bottom: var(--space-4);
   font-size: var(--text-sm);
 }
@@ -242,4 +242,10 @@ details.advanced:not([open]) > summary {
 // REQ-DATA-LOSS-7: when the index list or company figures last updated
 .data-updates {
   margin: var(--space-4) 0 0;
+}
+
+// A whole screen while the universe loads, so the footer is not pushed away.
+app-loading-state.first {
+  display: block;
+  min-height: 100dvh;
 }

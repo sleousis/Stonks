@@ -147,6 +147,34 @@ describe('UniverseEditor', () => {
     expect(http.match((r) => r.method === 'POST')).toEqual([]);
   });
 
+  it('links each message to its field, so a screen reader says what is wrong (WCAG 1.3.1)', async () => {
+    fixture.detectChanges();
+    const said = (selector: string) => {
+      const field = el.querySelector(selector)!;
+      expect(field.getAttribute('aria-invalid')).toBe('true');
+      return (field.getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .map((id) => el.querySelector(`#${id}`)?.textContent?.trim())
+        .join(' ');
+    };
+    expect(el.querySelector('#u-name')!.getAttribute('aria-describedby')).toBeNull();
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+    expect(said('#u-name')).toBe(el.querySelector('#u-name-error')!.textContent!.trim());
+    type('#u-kind', 'index', 'change');
+    type('#u-index-id', '');
+    expect(said('#u-index-id')).not.toBe('');
+    type('#u-kind', 'exchange', 'change');
+    await settle();
+    http.match(() => true).forEach((r) => r.flush([]));
+    type('#u-exchange', '');
+    // The hint stays, and the message follows it.
+    expect(said('#u-exchange')).toContain(
+      el.querySelector('#u-exchange-error')!.textContent!.trim(),
+    );
+    expect(said('#u-exchange')).toContain('exchange');
+  });
+
   it('imports an index history file before creating the index universe', async () => {
     const success = vi.spyOn(TestBed.inject(ToastService), 'success');
     fixture.detectChanges();

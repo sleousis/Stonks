@@ -125,7 +125,7 @@ import { say } from './flow-model';
       flex: 1 1 100%;
       gap: var(--space-2);
       p {
-        max-width: 70ch;
+        max-width: var(--measure);
         font-size: var(--text-sm);
       }
       .btn {

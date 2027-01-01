@@ -141,7 +141,7 @@ import { dayAfter } from '../lab/lockbox';
     p,
     ul {
       margin: 0;
-      max-width: 70ch;
+      max-width: var(--measure);
     }
     ul {
       padding-left: var(--space-4);

@@ -189,8 +189,12 @@ describe('DataPage', () => {
     await settle();
     expect(el.querySelector('app-price-panel, app-ingest-panel, app-data-jobs-panel')).toBeNull();
     http.expectNone((r) => r.url.startsWith('/api/data/jobs'));
+    // One of its reads is out, so nothing is drawn that it could push (REQ-UX-PAGE-8).
+    const content = el.querySelector<HTMLElement>('app-first-view .content')!;
+    expect(content.hidden).toBe(true);
     (await nextRequest(http, '/api/ingest/runs')).flush(RUNS);
     await settle();
+    expect(content.hidden).toBe(false);
     (await nextRequest(http, '/api/sources')).flush([
       { id: 'eodhd', configured: true, default: true, detail: null },
     ]);

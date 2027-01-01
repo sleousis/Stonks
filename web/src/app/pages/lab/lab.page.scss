@@ -4,7 +4,7 @@
   margin-bottom: var(--space-4);
   color: var(--ink-2);
   font-size: var(--text-sm);
-  max-width: 70ch;
+  max-width: var(--measure);
 }
 
 // Backtest or Lab run inside Advanced: the segmented look. A sunk track
@@ -242,7 +242,7 @@
   margin: 0 0 var(--space-5);
   color: var(--ink-2);
   font-size: var(--text-sm);
-  max-width: 70ch;
+  max-width: var(--measure);
 }
 
 // A viewer's short page (REQ-LAB-ROLE-7).

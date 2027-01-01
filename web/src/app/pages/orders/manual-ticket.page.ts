@@ -42,6 +42,8 @@ import { haltBlockedText } from '../../core/halts/halt-view';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { brokerClause } from '../../shared/broker-words';
 import { AlertPrices } from '../../shared/ui/alert-prices';
+import { BusyButton } from '../../shared/ui/busy-button';
+import { NoBook, bookState } from '../../shared/ui/no-book';
 import { ErrorState } from '../../shared/ui/states';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { PermissionNote } from '../../shared/ui/permission-note';
@@ -293,7 +295,9 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
   host: { '(window:beforeunload)': 'onBeforeUnload($event)' },
   imports: [
     AlertPrices,
+    BusyButton,
     ErrorState,
+    NoBook,
     TranslatePipe,
     RouterLink,
     Segmented,
@@ -309,16 +313,25 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
   ],
   template: `
     <div class="layout">
+      <!-- No list, no name of the book this trades in: say so, and read it again. -->
+      @if (book() === 'failed') {
+        <app-no-book state="failed" />
+      }
       <!-- The ticket: a side sheet on the right (a bottom sheet on phones). -->
       <section
         class="ticket-sheet"
         [class.live]="live()"
         [attr.data-side]="sideField()"
-        aria-labelledby="ticket-mode ticket-form-title"
+        [attr.aria-labelledby]="modeKnown() ? 'ticket-mode ticket-form-title' : 'ticket-form-title'"
       >
         <header class="sheet-head">
           <!-- The region's name starts with the mode in words: "LIVE, real money Order ticket" (EXEC-MAN-18). -->
-          <app-mode-stamp id="ticket-mode" [live]="live()" />
+          <!-- Out of sight, in its own room, until it is known: never PAPER on a real-money book. -->
+          <app-mode-stamp
+            id="ticket-mode"
+            [live]="live()"
+            [style.visibility]="modeKnown() ? null : 'hidden'"
+          />
           <h2 id="ticket-form-title">{{ 'Order ticket' | t }}</h2>
           <span class="book">{{ portfolioName() }}</span>
         </header>
@@ -422,10 +435,11 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
               [label]="'Order type' | t"
               [options]="types()"
               [value]="orderType()"
+              [problemId]="errors().type ? 'mo-type-error' : null"
               (valueChange)="edit(orderType, $any($event))"
             />
             @if (errors().type; as e) {
-              <span class="hint error" role="alert">{{ e }}</span>
+              <span id="mo-type-error" class="hint error" role="alert">{{ e }}</span>
             }
           </div>
 
@@ -595,7 +609,7 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
               @if (riskMode() === 'percent') {
                 <span class="unit" aria-hidden="true">%</span>
               }
-              <button type="button" class="btn" [disabled]="busy()" (click)="workOutSize()">
+              <button type="button" class="btn" [appBusy]="busy()" (click)="workOutSize()">
                 {{ 'Work out size' | t }}
               </button>
             </div>
@@ -669,8 +683,8 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
               class="btn confirm"
               [class.btn-live]="live()"
               [class.btn-primary]="!live()"
-              [disabled]="busy() || placing() || !canTrade() || !!stopped()"
-              [attr.aria-busy]="placing() || null"
+              [disabled]="!canTrade() || !!stopped()"
+              [appBusy]="busy() || placing()"
               [attr.aria-describedby]="stopped() ? 'ticket-stopped' : null"
             >
               {{ 'Review order' | t }}
@@ -701,7 +715,7 @@ export function orderLines(r: ManualOrderResult, portfolio: string): TicketLine[
               (allowReduceChange)="setAllowReduce($event)"
             />
             @if (canOverride() && r.adjustments.length) {
-              <button type="button" class="btn" [disabled]="busy()" (click)="overrideOnce()">
+              <button type="button" class="btn" [appBusy]="busy()" (click)="overrideOnce()">
                 {{ 'Let it through once' | t }}
               </button>
             }
@@ -1077,6 +1091,7 @@ export class ManualTicketPage implements OnInit, HasUnsavedChanges {
     loader: ({ params }) => this.alerts.get(params.ref, params.ticker),
   });
 
+  protected readonly book = computed(() => bookState(this.ctx, { needsList: true }));
   protected readonly sides = SIDES;
   protected readonly tifs = TIFS;
   protected readonly riskModes = RISK_MODES;
@@ -1122,6 +1137,8 @@ export class ManualTicketPage implements OnInit, HasUnsavedChanges {
 
   /** Real money: the list says so, or the server's check of this order did. */
   protected readonly live = computed(() => this.ctx.live() || !!this.preview()?.live);
+  /** Paper or real money is known: the portfolio list is read, or the check said real money. */
+  protected readonly modeKnown = computed(() => this.live() || this.book() === 'ready');
   protected readonly portfolioName = computed(
     () => this.ctx.current()?.name ?? t('your portfolio'),
   );

@@ -92,8 +92,12 @@ describe('rebalance helpers', () => {
 });
 
 describe('RebalancePage', () => {
-  function setup(items: unknown[] = [], parents: unknown[] = []) {
-    const current = signal(book({ id: 'pf_1', name: 'Main' }));
+  function setup(items: unknown[] = [], parents: unknown[] = [], list = 'ready') {
+    const state = signal(list);
+    const load = vi.fn(async () => undefined);
+    const current = signal<ReturnType<typeof book> | null>(
+      list === 'ready' ? book({ id: 'pf_1', name: 'Main' }) : null,
+    );
     const api = {
       settings: vi.fn(async () => ({ items })),
       setAlgo: vi.fn(async () => ({})),
@@ -113,7 +117,16 @@ describe('RebalancePage', () => {
         { provide: ExecutionService, useValue: api },
         {
           provide: PortfolioContextService,
-          useValue: { current, live: computed(() => false), query: () => ({}) },
+          useValue: {
+            current,
+            live: computed(() => false),
+            query: () => ({}),
+            state,
+            askedBefore: () => list === 'failed',
+            noBook: () => state() === 'ready' && !current(),
+            error: () => new Error('down'),
+            load,
+          },
         },
       ],
     });
@@ -126,7 +139,7 @@ describe('RebalancePage', () => {
       plan: () => unknown;
       saveAlgo(): Promise<void>;
     };
-    return { page, api, current, fixture };
+    return { page, api, current, fixture, state, load };
   }
 
   it('shows a parent a halt stopped, with what it did not fill (REQ-EXEC-ALGO-10)', async () => {
@@ -172,8 +185,57 @@ describe('RebalancePage', () => {
     for (const [rows, id] of cases) {
       page.rows.set(rows);
       await page.preview();
-      expect(fail).toHaveBeenLastCalledWith(id);
+      expect(fail).toHaveBeenLastCalledWith(id, 'rb-problem');
     }
+  });
+
+  it('reads the reason on the field the plan stops at (WCAG 3.3.1)', async () => {
+    const { page, fixture } = setup();
+    document.body.append(fixture.nativeElement);
+    fixture.detectChanges();
+    page.rows.set([{ id: 0, ticker: '', weight: '50' }]);
+    await page.preview();
+    await fixture.whenStable();
+    const field = document.getElementById('rb-ticker-0-input')!;
+    expect(document.activeElement).toBe(field);
+    expect(field.getAttribute('aria-describedby')?.split(' ')).toContain('rb-problem');
+    expect(document.getElementById('rb-problem')?.textContent).toContain('Pick a ticker');
+    fixture.nativeElement.remove();
+  });
+
+  it('says the portfolios could not be read instead of loading for ever (WCAG 4.1.3)', async () => {
+    const { fixture, state, current, load } = setup([], [], 'failed');
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain(
+      'Could not load your portfolios',
+    );
+    expect(el.querySelector('app-loading-state')).toBeNull();
+    el.querySelector<HTMLButtonElement>('app-error-state button')!.click();
+    expect(load).toHaveBeenCalledWith(true);
+    // No portfolio at all: the way to open one.
+    state.set('ready');
+    fixture.detectChanges();
+    expect(el.textContent).toContain('No portfolio yet');
+    current.set(book({ id: 'pf_1', name: 'Main' }));
+    fixture.detectChanges();
+    expect(el.querySelector('#plan-title')).not.toBeNull();
+  });
+
+  it('keeps the focus after a row is removed (WCAG 2.4.3)', async () => {
+    const { page, fixture } = setup();
+    document.body.append(fixture.nativeElement);
+    page.rows.set([
+      { id: 0, ticker: 'AAPL.US', weight: '50' },
+      { id: 1, ticker: 'MSFT.US', weight: '50' },
+    ]);
+    fixture.detectChanges();
+    const last = [...fixture.nativeElement.querySelectorAll('.remove')].at(-1) as HTMLElement;
+    last.focus();
+    last.click();
+    await fixture.whenStable();
+    expect(document.activeElement?.id).toBe('rb-add');
+    fixture.nativeElement.remove();
   });
 
   it('never writes tickets for targets other than the previewed plan', async () => {

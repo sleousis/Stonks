@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   Injector,
   afterNextRender,
   computed,
@@ -71,6 +72,8 @@ import { priceLimitWords } from '../../shared/order-type';
 import { HaltStateService } from '../../core/halts/halt-state.service';
 import { haltHolding } from '../../core/halts/halt-view';
 import { queryState } from '../../core/router/url-state';
+import { BusyButton } from '../../shared/ui/busy-button';
+import { MoveFocus } from '../../shared/ui/move-focus';
 
 type View = 'waiting' | 'history';
 
@@ -94,6 +97,7 @@ type Group = TicketRun;
   selector: 'app-tickets-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BusyButton,
     TickerName,
     GuardedSection,
     TranslatePipe,
@@ -232,7 +236,8 @@ type Group = TicketRun;
                         class="btn btn-compact"
                         [class.btn-live]="group.live"
                         [class.btn-primary]="!group.live"
-                        [disabled]="!canApprove() || busyGroup() === group.key"
+                        [disabled]="!canApprove()"
+                        [appBusy]="busyGroup() === group.key"
                         (click)="approveAll(group)"
                       >
                         {{ 'Approve all {n}' | t: { n: group.tickets.length } }}
@@ -360,7 +365,7 @@ type Group = TicketRun;
                               <button
                                 type="button"
                                 class="btn btn-compact"
-                                [disabled]="busy().has(t.id)"
+                                [appBusy]="busy().has(t.id)"
                                 (click)="reject(t)"
                               >
                                 {{ 'Reject' | t }}
@@ -370,7 +375,7 @@ type Group = TicketRun;
                               <button
                                 type="button"
                                 class="btn btn-compact"
-                                [disabled]="busy().has(t.id)"
+                                [appBusy]="busy().has(t.id)"
                                 (click)="approve(group, [t])"
                               >
                                 {{ 'Approve' | t }}
@@ -399,7 +404,7 @@ type Group = TicketRun;
                     | t
                 }}
               </p>
-              <app-suggested-orders [drafts]="pendingDrafts()" (changed)="drafts.reload()" />
+              <app-suggested-orders [drafts]="pendingDrafts()" (changed)="draftDecided()" />
             </section>
           }
           <app-permission-note permission="orders.approve" />
@@ -790,6 +795,8 @@ type Group = TicketRun;
   `,
 })
 export class TicketsPage {
+  private readonly moveFocus = inject(MoveFocus);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly api = inject(TicketsService);
   private readonly actions = inject(TicketActions);
   private readonly session = inject(SessionService);
@@ -1065,6 +1072,35 @@ export class TicketsPage {
   private replace(updated: readonly TicketView[]): void {
     const byId = new Map(updated.map((t) => [t.id, t]));
     this.all.update((list) => list.map((t) => byId.get(t.id) ?? t));
+    // The decided orders leave the list with their buttons. The focus goes to
+    // the list's title, never to the next order's buttons: a second Enter
+    // must not decide that one (WCAG 2.4.3).
+    this.focusTitle('.view h2, .view .title');
+  }
+
+  /** A suggested order was decided: it leaves once the list is read again. */
+  protected draftDecided(): void {
+    this.drafts.reload();
+    const read = effect(
+      () => {
+        if (this.drafts.isLoading()) return;
+        read.destroy();
+        this.focusTitle('#suggested', '.view h2, .view .title');
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** The first of these that is on the page takes the focus, if it was lost. */
+  private focusTitle(...selectors: string[]): void {
+    const host = this.host.nativeElement;
+    this.moveFocus.to(() => {
+      for (const selector of selectors) {
+        const title = host.querySelector<HTMLElement>(selector);
+        if (title) return title;
+      }
+      return null;
+    });
   }
 
   private mark(ids: readonly string[], on: boolean): void {

@@ -40,6 +40,7 @@ import { InstrumentSearch } from './instrument-search';
 import { PricePanel } from './price-panel';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { FirstView } from '../../shared/first-view';
 
 const FALLBACK_INTERVALS = [{ code: '1d', is_intraday: false, seconds: 86_400 }];
 
@@ -53,6 +54,7 @@ const FALLBACK_INTERVALS = [{ code: '1d', is_intraday: false, seconds: 86_400 }]
   selector: 'app-data-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    FirstView,
     GuardedSection,
     TranslatePipe,
     PageHeader,
@@ -138,6 +140,9 @@ export class DataPage {
         .length,
   );
 
+  protected readonly intro = t(
+    'The price data we hold, how fresh it is, and the updates that fill it.',
+  );
   /**
    * Price freshness first (F63): "All 5 tickers have fresh daily prices, to
    * 2026-12-04 at least." A running update follows it; the last update's
@@ -154,7 +159,7 @@ export class DataPage {
     if (this.empty()) {
       return `${t('No daily prices stored yet.')} ${t(this.hints.firstLoad())}${running}`;
     }
-    if (!last) return t('The price data we hold, how fresh it is, and the updates that fill it.');
+    if (!last) return this.intro;
     const what = kindLabel(last.kind).toLowerCase();
     if (last.status === 'running') return t('An update of {what} is running now.', { what });
     return `${t('The last update of {what} ran {ago}.', { what, ago: formatAgo(last.started_at) })} ${updateOutcome(last)}`;

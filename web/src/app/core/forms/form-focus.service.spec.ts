@@ -129,6 +129,18 @@ describe('FormFocusService (REQ-UX-PAGE-11)', () => {
     expect(document.activeElement).toBe(el.querySelector('[name="baseCurrency"]'));
   });
 
+  it('links the sentence that says what is wrong until the field changes (WCAG 3.3.1)', async () => {
+    await settle();
+    field('pf-name').setAttribute('aria-describedby', 'pf-hint');
+    TestBed.inject(FormFocusService).fail('pf-name', 'pf-problem');
+    await settle();
+    expect(field('pf-name').getAttribute('aria-describedby')).toBe('pf-problem pf-hint');
+    expect(document.activeElement).toBe(field('pf-name'));
+    field('pf-name').dispatchEvent(new Event('input', { bubbles: true }));
+    expect(field('pf-name').getAttribute('aria-describedby')).toBe('pf-hint');
+    expect(field('pf-name').getAttribute('aria-invalid')).toBe('false');
+  });
+
   it('takes its marks away when the form is sent again', async () => {
     await settle();
     await submit();

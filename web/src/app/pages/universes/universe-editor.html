@@ -11,12 +11,15 @@
           class="input"
           maxlength="120"
           [placeholder]="'e.g. US large caps' | t"
-          [attr.aria-invalid]="submitted() && !!errors().name"
+          [attr.aria-describedby]="
+            submitted() && (errors().name || errors().id) ? 'u-name-error' : null
+          "
+          [attr.aria-invalid]="submitted() && !!(errors().name || errors().id)"
           [value]="f.name"
           (input)="setName($any($event.target).value)"
         />
         @if (submitted() && (errors().name || errors().id); as e) {
-          <p class="error">{{ e }}</p>
+          <p class="error" id="u-name-error">{{ e }}</p>
         }
       </div>
       <div class="field">
@@ -77,7 +80,9 @@
             class="input file"
             type="file"
             accept=".csv,text/csv,text/plain"
-            aria-describedby="u-csv-hint"
+            [attr.aria-describedby]="
+              submitted() && errors().csv ? 'u-csv-hint u-csv-error' : 'u-csv-hint'
+            "
             [attr.aria-invalid]="submitted() && !!errors().csv"
             (change)="pickCsv(csvInput)"
           />
@@ -90,7 +95,7 @@
             }
           </p>
           @if (submitted() && errors().csv; as e) {
-            <p class="error">{{ e }}</p>
+            <p class="error" id="u-csv-error">{{ e }}</p>
           }
         </div>
       } @else if (f.source === 'json') {
@@ -101,7 +106,9 @@
             class="input code"
             rows="8"
             spellcheck="false"
-            aria-describedby="u-spec-hint"
+            [attr.aria-describedby]="
+              submitted() && errors().spec ? 'u-spec-hint u-spec-error' : 'u-spec-hint'
+            "
             [attr.aria-invalid]="submitted() && !!errors().spec"
             [value]="f.specText"
             (input)="patch({ specText: $any($event.target).value })"
@@ -110,7 +117,7 @@
             {{ 'For settings the form does not show. See the universes guide for every key.' | t }}
           </p>
           @if (submitted() && errors().spec; as e) {
-            <p class="error">{{ e }}</p>
+            <p class="error" id="u-spec-error">{{ e }}</p>
           }
           <button type="button" class="btn btn-tertiary json-toggle" (click)="setSource('fields')">
             {{ 'Back to the form' | t }}
@@ -151,7 +158,11 @@
                 autocapitalize="characters"
                 spellcheck="false"
                 list="u-exchange-options"
-                aria-describedby="u-exchange-hint"
+                [attr.aria-describedby]="
+                  submitted() && errors().exchange
+                    ? 'u-exchange-hint u-exchange-error'
+                    : 'u-exchange-hint'
+                "
                 [attr.aria-invalid]="submitted() && !!errors().exchange"
                 [value]="k.exchange"
                 (input)="patchFields({ exchange: $any($event.target).value })"
@@ -177,7 +188,7 @@
                 }
               </p>
               @if (submitted() && errors().exchange; as e) {
-                <p class="error">{{ e }}</p>
+                <p class="error" id="u-exchange-error">{{ e }}</p>
               }
             </div>
             @if (advanced()) {
@@ -225,6 +236,7 @@
                 id="u-rule-start"
                 class="input"
                 type="date"
+                [attr.aria-describedby]="submitted() && errors().window ? 'u-window-error' : null"
                 [attr.aria-invalid]="submitted() && !!errors().window"
                 [value]="k.start"
                 (change)="patchFields({ start: $any($event.target).value })"
@@ -236,12 +248,13 @@
                 id="u-rule-end"
                 class="input"
                 type="date"
+                [attr.aria-describedby]="submitted() && errors().window ? 'u-window-error' : null"
                 [attr.aria-invalid]="submitted() && !!errors().window"
                 [value]="k.end"
                 (change)="patchFields({ end: $any($event.target).value })"
               />
               @if (submitted() && errors().window; as e) {
-                <p class="error">{{ e }}</p>
+                <p class="error" id="u-window-error">{{ e }}</p>
               }
             </div>
             <div class="field">
@@ -425,12 +438,15 @@
                 [placeholder]="'e.g. sp500' | t"
                 spellcheck="false"
                 autocapitalize="off"
+                [attr.aria-describedby]="
+                  submitted() && errors().indexId ? 'u-index-id-error' : null
+                "
                 [attr.aria-invalid]="submitted() && !!errors().indexId"
                 [value]="k.indexId"
                 (input)="patchFields({ indexId: $any($event.target).value })"
               />
               @if (submitted() && errors().indexId; as e) {
-                <p class="error">{{ e }}</p>
+                <p class="error" id="u-index-id-error">{{ e }}</p>
               }
             </div>
             <div class="field">

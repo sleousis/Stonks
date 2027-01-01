@@ -1,5 +1,6 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 
@@ -20,6 +21,7 @@ import { book } from '../../../testing/portfolio-fixtures';
 import { serverSaysMoved } from '../../../testing/console-events';
 import { nextRequest, page, tick } from '../../../testing/http';
 import { APPROVED_AS_SUGGESTED } from './ticket-actions';
+import { SuggestedOrders } from './suggested-orders';
 import { TicketsPage } from './tickets.page';
 
 function ticket(over: Partial<TicketView> = {}): TicketView {
@@ -305,6 +307,50 @@ describe('TicketsPage', () => {
     expect(success).toHaveBeenCalledWith(expect.stringContaining('It goes to your broker'));
   });
 
+  it('keeps the focus while it approves, then goes to the list title (WCAG 2.4.3)', async () => {
+    vi.spyOn(TestBed.inject(StepUpService), 'ensure').mockResolvedValue(true);
+    const el = await render([ticket(), MSFT]);
+    document.body.append(el);
+    const approve = button(el, 'Approve', 1);
+    approve.focus();
+    approve.click();
+    const sent = await nextRequest(controller, '/api/tickets/approve', 'POST');
+    fixture.detectChanges();
+    expect(approve.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(approve);
+    sent.flush({ items: [ticket({ status: 'approved' })] });
+    await tick();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    // Never on the next order's buttons: a second Enter must not decide it.
+    expect(document.activeElement).toBe(el.querySelector('.view h2'));
+    el.remove();
+  });
+
+  it('goes to the list title once a decided suggested order has left (WCAG 2.4.3)', async () => {
+    const el = await render([ticket()], [draft(), draft({ id: 'od_2' })]);
+    document.body.append(el);
+    const reload = async (drafts: OrderDraftView[]) => {
+      const orders = fixture.debugElement.query(By.directive(SuggestedOrders));
+      orders.triggerEventHandler('changed');
+      // The pressed button is off or gone while the list is read again.
+      (document.activeElement as HTMLElement | null)?.blur();
+      const read = await nextRequest(controller, '/api/orders/drafts');
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(document.body);
+      read.flush(page(drafts));
+      await tick();
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+    await reload([draft()]);
+    expect(document.activeElement?.id).toBe('suggested');
+    // The last one leaves its section too.
+    await reload([]);
+    expect(document.activeElement?.id).toBe('from-strategies');
+    el.remove();
+  });
+
   it('shows the most an options strategy can lose, and which strategy asked', async () => {
     const el = await render([
       ticket({
@@ -493,7 +539,7 @@ describe('TicketsPage', () => {
     await tick();
     fixture.detectChanges();
     // The row's Reject is off until the answer.
-    expect(button(el, 'Reject').disabled).toBe(true);
+    expect(button(el, 'Reject').getAttribute('aria-disabled')).toBe('true');
     const reqs = controller.match('/api/tickets/tkt_0000000000000001/reject');
     expect(reqs.length).toBe(1);
     reqs[0].flush(ticket({ status: 'rejected', decision_reason: 'not today' }));

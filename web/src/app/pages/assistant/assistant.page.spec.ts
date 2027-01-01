@@ -404,7 +404,12 @@ describe('AssistantPage', () => {
     );
     fixture.detectChanges();
     expect(page.sheet()).toBe('shortcuts');
+    await settle();
     expect(el.textContent).toContain('Keyboard shortcuts');
+    // The list is longer than a phone: it takes the focus, so the arrow keys scroll it.
+    const box = el.querySelector<HTMLElement>('app-shortcut-sheet [role="region"]')!;
+    expect(box.tabIndex).toBe(0);
+    expect(box.getAttribute('aria-label')).toBe('Keyboard shortcuts');
   });
 
   it('CHAT-KEY-1: Alt+N starts a new chat', async () => {

@@ -8,6 +8,13 @@
   gap: 2px;
 }
 
+// Its age is read after the price: its line stands from the start.
+.price-age {
+  display: inline-flex;
+  min-height: 1lh;
+  font-size: var(--text-xs);
+}
+
 .main,
 .side {
   display: grid;

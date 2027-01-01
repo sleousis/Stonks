@@ -125,7 +125,7 @@ export function ruleText(a: AlertTriggerView): string {
     p,
     h2 {
       margin: 0;
-      max-width: 68ch;
+      max-width: var(--measure);
     }
     h2 {
       font-size: var(--text-body);

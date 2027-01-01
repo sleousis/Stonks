@@ -235,7 +235,7 @@ const KEPT_LABELS: Record<string, string> = { ...GRADE_LABELS, seen_live: msg('k
     .callout {
       margin: 0;
       font-size: var(--text-sm);
-      max-width: 70ch;
+      max-width: var(--measure);
     }
     details {
       min-width: 0;

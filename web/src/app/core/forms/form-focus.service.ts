@@ -40,6 +40,8 @@ export class FormFocusService {
   private readonly attempts = new Map<HTMLElement, Attempt>();
   /** Controls marked here, with the value `aria-invalid` had before. */
   private readonly marked = new Map<Field, string | null>();
+  /** Controls linked here to the sentence that says what is wrong. */
+  private readonly described = new Map<Field, string>();
 
   /** Follow every form until `destroyRef` goes (the shell's lifetime). */
   watch(destroyRef: DestroyRef): void {
@@ -61,7 +63,8 @@ export class FormFocusService {
   /** A save just started in `group`: focus its first failing field once there is one. */
   follow(group: HTMLElement): void {
     this.attempts.get(group)?.stop();
-    for (const el of [...this.marked.keys()]) if (group.contains(el)) this.unmark(el);
+    for (const el of new Set([...this.marked.keys(), ...this.described.keys()]))
+      if (group.contains(el)) this.unmark(el);
 
     const check = () => {
       if (!group.isConnected || focusFirstInvalid(group)) stop();
@@ -121,14 +124,17 @@ export class FormFocusService {
   /**
    * A form's own check failed on the control with this id: mark it until it
    * is changed, and put the focus there. For a form that shows one sentence
-   * instead of a message per field.
+   * instead of a message per field. `messageId` is that sentence: it is linked
+   * to the control as long as the mark stands, so a screen reader reads why
+   * (WCAG 3.3.1).
    */
-  fail(id: string): void {
+  fail(id: string, messageId?: string): void {
     afterNextRender(
       () => {
         const el = this.doc.getElementById(id) as Field | null;
         if (!el) return;
         this.mark(el);
+        if (messageId) this.describe(el, messageId);
         focusControl(el);
       },
       { injector: this.injector },
@@ -142,8 +148,22 @@ export class FormFocusService {
     el.setAttribute('aria-invalid', 'true');
   }
 
+  private describe(el: Field, messageId: string): void {
+    const ids = describedBy(el);
+    if (ids.includes(messageId)) return;
+    this.described.set(el, messageId);
+    el.setAttribute('aria-describedby', [messageId, ...ids].join(' '));
+  }
+
   /** Back to what it was: the person changed the field, or sent the form again. */
   private unmark(el: Field): void {
+    const messageId = this.described.get(el);
+    if (messageId) {
+      this.described.delete(el);
+      const ids = describedBy(el).filter((id) => id !== messageId);
+      if (ids.length) el.setAttribute('aria-describedby', ids.join(' '));
+      else el.removeAttribute('aria-describedby');
+    }
     const before = this.marked.get(el);
     if (before === undefined) return;
     this.marked.delete(el);
@@ -158,6 +178,9 @@ export const formErrorsInterceptor: HttpInterceptorFn = (req, next) => {
   const focus = inject(FormFocusService);
   return next(req).pipe(tap({ error: (err: unknown) => focus.refused(toApiError(err)) }));
 };
+
+const describedBy = (el: Element): string[] =>
+  (el.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
 
 /** The fields a refusal names, as their last word path: `tickers.0` is `tickers`. */
 function namedFields(err: ApiError): string[] {

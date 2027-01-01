@@ -1,0 +1,10 @@
+kind = "better"
+link = "/watchlists"
+
+[title]
+en = "Data, Watchlists and settings stay still while they load"
+el = "Δεδομένα, λίστες και ρυθμίσεις μένουν ακίνητα όσο φορτώνουν"
+
+[body]
+en = "Data, Watchlists and System settings now show everything at once, so nothing moves away from under your finger. If your portfolios cannot be read, New order and Rebalance say so. After you approve or reject an order, the keyboard stays in the list."
+el = "Τα Δεδομένα, οι Λίστες παρακολούθησης και οι Ρυθμίσεις συστήματος δείχνουν πλέον τα πάντα μαζί, ώστε τίποτα να μη μετακινείται κάτω από το δάχτυλό σας. Αν δεν διαβάζονται τα χαρτοφυλάκιά σας, η Νέα εντολή και η Αναπροσαρμογή το λένε. Αφού εγκρίνετε ή απορρίψετε μια εντολή, το πληκτρολόγιο μένει στη λίστα."
