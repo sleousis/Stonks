@@ -4,7 +4,7 @@ import { type ConsentItem, type LegalKind, dueConsents } from '../../api/account
 import { AuthService } from '../../api/auth.service';
 import type { AccessRequestView, MeView, MfaCodeRequest } from '../../api/models';
 import { forgetKeptForm } from '../forms/kept-form';
-import { clearSharedItems } from '../pwa/shared-files';
+import { clearSharedItems } from '../pwa/share-cache';
 import { ApiError } from '../http/api-error';
 import { t } from '../i18n/translate';
 import { ToastService } from '../notify/toast.service';

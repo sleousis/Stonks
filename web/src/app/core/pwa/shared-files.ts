@@ -1,10 +1,11 @@
+import { SHARE_CACHE, clearSharedItems } from './share-cache';
+
 /**
  * What another app shared with the installed console (CHAT-PHONE-12). The
  * service worker (`public/stonks-worker.js`) keeps one share in a cache of
  * its own and opens the assistant with its id. The page takes it from here
  * once, which also clears it.
  */
-export const SHARE_CACHE = 'stonks-share';
 export const SHARE_PATH = '/share-target';
 /** A share nobody opened is dropped after this long. */
 export const SHARE_KEEP_MS = 15 * 60_000;
@@ -57,16 +58,5 @@ export async function takeSharedItems(
     return null;
   } finally {
     await clearSharedItems(store);
-  }
-}
-
-/** Drop any share still waiting (after it was read, and when someone signs out). */
-export async function clearSharedItems(
-  store: CacheStorage | undefined = globalThis.caches,
-): Promise<void> {
-  try {
-    await store?.delete(SHARE_CACHE);
-  } catch {
-    // Storage blocked: there is nothing kept either.
   }
 }

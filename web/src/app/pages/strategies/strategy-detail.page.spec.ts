@@ -838,6 +838,7 @@ describe('StrategyDetailPage', () => {
   it('never stamps LIVE on a strategy still on trial, whatever its followers (STRAT-UI-4)', async () => {
     const golive = { ...goLiveReport(DETAIL.id, true), real_money_books: 1 };
     await load({ ...DETAIL, status: 'shadow' }, HISTORY, { golive });
+    await recordReads([], []);
     const stamp = el.querySelector('app-page-header .title-meta app-mode-stamp .stamp')!;
     expect(stamp.getAttribute('data-mode')).toBe('paper');
   });

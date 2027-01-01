@@ -103,8 +103,8 @@
     }
   </main>
 
-  @defer (when beside.shown()) {
-    @if (beside.shown()) {
+  @defer (when beside.on()) {
+    @if (beside.on()) {
       @boundary {
         <app-assistant-beside-panel />
       } @error (let again = $reset) {

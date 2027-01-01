@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
 import { AssistantBeside, type PageItem } from './assistant-beside.service';
+import { BesideShown } from './beside-shown';
 
 @Component({ template: '' })
 class Stub {}
@@ -80,6 +81,19 @@ describe('AssistantBeside', () => {
     expect(panel.shown()).toBe(false);
     await router.navigateByUrl('/charts/AAPL.US');
     expect(panel.shown()).toBe(true);
+  });
+
+  it('tells the shell when to make room', () => {
+    const { panel } = setup();
+    const room = TestBed.inject(BesideShown);
+    TestBed.tick();
+    expect(room.on()).toBe(false);
+    panel.ask(AAPL);
+    TestBed.tick();
+    expect(room.on()).toBe(true);
+    panel.close();
+    TestBed.tick();
+    expect(room.on()).toBe(false);
   });
 
   it('opens the same chat on its own page', async () => {

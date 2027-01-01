@@ -1,7 +1,9 @@
-import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
+
+import { BesideShown } from './beside-shown';
 
 /** What a page is about, as the assistant's references name it (CHAT-CONV-11). */
 export interface PageItem {
@@ -22,8 +24,8 @@ const same = (a: PageItem | null, b: PageItem | null) => a?.kind === b?.kind && 
  * and the reference follows. On a phone there is no room beside anything, so
  * the same button opens the assistant's own page and Back returns.
  *
- * Small on purpose: the shell carries it on every page, the chat loads on the
- * first opening.
+ * The shell reads only `BesideShown`, so neither this nor the chat is in the
+ * first download.
  */
 @Injectable({ providedIn: 'root' })
 export class AssistantBeside {
@@ -56,6 +58,8 @@ export class AssistantBeside {
   );
 
   constructor() {
+    const beside = inject(BesideShown);
+    effect(() => beside.on.set(this.shown()));
     const media = globalThis.matchMedia?.(BESIDE_QUERY);
     if (!media) return;
     this.room.set(media.matches);
