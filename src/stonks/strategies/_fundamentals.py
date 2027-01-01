@@ -321,7 +321,7 @@ class FundamentalsReader:
         price it multiplies already is."""
         shares = balance.get("common_stock_shares_outstanding")
         if shares is not None and shares > 0:
-            return shares * self._split_factor(lake, ticker, counted_on, priced_on)
+            return shares * self.split_factor(lake, ticker, counted_on, priced_on)
         # Fallback: the share-count table, lagged like an unfiled statement
         # and subject to the same staleness limit as the statements.
         lag = timedelta(days=self._lag_days)
@@ -332,12 +332,10 @@ class FundamentalsReader:
                 fresh = d >= oldest and s is not None and s > 0
                 if not fresh or s is None:
                     return None
-                return s * self._split_factor(lake, ticker, _as_day(d), priced_on)
+                return s * self.split_factor(lake, ticker, _as_day(d), priced_on)
         return None
 
-    def _split_factor(
-        self, lake: Any, ticker: str, since: date | None, until: date | None
-    ) -> float:
+    def split_factor(self, lake: Any, ticker: str, since: date | None, until: date | None) -> float:
         """Product of the split ratios with ``since < ex_date <= until``."""
         if since is None or until is None:
             return 1.0

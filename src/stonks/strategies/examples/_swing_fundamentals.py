@@ -7,6 +7,13 @@ adds nothing to the ranking (R-1330-1). Every read is point in time: a
 statement counts from the day after its filing, in the version known at
 the decision (P12), and a share count 45 days after its date.
 
+Market cap, free cash flow, its yield and return on equity are the figures
+of :class:`~stonks.strategies._fundamentals.FundamentalsReader`, the same a
+rule or another strategy reads. The other sums follow its rules: four
+quarters add up only when they are consecutive, a report whose period ended
+more than ``DEFAULT_MAX_AGE_DAYS`` ago is not read, and share counts are
+compared in today's shares, so a split is no dilution.
+
 :func:`fundamentals` returns per ticker:
 
 - ``checks``: the owner's five quick checks, "Revenue, Margins, Cash
@@ -44,16 +51,16 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, cast
 
 import pandas as pd
 
-from stonks.strategies._common import LakeBarCaches
+from stonks.features.library import ttm_from_quarters
+from stonks.strategies._common import LakeBarCaches, as_datetime
+from stonks.strategies._fundamentals import DEFAULT_MAX_AGE_DAYS, FundamentalsReader
 from stonks.strategies.examples._swing_data import (
     Spec,
-    bar_cache,
-    daily_bars,
     decision_day,
     warn_once,
 )
@@ -126,7 +133,17 @@ def _rows(lake: Any, statement: str, ticker: str, as_of: Any) -> pd.DataFrame:
     if "available_date" in frame:
         avail = pd.to_datetime(frame["available_date"])
         frame = frame.loc[(avail <= pd.Timestamp(day)).to_numpy()]
-    return frame.sort_values("period_end", kind="stable").reset_index(drop=True)
+    frame = frame.sort_values("period_end", kind="stable").reset_index(drop=True)
+    ends = pd.to_datetime(frame["period_end"])
+    if "frequency" in frame:  # old quarters do not count because a year is new
+        ends = ends.groupby(frame["frequency"], dropna=False).transform("max")
+    return frame.loc[(ends >= _oldest(day)).to_numpy()].reset_index(drop=True)
+
+
+def _oldest(day: date) -> datetime:
+    """A company whose newest report is of an earlier period stopped
+    reporting: it has no figures on ``day``."""
+    return as_datetime(day - timedelta(days=DEFAULT_MAX_AGE_DAYS))
 
 
 def _q(frame: pd.DataFrame) -> pd.DataFrame:
@@ -146,14 +163,12 @@ def _a(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def _ttm(q: pd.DataFrame, col: str, back: int = 0) -> float | None:
-    """Sum of four quarters ending ``back`` quarters before the latest."""
-    if q.empty or col not in q or len(q) < 4 + back:
+    """Sum of four consecutive quarters ending ``back`` quarters before the
+    latest."""
+    if col not in q:
         return None
     end = len(q) - back
-    vals = [_num(v) for v in q[col].iloc[end - 4 : end]]
-    if any(v is None for v in vals):
-        return None
-    return float(sum(v for v in vals if v is not None))
+    return ttm_from_quarters(list(q["period_end"].iloc[:end]), [_num(v) for v in q[col].iloc[:end]])
 
 
 def _last(frame: pd.DataFrame, *cols: str) -> float | None:
@@ -187,12 +202,13 @@ def fundamentals_of(
     cash: pd.DataFrame,
     eps: pd.DataFrame,
     shares: pd.DataFrame,
-    close: float | None,
+    figures: Mapping[str, float | None],
     days_to_report: float | None,
 ) -> dict[str, Any]:
     """The evidence of one ticker from rows already known at the decision
     (module doc). ``eps`` has ``period_end`` and ``eps_actual``; ``shares``
-    has ``date`` and ``shares``."""
+    has ``date`` and ``shares``, and ``figures`` holds the shared reader's
+    ``market_cap``, ``roe``, ``free_cash_flow`` and ``fcf_yield``."""
     iq, cq = _q(income), _q(cash)
     out: dict[str, Any] = {}
     checks: dict[str, GateResult] = {}
@@ -289,10 +305,10 @@ def fundamentals_of(
     else:
         out["earnings_quality"] = GateResult("unavailable")
 
-    mcap = sh_now * close if sh_now and close else None
+    mcap = figures.get("market_cap")
     out["market_cap"] = mcap
     out["runway"] = _runway(cq, cash_now, mcap, days_to_report)
-    out["ratios"] = _ratios(iq, balance, cq, mcap)
+    out["ratios"] = _ratios(iq, balance, cq, figures)
     fcf_yield = out["ratios"].get("fcf_yield")
     out["value_screen"] = (
         "unavailable" if fcf_yield is None else ("value" if fcf_yield >= 0.04 else "not value")
@@ -325,7 +341,7 @@ def _runway(
 
 
 def _ratios(
-    iq: pd.DataFrame, balance: pd.DataFrame, cq: pd.DataFrame, mcap: float | None
+    iq: pd.DataFrame, balance: pd.DataFrame, cq: pd.DataFrame, figures: Mapping[str, float | None]
 ) -> dict[str, Any]:
     out: dict[str, Any] = {}
     ebit = _ttm(iq, "ebit") if "ebit" in iq else None
@@ -333,26 +349,34 @@ def _ratios(
     cur_liab = _last(balance, "current_liabilities")
     if ebit is not None and assets is not None and cur_liab is not None and assets > cur_liab:
         out["roce"] = ebit / (assets - cur_liab)
-    ni = _ttm(iq, "net_income")
-    equity = _last(balance, "total_stockholder_equity")
-    if ni is not None and equity is not None and equity > 0:
-        roe = ni / equity
+    roe = figures.get("roe")
+    if roe is not None:
         out["roe"] = roe
         out["roe_band"] = "high" if roe >= 0.2 else ("ok" if roe >= 0.15 else "low")
-    cfo = _ttm(cq, "operating_cash_flow")
-    capex = _ttm(cq, "capital_expenditures") if "capital_expenditures" in cq else None
-    if cfo is not None and capex is not None:
-        fcf = cfo - abs(capex)
+    fcf, fcf_yield = figures.get("free_cash_flow"), figures.get("fcf_yield")
+    if fcf is not None:
         out["fcf"] = fcf
-        sbc = _ttm(cq, "stock_based_compensation") if "stock_based_compensation" in cq else None
+        sbc = _ttm(cq, "stock_based_compensation")
         if sbc is not None:
             out["fcf_minus_sbc"] = fcf - sbc
-        if mcap:
-            out["fcf_yield"] = fcf / mcap
+        if fcf_yield is not None:
+            out["fcf_yield"] = fcf_yield
     return out
 
 
-def _shares(lake: Any, ticker: str, as_of: Any) -> pd.DataFrame:
+def _figures(
+    reader: FundamentalsReader, lake: Any, ticker: str, as_of: Any
+) -> dict[str, float | None]:
+    """The shared reader's figures, empty without a recent statement."""
+    facts = reader.facts(ticker, as_of, lake)
+    if facts is None:
+        return {}
+    price = reader.last_price(lake, ticker, as_of, decision_day(as_of))
+    return {**facts.at_price(price), "free_cash_flow": facts.free_cash_flow}
+
+
+def _shares(lake: Any, ticker: str, as_of: Any, figures: FundamentalsReader) -> pd.DataFrame:
+    """The share counts known at the decision, each in today's shares."""
     reader = getattr(lake, "get_shares_outstanding", None)
     if not callable(reader):
         return pd.DataFrame()
@@ -363,10 +387,17 @@ def _shares(lake: Any, ticker: str, as_of: Any) -> pd.DataFrame:
         return pd.DataFrame()
     if not isinstance(frame, pd.DataFrame) or frame.empty:
         return pd.DataFrame()
+    day = decision_day(as_of)
     if getattr(lake, "pit_session", None) is None:  # the view applies the lag itself
-        cutoff = pd.Timestamp(decision_day(as_of) - timedelta(days=45))
+        cutoff = pd.Timestamp(day - timedelta(days=45))
         frame = cast(pd.DataFrame, frame.loc[(pd.to_datetime(frame["date"]) <= cutoff).to_numpy()])
-    return frame
+    if frame.empty or pd.to_datetime(frame["date"]).max() < _oldest(day):
+        return pd.DataFrame()
+    counts = [
+        None if (n := _num(shares)) is None else n * figures.split_factor(lake, ticker, d, day)
+        for d, shares in zip(frame["date"], frame["shares"], strict=True)
+    ]
+    return frame.assign(shares=counts)
 
 
 def fundamentals(
@@ -383,7 +414,7 @@ def fundamentals(
         return {t: {"verdict": "unavailable"} for t in names}
     out: dict[str, Mapping[str, Any]] = {}
     try:
-        cache = bar_cache(lake, bar_caches)
+        reader = FundamentalsReader(bar_caches=bar_caches)
         reports = _known_reports(lake, names, as_of)
         day = decision_day(as_of)
         for t in names:
@@ -392,15 +423,13 @@ def fundamentals(
                 eps = cast(
                     pd.DataFrame, reports.loc[(reports["ticker"].astype(str) == t).to_numpy()]
                 )
-            bars = daily_bars(cache, t, as_of, 2)
-            close = float(bars.close[-1]) if bars is not None else None
             out[t] = fundamentals_of(
                 _rows(lake, "income_statement", t, as_of),
                 _rows(lake, "balance_sheet", t, as_of),
                 _rows(lake, "cash_flow_statement", t, as_of),
                 eps,
-                _shares(lake, t, as_of),
-                close,
+                _shares(lake, t, as_of, reader),
+                _figures(reader, lake, t, as_of),
                 _days_to_report(lake, t, day),
             )
     except Exception as exc:

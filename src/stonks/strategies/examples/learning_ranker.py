@@ -60,7 +60,7 @@ from __future__ import annotations
 import json
 import math
 import weakref
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from datetime import date, datetime, time
 from pathlib import Path
 from typing import Any, ClassVar, cast
@@ -70,14 +70,13 @@ import pandas as pd
 
 from stonks.core.interval import Interval
 from stonks.core.params import ParameterSpec
-from stonks.core.types import AssetClass, Features, Order, Portfolio
+from stonks.core.types import AssetClass, Features
 from stonks.factors.base import Factor
 from stonks.factors.dataset import LABEL, factor_dataset
 from stonks.factors.engine import PanelRequest
 from stonks.factors.expression import ExpressionError
 from stonks.factors.registry import resolve_factors
 from stonks.features.ml import Regressor, load_regressor, make_regressor, regressor_kinds
-from stonks.features.momentum import is_quarter_rebalance_day
 from stonks.features.ranking import (
     CVDiagnostic,
     RankerReport,
@@ -85,23 +84,22 @@ from stonks.features.ranking import (
     purged_cv_diagnostic,
     rank_label,
 )
-from stonks.features.sessions import last_session_of_month
-from stonks.portfolio.base import ConstructionInput, get_constructor
+from stonks.features.rhythm import last_month_end
 from stonks.store.pit import PointInTimeLake
 from stonks.strategies._common import DayMemo, memo_scope, oldest_fresh_stamp, visible_cutoff
-from stonks.strategies.base import BaseStrategy
 from stonks.strategies.examples._cross_section import (
+    EVERY_MONTH,
+    _MonthEndStrategy,
+    bars_since_anchor,
     lake_universe,
-    orders_from_constructor,
     parse_universe,
-    session_cutoff,
+    rebalance_months_spec,
+    universe_spec,
 )
 from stonks.strategies.examples.factor_strategy import select_top
 
 __all__ = ["LearningRanker"]
 
-_MONTHLY = ",".join(str(m) for m in range(1, 13))
-_REBALANCE_MONTHS = [_MONTHLY, "3,6,9,12", "2,5,8,11", "1,4,7,10", "6,12", "12"]
 _STATE_FILE = "fitted_state.json"
 _MODEL_DIR = "model"
 #: Labelled rows and dates a fit needs.
@@ -111,7 +109,7 @@ _ANCHORS_KEPT = 4
 _ALL_CLASSES: tuple[AssetClass, ...] = ("equity", "crypto", "commodity", "bond")
 
 
-class LearningRanker(BaseStrategy):
+class LearningRanker(_MonthEndStrategy):
     id = "learning_ranker"
     summary = "A model trained on many factors ranks the universe and buys the top names."
     hypothesis = (
@@ -125,7 +123,7 @@ class LearningRanker(BaseStrategy):
     alpha_family = "data_driven"
     premise = "none"
     label_horizon_bars = 22
-    required_history_bars = 61
+    required_history_bars = 61 + bars_since_anchor(EVERY_MONTH)
     applicable_asset_classes = _ALL_CLASSES
     saves_model_file = True
     #: Its runs are ranking backtests (up to 5,000 names on daily bars).
@@ -146,7 +144,7 @@ class LearningRanker(BaseStrategy):
 
     def _forget_scores(self) -> None:
         # per run (weakly, so a finished run's bars are freed): its anchors
-        self._memo: weakref.WeakKeyDictionary[Any, DayMemo] = weakref.WeakKeyDictionary()
+        self._anchors: weakref.WeakKeyDictionary[Any, DayMemo] = weakref.WeakKeyDictionary()
 
     def param_metadata(self) -> dict[str, int]:
         try:
@@ -156,7 +154,7 @@ class LearningRanker(BaseStrategy):
         warm = max((f.lookback_bars for f in factors), default=0)
         return {
             "label_horizon_bars": int(self.params["horizon_bars"]) + 1,
-            "required_history_bars": warm + 1,
+            "required_history_bars": self._history_from(warm + 1),
         }
 
     @classmethod
@@ -254,22 +252,8 @@ class LearningRanker(BaseStrategy):
                 tunable=False,
                 description="Share of rows embargoed after each diagnostic test fold.",
             ),
-            ParameterSpec(
-                name="rebalance_months",
-                kind="categorical",
-                default=_MONTHLY,
-                bounds=_REBALANCE_MONTHS,
-                tunable=False,
-                description="Months whose last session rebalances the book.",
-            ),
-            ParameterSpec(
-                name="universe",
-                kind="categorical",
-                default="",
-                bounds=None,
-                tunable=False,
-                description="Comma-separated tickers ranked together; empty = the lab's or the lake's.",
-            ),
+            rebalance_months_spec(),
+            universe_spec("the lab's or the lake's"),
             ParameterSpec(
                 name="seed",
                 kind="int",
@@ -457,24 +441,18 @@ class LearningRanker(BaseStrategy):
         seen = visible_cutoff(as_of, Interval.DAY_1).date()
         if isinstance(lake, PointInTimeLake):
             seen = min(seen, lake.bar_cutoff(Interval.DAY_1).date())
-        months = {int(m) for m in str(self.params["rebalance_months"]).split(",")}
-        year, month = seen.year, seen.month
-        for _ in range(25):
-            if month in months:
-                last = last_session_of_month(year, month)
-                if last <= seen:
-                    return last
-            year, month = (year - 1, 12) if month == 1 else (year, month - 1)
-        raise ValueError(f"no rebalance month in {sorted(months)}")
+        return last_month_end(seen, self.months)
 
-    def score_universe(self, as_of: Any, lake: Any) -> dict[str, float]:
+    def score_universe(  # type: ignore[override]
+        self, as_of: Any, lake: Any
+    ) -> dict[str, float]:
         """``{ticker: percentile}`` of the names held after the anchor of
         ``as_of`` (module doc); empty when unfitted."""
         if self._model is None or lake is None:
             return {}
         anchor = self.anchor(as_of, lake)
         try:
-            anchors = self._memo.setdefault(memo_scope(lake), DayMemo(_ANCHORS_KEPT))
+            anchors = self._anchors.setdefault(memo_scope(lake), DayMemo(_ANCHORS_KEPT))
         except TypeError:  # a lake that cannot be weakly referenced: no memo
             return self._score_at(anchor, lake)
         return anchors.get(anchor, lambda: self._score_at(anchor, lake))
@@ -506,10 +484,8 @@ class LearningRanker(BaseStrategy):
         values = {t: float(p) for t, p in zip(tickers, preds, strict=True) if math.isfinite(p)}
         return select_top(values, 1, float(self.params["top_pct"]))
 
-    def estimate_return(self, ticker: str, as_of: Any, lake: Any) -> float | None:
-        if not self.is_fitted:
-            return None
-        return self.score_universe(as_of, lake).get(ticker)
+    def _scores(self, as_of: Any, lake: Any) -> dict[str, float]:
+        return self.score_universe(as_of, lake)
 
     def extract_features(self, ticker: str, as_of: Any, lake: Any) -> Features:
         if not self.is_fitted:
@@ -519,29 +495,9 @@ class LearningRanker(BaseStrategy):
             values={"held": 1.0 if ticker in held else 0.0, "rank": float(held.get(ticker, 0.0))}
         )
 
-    def decide(
-        self,
-        my_picks: Sequence[tuple[float, str]],
-        portfolio: Portfolio,
-        prices: Mapping[str, float],
-        as_of: Any,
-    ) -> list[Order]:
-        day, _ = session_cutoff(as_of)
-        months = [int(m) for m in str(self.params["rebalance_months"]).split(",")]
-        if not is_quarter_rebalance_day(day, months, portfolio.last_decided):
-            return []
-        signals = {t: 1.0 for r, t in my_picks if r > 0}
-        inp = ConstructionInput(
-            signals={self.id: signals}, portfolio=portfolio, prices=prices, as_of=day
-        )
-        constructor = get_constructor("equal_weight_top_n", n=max(1, len(signals)))
-        return orders_from_constructor(constructor, inp, strategy_id=self.id)
-
     def _universe(self, lake: Any) -> list[str]:
-        explicit = parse_universe(str(self.params["universe"]))
-        if explicit:
-            return explicit
-        return lake_universe(lake, self.applicable_asset_classes)
+        # never kept per lake: each anchor lists its own names
+        return parse_universe(str(self.params["universe"])) or self._lake_names(lake)
 
     # ---- persistence ----------------------------------------------------------------
 
