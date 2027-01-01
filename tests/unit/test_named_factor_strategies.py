@@ -65,7 +65,7 @@ def test_catalogued_by_name_with_a_plain_title(cls, sid, factor):
     assert strategy_metadata(strategy).applicable_asset_classes == tuple(
         strategy.factor.asset_classes
     )
-    assert strategy.required_history_bars == strategy.factor.lookback_bars + 1
+    assert strategy.required_history_bars == strategy.factor.lookback_bars + 1 + 23
     assert cls.required_history_bars == strategy.required_history_bars
 
 

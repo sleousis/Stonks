@@ -27,7 +27,7 @@ from datetime import date
 from typing import Any
 
 from stonks.core.clock import SYSTEM_CLOCK, Clock, iso_now
-from stonks.records.ledger import Facts, ledger_sessions, session_facts, session_return
+from stonks.records.ledger import Facts, SessionLedger, session_facts, session_return
 from stonks.store.state import SqliteState
 
 #: The public hash before the first entry.
@@ -361,29 +361,45 @@ def declare_record(
     return record
 
 
-def _last_session(entries: Sequence[SealedEntry]) -> str | None:
-    sessions = [e.session for e in entries if e.kind == "session"]
-    return max(sessions) if sessions else None
-
-
 def seal_session(
     state: SqliteState, record_id: str, session: date, *, clock: Clock = SYSTEM_CLOCK
 ) -> SealedEntry:
     """Seal one session of the record from the ledger (REQ-LEAD-SEAL-2)."""
     record = get_record(state, record_id)
+    ledger = SessionLedger(state, record.portfolio_id)
+    return _seal(state, record, session, _last_sealed(state, record_id), ledger, clock)
+
+
+def _last_sealed(state: SqliteState, record_id: str) -> str | None:
+    """The newest sealed session of the record."""
+    rows = state.sql(
+        "SELECT MAX(session) AS last FROM record_private WHERE record_id = ? AND kind = 'session'",
+        [record_id],
+    )
+    return rows[0]["last"]
+
+
+def _seal(
+    state: SqliteState,
+    record: Record,
+    session: date,
+    last: str | None,
+    ledger: SessionLedger,
+    clock: Clock,
+) -> SealedEntry:
+    """:func:`seal_session` with the ledger already read. ``last`` is the
+    newest session sealed before this one."""
     if session <= record.declared_on or session < record.start_date:
         raise RecordError(
             f"{session} is before the record starts ({record.start_date}):"
             " a record holds no session from before its declaration"
         )
-    entries = list_entries(state, record_id)
-    last = _last_session(entries)
     if last is not None and session.isoformat() <= last:
         raise RecordError(f"{session} is not after the last sealed session {last}")
-    facts = session_facts(state, record.portfolio_id, session, record.versions)
+    facts = ledger.facts(session, record.versions)
     if facts is None:
         raise RecordError(f"the portfolio has no value for {session} yet")
-    return _append(state, record_id, {"kind": "session", **facts}, session.isoformat(), clock)
+    return _append(state, record.id, {"kind": "session", **facts}, session.isoformat(), clock)
 
 
 def _auto_reason(old: Facts, new: Facts) -> str:
@@ -448,24 +464,27 @@ def seal_due(
     """Bring the record up to date: correct each sealed session whose
     ledger facts changed, oldest first (a corrected day moves the base of
     the day after, which is corrected next), then seal every new session
-    up to ``through``. Run after each trading run."""
+    up to ``through``. Run after each trading run, so the ledger and the
+    chain are read once however many sessions the record has."""
     record = get_record(state, record_id)
+    ledger = SessionLedger(state, record.portfolio_id)
     out: list[SealedEntry] = []
     entries = list_entries(state, record_id)
     effective = effective_facts(entries)
     originals = {e.session: e.seq for e in entries if e.kind == "session"}
     for key in sorted(originals):
-        new = session_facts(state, record.portfolio_id, date.fromisoformat(key), record.versions)
+        new = ledger.facts(date.fromisoformat(key), record.versions)
         old = effective[key]
         if new is None or canonical(new) == canonical(old):
             continue
         payload = _correction(key, originals[key], old, new, None)
         out.append(_append(state, record_id, payload, key, clock))
     last = max(originals) if originals else None
-    for day in ledger_sessions(state, record.portfolio_id):
+    for day in ledger.sessions():
         if day > through or day <= record.declared_on or day < record.start_date:
             continue
         if last is not None and day.isoformat() <= last:
             continue
-        out.append(seal_session(state, record_id, day, clock=clock))
+        out.append(_seal(state, record, day, last, ledger, clock))
+        last = day.isoformat()
     return out

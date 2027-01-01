@@ -1,5 +1,6 @@
 """A wrapper that replays past signals ranks each past day once, however many
-names it is asked about."""
+names it is asked about. A strategy that ranks at the end of a month ranks
+each month end of those days once."""
 
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ import pytest
 from stonks.core.interval import Interval
 from stonks.core.types import Portfolio
 from stonks.store.pit import PitSession
-from stonks.strategies.examples._cross_section import CrossSectionMemo
+from stonks.strategies.examples._cross_section import EVERY_MONTH, CrossSectionMemo
 from stonks.strategies.examples.factor_strategy import FactorStrategy
 from stonks.strategies.examples.quant_momentum import QuantMomentum
 from stonks.strategies.last_trade_filter import LastTradeFilter
@@ -23,6 +24,8 @@ from tests.unit.nt888_helpers import make_lake, write_bars
 DATES = pd.bdate_range("2022-01-03", periods=330)
 NAMES = [f"T{i:02d}.US" for i in range(20)]
 REPLAYED = 40
+#: The month ends whose ranking the replayed days read.
+RANKED = [datetime(2023, 1, 31), datetime(2023, 2, 28), datetime(2023, 3, 31)]
 QM = "stonks.strategies.examples.quant_momentum:QuantMomentum"
 FACTOR = "stonks.strategies.examples.factor_strategy:FactorStrategy"
 
@@ -45,7 +48,7 @@ def _view(lake: Any, names: list[str], i: int = -1) -> tuple[datetime, Any]:
 
 
 def _wrapped(cls: type, names: list[str]) -> Any:
-    inner = {"top_pct": 0.5, "universe": ",".join(names)}
+    inner = {"top_pct": 0.5, "universe": ",".join(names), "rebalance_months": EVERY_MONTH}
     return cls({"inner_class_path": QM, "inner_params": inner, "replay_bars": REPLAYED})
 
 
@@ -65,7 +68,7 @@ def test_the_first_decision_ranks_each_day_once(lake, monkeypatch, cls, n):
     at, view = _view(lake, names)
     for t in names:
         strategy.estimate_return(t, at, view)
-    assert len(ranked) == REPLAYED
+    assert sorted(ranked) == RANKED
 
 
 @pytest.mark.parametrize("cls", [TrailingStopWrapper, LastTradeFilter])
@@ -102,7 +105,7 @@ def test_a_replay_inside_a_replay_ranks_each_day_once(lake, monkeypatch):
     at, view = _view(lake, names)
     for t in names:
         strategy.estimate_return(t, at, view)
-    assert len(ranked) == len(set(ranked)) == 2 * REPLAYED - 1
+    assert sorted(ranked) == [datetime(2022, 11, 30), datetime(2022, 12, 30), *RANKED]
 
 
 def test_the_sell_band_is_the_one_of_the_day_decided(lake):

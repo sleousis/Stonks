@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/assistant"
+
+[title]
+en = "The assistant remembers how a long chat began"
+el = "Ο βοηθός θυμάται πώς ξεκίνησε μια μεγάλη συνομιλία"
+
+[body]
+en = "In a long chat the assistant could forget what you said first. Now it keeps it. A message that waits for its turn also no longer gets stuck, and your list of chats opens faster."
+el = "Σε μια μεγάλη συνομιλία ο βοηθός μπορούσε να ξεχάσει όσα είπατε στην αρχή. Τώρα τα κρατά. Ένα μήνυμα που περιμένει τη σειρά του δεν κολλάει πια και η λίστα με τις συνομιλίες σας ανοίγει πιο γρήγορα."

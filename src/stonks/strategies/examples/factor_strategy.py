@@ -21,7 +21,9 @@ decision:
    free places go to the next best names of other sectors
    (:mod:`stonks.factors.selection`, REQ-LEAD-RANK-14).
 4. **Rebalance** equal weight on the last session of each month in
-   ``rebalance_months`` (every month by default), holding in between.
+   ``rebalance_months`` (every month by default). The ranking of that
+   session stands until the next one, so a book that sizes from the scores
+   holds in between too.
 
 **Separate sell rank** (REQ-LEAD-RANK-12). With ``sell_pct`` above
 ``top_pct`` the strategy still buys only names in the top ``top_pct``, but
@@ -37,7 +39,7 @@ return with and without it and counts both as trials
 quick look from the shell.
 
 It is a ranking strategy (``ranks_names``): ``explain`` gives each name's
-rank among all scored names that day (``universe_rank`` of
+rank among all names scored on the last rebalance session (``universe_rank`` of
 ``universe_size``, 1 is the best), so a follower without a broker gets
 each rebalance as one alert with the rank of every name to buy and to sell
 (REQ-LEAD-RANK-16).
@@ -54,6 +56,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
+from datetime import date
 from typing import Any, ClassVar
 
 from stonks.core.params import ParameterSpec
@@ -63,19 +66,18 @@ from stonks.factors.expression import ExpressionError
 from stonks.factors.groups import day_index, sector_labels
 from stonks.factors.registry import resolve_factor
 from stonks.factors.selection import select_top_capped
-from stonks.features.momentum import is_quarter_rebalance_day
-from stonks.portfolio.base import ConstructionInput, get_constructor
-from stonks.strategies.base import BaseStrategy
+from stonks.strategies._common import as_datetime, is_fresh, memo_scope
 from stonks.strategies.examples._cross_section import (
+    EVERY_MONTH,
     CrossSectionMemo,
-    lake_universe,
-    orders_from_constructor,
-    parse_universe,
+    _MonthEndStrategy,
+    bars_since_anchor,
+    equal_weight_orders,
+    rebalance_months_spec,
     session_cutoff,
+    universe_spec,
 )
 
-_MONTHLY = ",".join(str(m) for m in range(1, 13))
-_REBALANCE_MONTHS = [_MONTHLY, "3,6,9,12", "2,5,8,11", "1,4,7,10", "6,12", "12"]
 _EPS = 1e-9
 #: Days of full rankings kept for ``explain``.
 _RANK_DAYS_KEPT = 4
@@ -93,7 +95,7 @@ def select_top(values: Mapping[str, float], direction: int, top_pct: float) -> d
     return {t: (n - i) / n for i, t in enumerate(ordered[:keep])}
 
 
-class FactorStrategy(BaseStrategy):
+class FactorStrategy(_MonthEndStrategy):
     id = "factor"
     title = "Factor portfolio"
     summary = "Holds the top slice of names ranked by a factor you pick, rebalanced each month."
@@ -106,7 +108,7 @@ class FactorStrategy(BaseStrategy):
     alpha_family = "data_driven"
     premise = "none"
     label_horizon_bars = 21
-    required_history_bars = 253
+    required_history_bars = 253 + bars_since_anchor(EVERY_MONTH)
     applicable_asset_classes = ("equity", "crypto", "commodity", "bond")
     #: A library factor id a named subclass always holds; ``None`` reads the
     #: ``factor`` param.
@@ -134,16 +136,17 @@ class FactorStrategy(BaseStrategy):
         if int(self.params["max_per_sector"]) < 0:
             raise ValueError("max_per_sector must be 0 (no cap) or more")
         self.applicable_asset_classes = tuple(self._factor.asset_classes)  # type: ignore[assignment]
-        self._memo = CrossSectionMemo()
         #: ``{day: {ticker: rank}}`` of every scored name, 1 the best.
         self._ranks: dict[Any, dict[str, int]] = {}
+        #: The sell band without the names that stopped trading, per decision.
+        self._bands = CrossSectionMemo()
 
     def param_metadata(self) -> dict[str, int]:
         try:
             factor = resolve_factor(self._factor_name())
         except (ExpressionError, ValueError):
             return {}  # __init__ reports the bad factor
-        return {"required_history_bars": factor.lookback_bars + 1}
+        return {"required_history_bars": self._history_from(factor.lookback_bars + 1)}
 
     def _factor_name(self) -> str:
         return self.fixed_factor or str(self.params["factor"])
@@ -187,22 +190,8 @@ class FactorStrategy(BaseStrategy):
                     "sectors fill the free places. 0 = no cap."
                 ),
             ),
-            ParameterSpec(
-                name="rebalance_months",
-                kind="categorical",
-                default=_MONTHLY,
-                bounds=_REBALANCE_MONTHS,
-                tunable=False,
-                description="Months whose last session rebalances the book.",
-            ),
-            ParameterSpec(
-                name="universe",
-                kind="categorical",
-                default="",
-                bounds=None,
-                tunable=False,
-                description="Comma-separated tickers ranked together; empty = the lake's.",
-            ),
+            rebalance_months_spec(),
+            universe_spec(),
         ]
         if cls.fixed_factor:
             return [s for s in specs if s.name != "factor"]
@@ -220,10 +209,10 @@ class FactorStrategy(BaseStrategy):
         return type(self)({**dict(self.params), "sell_pct": 0.0})
 
     def band_scores(self, as_of: Any) -> dict[str, float]:
-        """The percentile rank of each name inside the sell band on the day
-        :meth:`estimate_return` last scored, empty for any other day."""
-        day, _ = session_cutoff(as_of)
-        if self._band_names is None or self._band_names[0] != day:
+        """The percentile rank of each name inside the sell band of the last
+        rebalance session, empty when :meth:`estimate_return` last scored
+        another one."""
+        if self._band_names is None or self._band_names[0] != self.anchor(as_of):
             return {}
         return dict(self._band_names[1])
 
@@ -256,26 +245,32 @@ class FactorStrategy(BaseStrategy):
         )
         return select_top_capped(values, self._factor.direction, top_pct, sectors, cap)
 
-    def estimate_return(self, ticker: str, as_of: Any, lake: Any) -> float | None:
-        if lake is None:
-            return None
-        day, _ = session_cutoff(as_of)
-
-        def rank() -> tuple[dict[str, float], Any, dict[str, int]]:
-            held = self.score_universe(self._universe(lake), as_of, lake)
-            return held, self._band_names, self._ranks[day]
+    def _scores(self, as_of: Any, lake: Any) -> dict[str, float]:
+        def rank(at: Any, view: Any) -> tuple[dict[str, float], Any, dict[str, int]]:
+            held = self.score_universe(self._universe(view), at, view)
+            return held, self._band_names, self._ranks[session_cutoff(at)[0]]
 
         # the band and the ranks go with the day asked about, also when a
         # wrapper asked about older days in between
-        held, self._band_names, ranks = self._memo.get(lake, day, rank)
+        held, band, ranks = self._at_anchor(as_of, lake, rank)
+        day = self.anchor(as_of, lake)
+
+        def still_trading() -> tuple[Any, dict[str, float]]:
+            cache = self._bar_caches.for_lake(lake)
+            return band[0], {t: r for t, r in band[1].items() if is_fresh(cache, t, as_of)}
+
+        self._band_names = None
+        if band is not None:
+            self._band_names = self._bands.get(memo_scope(lake), as_datetime(as_of), still_trading)
         if day not in self._ranks:
             self._keep_ranks(day, ranks)
-        return held.get(ticker)
+        return held
 
     def explain(self, ticker: str, as_of: Any, lake: Any) -> dict[str, Any]:
-        """``universe_rank`` (1 is the best, ``None`` for a name with no
-        value that day) and ``universe_size``, the names ranked."""
-        day, _ = session_cutoff(as_of)
+        """``universe_rank`` on the last rebalance session (1 is the best,
+        ``None`` for a name with no value that day) and ``universe_size``,
+        the names ranked."""
+        day = self.anchor(as_of, lake)
         if day not in self._ranks and lake is not None:
             self.estimate_return(ticker, as_of, lake)
         ranks = self._ranks.get(day, {})
@@ -292,23 +287,15 @@ class FactorStrategy(BaseStrategy):
             self._ranks.pop(next(iter(self._ranks)))
         self._ranks[day] = ranks
 
-    def decide(
+    def _rebalance(
         self,
         my_picks: Sequence[tuple[float, str]],
         portfolio: Portfolio,
         prices: Mapping[str, float],
-        as_of: Any,
+        day: date,
     ) -> list[Order]:
-        day, _ = session_cutoff(as_of)
-        months = [int(m) for m in str(self.params["rebalance_months"]).split(",")]
-        if not is_quarter_rebalance_day(day, months, portfolio.last_decided):
-            return []
-        signals = {t: 1.0 for _, t in self._kept(my_picks, portfolio, day)}
-        inp = ConstructionInput(
-            signals={self.id: signals}, portfolio=portfolio, prices=prices, as_of=day
-        )
-        constructor = get_constructor("equal_weight_top_n", n=max(1, len(signals)))
-        return orders_from_constructor(constructor, inp, strategy_id=self.id)
+        names = [t for _, t in self._kept(my_picks, portfolio, day)]
+        return equal_weight_orders(self.id, names, portfolio, prices, day)
 
     # ---- internals ---------------------------------------------------------------
 
@@ -321,9 +308,3 @@ class FactorStrategy(BaseStrategy):
         picked = {t for _, t in kept}
         held = sorted(t for t, q in portfolio.positions.items() if q > 0)
         return kept + [(0.0, t) for t in held if t in band and t not in picked]
-
-    def _universe(self, lake: Any) -> list[str]:
-        explicit = parse_universe(str(self.params["universe"]))
-        if explicit:
-            return explicit
-        return self._memo.universe(lake, lambda: lake_universe(lake, self.applicable_asset_classes))

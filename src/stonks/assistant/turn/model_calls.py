@@ -122,7 +122,7 @@ class ModelCalls:
                     self._usage.count(len(chunk))
                     for piece in splitter.feed(chunk):
                         if piece.kind == "text":
-                            self._writer.text(piece.text)
+                            self._answer(piece.text)
                             answering = True
                         elif piece.kind == "reasoning":
                             self._writer.reasoning(piece.text)
@@ -138,7 +138,7 @@ class ModelCalls:
         if not repeated:
             for piece in splitter.end():
                 if piece.kind == "text":
-                    self._writer.text(piece.text)
+                    self._answer(piece.text)
                 elif piece.kind == "reasoning":
                     self._writer.reasoning(piece.text)
         self._writer.close_reasoning()
@@ -177,6 +177,11 @@ class ModelCalls:
             completion_tokens=turn.completion_tokens,
             reasoning=self.ctx.state.reasoning,
         )
+
+    def _answer(self, text: str) -> None:
+        if self.ctx.state.first_answer_seconds is None and text.strip():
+            self.ctx.state.first_answer_seconds = round(self.ctx.time.worked(), 2)
+        self._writer.text(text)
 
     async def _next(self, stream: Any, *, first: bool, answering: bool) -> Any:
         """The next chunk, inside the first-byte, idle and turn deadlines."""

@@ -1,8 +1,9 @@
 """What the clients of the Stonks REST API share: where a token may be
 sent, the request id both logs carry, and an error answer as text.
 
-The clients are :mod:`stonks.mcp.client`, :mod:`stonks.mcp.remote.api` and
-:mod:`stonks.lab.offload.api_client`. Each keeps its own routes, error
+The clients are :mod:`stonks.mcp.client`, :mod:`stonks.mcp.remote.api`,
+:mod:`stonks.lab.offload.api_client` and :mod:`stonks.scheduling.api_client`
+(the scheduler and the command line). Each keeps its own routes, error
 types and hints. The deployer imports nothing of the app, so
 ``autodeploy/app_client.py`` reads the same fields itself
 (``tests/unit/test_api_http.py`` holds all of them to one answer).

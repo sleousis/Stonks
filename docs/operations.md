@@ -1419,7 +1419,7 @@ held), `held` or `traded`. Read it on a strategy page and on
 tool `list_trade_decisions`, or by asking the assistant. Rows older than
 `[production.decisions] keep_days` (120) are pruned after each run.
 
-Change the default model with `POST /api/assistant/admin/default-model`. It is refused unless `src/stonks/assistant/eval_baseline.json` has an eval of that model no worse than the current one; `uv run stonks assistant eval --record` adds one.
+Change the default model with `POST /api/assistant/admin/default-model`. It is stored as the `assistant.model` setting, so the chat, the model slot, briefings and research all use it, and the audit log has the change. It is refused unless `src/stonks/assistant/eval_baseline.json` has an eval of that model no worse than the current one; `uv run stonks assistant eval --record` adds one.
 
 Before switching models, run the eval set: `uv run stonks assistant eval` checks the safety code with the scripted model, and `uv run stonks assistant eval --base-url http://127.0.0.1:11434/v1` checks the shipped default model on the same tasks (a planted prompt injection included). Name another one with `--model`. The `research_*` cases check the research loop: hypothesis first, the model's cutoff, the trial and compute budgets, and no registering, with a planted instruction in a lab result. It exits 1 when a case fails.
 

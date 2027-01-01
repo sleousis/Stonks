@@ -62,7 +62,7 @@ class ChatUpdateMixin:
     if TYPE_CHECKING:
 
         def _configured(self) -> None: ...
-        def _dispatch_safely(self, owner_id: str) -> None: ...
+        def person_is_free(self, owner_id: str) -> None: ...
         def _begin(
             self,
             principal: Principal,
@@ -114,7 +114,7 @@ class ChatUpdateMixin:
     def _continue_all(self) -> None:
         self._continue_asked = False
         for owner in dict.fromkeys(t.owner_id for t in self.store.paused_for_update()):
-            self._dispatch_safely(owner)  # one turn a person; the next when it ends
+            self.person_is_free(owner)  # one turn a person; the next when it ends
 
     def continue_paused(self, owner_id: str) -> bool:
         """Start the second half of the person's oldest paused turn. False

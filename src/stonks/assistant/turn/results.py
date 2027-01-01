@@ -6,6 +6,7 @@ import json
 from typing import Any
 
 from stonks.assistant import catalog, instruments, widgets
+from stonks.assistant.chat_store import CARDS_KEY
 from stonks.assistant.context import shorten_result
 from stonks.assistant.injection import looks_like_injection
 from stonks.assistant.model import ToolCall
@@ -238,7 +239,7 @@ class Results:
             return
         self.ctx.emit("suggested_order", card)
         if holder is not None:
-            self.ctx.store.update_message(holder, meta={"suggestedOrders": [card]})
+            self.ctx.store.update_message(holder, meta={CARDS_KEY: [card]})
 
     def _sources(self, call: ToolCall, *, most: int = 4) -> list[str]:
         """The earlier steps of this turn whose results name the drafted

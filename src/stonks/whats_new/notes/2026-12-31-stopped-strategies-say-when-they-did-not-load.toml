@@ -1,0 +1,10 @@
+kind = "fixed"
+link = "/ops/halts"
+
+[title]
+en = "Stop and resume says when a list did not load"
+el = "Η Διακοπή και συνέχιση λέει πότε δεν φορτώθηκε μια λίστα"
+
+[body]
+en = "When Stonks could not read your stopped strategies, the page looked as if none were stopped. It now says so and lets you try again."
+el = "Όταν το Stonks δεν μπορούσε να διαβάσει τις σταματημένες στρατηγικές σας, η σελίδα έμοιαζε σαν να μην είχε σταματήσει καμία. Τώρα το λέει και μπορείτε να δοκιμάσετε ξανά."

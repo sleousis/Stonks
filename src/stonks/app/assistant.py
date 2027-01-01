@@ -31,7 +31,7 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import AsyncGenerator, AsyncIterator, Callable
-from contextlib import aclosing, asynccontextmanager
+from contextlib import AbstractAsyncContextManager, aclosing, asynccontextmanager, nullcontext
 from datetime import UTC, date, datetime
 from typing import Any, Literal
 
@@ -407,15 +407,23 @@ def turn_config(config: AssistantConfig, choice: TurnChoice) -> AssistantConfig:
         raise FieldError("model", "unknown_model", str(exc)) from None
 
 
-class SlotBoundModel(ChatModel):
-    """A model whose every call takes a place in the model slot's queue as
-    scheduled work (briefings, the research loop): it never starts a switch
-    while a person waits (CHAT-MODEL-28)."""
+#: A place in the chat's line for one model call, waited for at most so long.
+ModelPlace = Callable[[float], AbstractAsyncContextManager[None]]
 
-    def __init__(self, inner: ChatModel, slot: ModelSlot, model: str) -> None:
+
+class SlotBoundModel(ChatModel):
+    """A model whose every call is scheduled work (the research loop). It
+    waits in the chat's line behind people (``place``), then takes a place in
+    the model slot's queue, in the order a chat turn does. It never starts a
+    switch while a person waits (CHAT-MODEL-28)."""
+
+    def __init__(
+        self, inner: ChatModel, slot: ModelSlot | None, model: str, place: ModelPlace | None = None
+    ) -> None:
         self._inner = inner
         self._slot = slot
         self._model = model
+        self._place = place
         self.name = inner.name
         self.thinking = inner.thinking
         self.supports_thinking = inner.supports_thinking
@@ -424,7 +432,7 @@ class SlotBoundModel(ChatModel):
         await self._inner.ping()
 
     def with_thinking(self, on: bool) -> ChatModel:
-        return SlotBoundModel(self._inner.with_thinking(on), self._slot, self._model)
+        return SlotBoundModel(self._inner.with_thinking(on), self._slot, self._model, self._place)
 
     async def stream(
         self,
@@ -434,15 +442,24 @@ class SlotBoundModel(ChatModel):
         max_tokens: int,
         temperature: float,
     ) -> AsyncIterator[ModelChunk]:
+        place = self._place(_SCHEDULED_WAIT_SECONDS) if self._place else nullcontext()
+        async with place, self._lease():
+            async for chunk in self._inner.stream(
+                messages, tools, max_tokens=max_tokens, temperature=temperature
+            ):
+                yield chunk
+
+    @asynccontextmanager
+    async def _lease(self) -> AsyncIterator[None]:
+        if self._slot is None:
+            yield
+            return
         ticket = self._slot.request_turn(self._model, requester_id=None, interactive=False)
         try:
             await _wait(ticket, _SCHEDULED_WAIT_SECONDS)
             if ticket.status != "granted":
                 raise ModelUnavailable(ticket.error_code or "wait_timeout", ticket.error)
-            async for chunk in self._inner.stream(
-                messages, tools, max_tokens=max_tokens, temperature=temperature
-            ):
-                yield chunk
+            yield
         finally:
             if ticket.status == "granted":
                 ticket.release()
@@ -572,6 +589,19 @@ class AssistantService:
         self.slot: ModelSlot | None = slot
         #: "Answer now" flags of running turns, by conversation (CHAT-THINK-5).
         self._answer_now: dict[str, threading.Event] = {}
+        #: The chat of each turn of the deprecated message route running now,
+        #: by its "answer now" flag: a refused second turn in the same chat
+        #: takes away only its own entry. Such a turn takes the person's one
+        #: place, as a chat turn does.
+        self._open_turns: dict[threading.Event, str] = {}
+        #: Set by ``Services.create``: that place is free again, so the
+        #: person's next queued chat message may start.
+        self.on_turn_end: Callable[[str], None] | None = None
+        #: Set by ``Services.create``: the chat's line for the one model.
+        self.scheduled_place: ModelPlace | None = None
+
+    def has_open_turn(self, conversation_id: str) -> bool:
+        return conversation_id in self._open_turns.values()
 
     def start(self) -> None:
         """Start the model slot (in the background; it never blocks startup)."""
@@ -598,14 +628,14 @@ class AssistantService:
     def scheduled_model_factory(
         self, config: AssistantConfig, *, use_loaded: bool = False
     ) -> ChatModel:
-        """The model for briefings and the research loop: each call queues in
-        the slot as scheduled work. ``use_loaded`` as in
+        """The model for the research loop: each call waits behind people's
+        chats and queues in the slot as scheduled work. ``use_loaded`` as in
         :meth:`scheduled_config`."""
         config = self.scheduled_config(config, use_loaded=use_loaded)
         model = self.model_factory(config)
-        if self.slot is None:
+        if self.slot is None and self.scheduled_place is None:
             return model
-        return SlotBoundModel(model, self.slot, config.model_name)
+        return SlotBoundModel(model, self.slot, config.model_name, self.scheduled_place)
 
     def answer_now(self, principal: Principal, conversation_id: str) -> bool:
         """End the running turn's thinking and ask for the answer (CHAT-THINK-5).
@@ -877,6 +907,7 @@ class AssistantService:
             write_check = guard.write_limiter(principal.user_id, envelope, clock=self._clock)
             if conversation_id is not None:
                 self._answer_now[conversation_id] = stop
+                self._open_turns[stop] = conversation_id
             model = self.model_factory(cfg)
             bridge = self.bridge_factory(app, principal)
             loop = AgentLoop(
@@ -905,8 +936,11 @@ class AssistantService:
         finally:
             if conversation_id is not None and self._answer_now.get(conversation_id) is stop:
                 self._answer_now.pop(conversation_id, None)
+            self._open_turns.pop(stop, None)
             if ticket is not None:
                 ticket.release()
+            if self.on_turn_end is not None:
+                self.on_turn_end(principal.user_id)
             if bridge is not None:
                 await bridge.aclose()
             _log.info("assistant.turn_end", user_id=principal.user_id)

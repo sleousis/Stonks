@@ -283,12 +283,15 @@ def test_fetch_portfolio_maps_crypto_positions(broker, client):
     assert broker.fetch_portfolio().positions == {"BTC-USD.CC": 0.5}
 
 
-def test_fetch_portfolio_rejects_unmappable_positions(broker, client):
+def test_fetch_portfolio_keeps_uncovered_positions_under_their_raw_symbol(broker, client):
     client.positions = [
-        {"symbol": "AAPL240119C00100000", "qty": "1", "side": "long", "asset_class": "us_option"}
+        {"symbol": "AAPL", "qty": "3", "side": "long", "asset_class": "us_equity"},
+        {"symbol": "AAPL240119C00100000", "qty": "1", "side": "short", "asset_class": "us_option"},
+        {"symbol": "BAC.PRL", "qty": "2", "side": "long", "asset_class": "us_equity"},
     ]
-    with pytest.raises(UnsupportedTickerError):
-        broker.fetch_portfolio()
+    p = broker.fetch_portfolio()
+    assert p.positions == {"AAPL.US": 3.0, "AAPL240119C00100000": -1.0, "BAC.PRL": 2.0}
+    assert p.cash == pytest.approx(1000.50)
 
 
 # ---- place_order ------------------------------------------------------------

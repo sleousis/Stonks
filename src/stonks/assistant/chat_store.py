@@ -31,6 +31,11 @@ TITLE_MAX = 80
 WRITE_AUDIT_ACTION = "assistant.write"
 
 
+#: The suggested-order cards in a message's ``meta``. A card belongs to the
+#: chat its draft was made in: only there does its status follow the order.
+CARDS_KEY = "suggestedOrders"
+
+
 class ConversationNotFound(LookupError):
     """No such conversation, or it belongs to someone else."""
 
@@ -323,6 +328,7 @@ def _msg(r: Any) -> MessageRow:
 
 _TURN_COLUMNS = (
     "ttft_ms",
+    "first_answer_seconds",
     "load_ms",
     "prompt_tokens",
     "completion_tokens",
@@ -738,6 +744,32 @@ class ChatStore:
             raise TurnBusy(owner_id) from exc
         return tid
 
+    def undo_start(self, turn_id: str, leaf_id: int | None) -> None:
+        """A turn that could not start: its messages go, the chat is back on
+        ``leaf_id`` and the row is closed. The message can be sent again
+        under the same client id."""
+        with self._open() as state, state.transaction():
+            state.execute(
+                "UPDATE assistant_conversations SET active_leaf_id = ? WHERE id ="
+                " (SELECT conversation_id FROM assistant_turns WHERE id = ?)"
+                " AND active_leaf_id IN (SELECT id FROM assistant_messages WHERE turn_id = ?)",
+                [leaf_id, turn_id, turn_id],
+            )
+            state.execute("DELETE FROM assistant_messages WHERE turn_id = ?", [turn_id])
+            state.execute(
+                "UPDATE assistant_turns SET status = 'failed', outcome = 'refused',"
+                " error_code = 'internal', user_message_id = NULL, finished_at = ?"
+                " WHERE id = ? AND status = 'running'",
+                [now_iso(), turn_id],
+            )
+
+    def link_user_message(self, turn_id: str, message_id: int) -> None:
+        with self._open() as state:
+            state.execute(
+                "UPDATE assistant_turns SET user_message_id = ? WHERE id = ?",
+                [message_id, turn_id],
+            )
+
     def attachment_hashes(self, attachment_ids: Sequence[str]) -> list[str]:
         """The SHA-256 of each attachment, in order (gone ones left out)."""
         ids = [str(i) for i in attachment_ids]
@@ -977,6 +1009,16 @@ class ChatStore:
                 [conversation_id],
             )
         return [_queue(r) for r in rows]
+
+    def waiting_owners(self) -> list[str]:
+        """The people with a queued message and no running turn."""
+        with self._open() as state:
+            rows = state.sql(
+                "SELECT DISTINCT q.owner_id FROM assistant_queue q WHERE q.state = 'queued'"
+                " AND NOT EXISTS (SELECT 1 FROM assistant_turns t WHERE t.owner_id = q.owner_id"
+                " AND t.status = 'running') ORDER BY q.owner_id"
+            )
+        return [str(r["owner_id"]) for r in rows]
 
     def next_queued_for(self, owner_id: str) -> QueueRow | None:
         """The person's oldest queued message in a chat whose queue is not held."""
@@ -1600,23 +1642,6 @@ class ChatStore:
                 return (int(first) if first is not None else None), last, str(r["text"])
         return None
 
-    def summary_for(self, conversation_id: str, path_ids: Sequence[int]) -> tuple[int, str] | None:
-        """The newest summary whose last message is on this path:
-        ``(last_message_id, text)``."""
-        if not path_ids:
-            return None
-        on_path = set(path_ids)
-        with self._open() as state:
-            rows = state.sql(
-                "SELECT last_message_id, text FROM assistant_summaries WHERE conversation_id = ?"
-                " ORDER BY last_message_id DESC",
-                [conversation_id],
-            )
-        for r in rows:
-            if int(r["last_message_id"]) in on_path:
-                return int(r["last_message_id"]), str(r["text"])
-        return None
-
     # ---- prefs ---------------------------------------------------------------------------
 
     def prefs(self, user_id: str) -> dict[str, Any]:
@@ -1669,7 +1694,7 @@ class ChatStore:
             row = state.sql("SELECT meta_json FROM assistant_messages WHERE id = ?", [message_id])
         if not row:
             return []
-        cards = json.loads(row[0]["meta_json"] or "{}").get("suggestedOrders")
+        cards = json.loads(row[0]["meta_json"] or "{}").get(CARDS_KEY)
         return [c for c in cards if isinstance(c, dict)] if isinstance(cards, list) else []
 
     def add_card(
@@ -1683,7 +1708,7 @@ class ChatStore:
             if not row:
                 return
             meta = dict(json.loads(row[0]["meta_json"] or "{}"))
-            cards = meta.get("suggestedOrders")
+            cards = meta.get(CARDS_KEY)
             kept = [c for c in cards if isinstance(c, dict)] if isinstance(cards, list) else []
             kept = [
                 {**c, "status": old_status, "replacedBy": new_id}
@@ -1692,7 +1717,7 @@ class ChatStore:
                 for c in kept
                 if c.get("draftId") != card.get("draftId")
             ]
-            meta["suggestedOrders"] = [*kept, card]
+            meta[CARDS_KEY] = [*kept, card]
             state.execute(
                 "UPDATE assistant_messages SET meta_json = ? WHERE id = ?", [_j(meta), message_id]
             )
@@ -1759,12 +1784,10 @@ class ChatStore:
             if not row:
                 return
             meta = dict(json.loads(row[0]["meta_json"] or "{}"))
-            cards = meta.get("suggestedOrders")
+            cards = meta.get(CARDS_KEY)
             if not isinstance(cards, list):
                 return
-            meta["suggestedOrders"] = [
-                {**c, **extra} if c.get("draftId") == draft_id else c for c in cards
-            ]
+            meta[CARDS_KEY] = [{**c, **extra} if c.get("draftId") == draft_id else c for c in cards]
             state.execute(
                 "UPDATE assistant_messages SET meta_json = ? WHERE id = ?", [_j(meta), message_id]
             )
