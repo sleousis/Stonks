@@ -15,8 +15,8 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Sequence
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterator, Sequence
+from contextlib import AbstractAsyncContextManager, asynccontextmanager, contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -110,6 +110,7 @@ from stonks.assistant.chat_loop import (
     TurnState,
 )
 from stonks.assistant.chat_store import (
+    CARDS_KEY,
     ChatStore,
     ConversationNotFound,
     ConversationRow,
@@ -119,7 +120,7 @@ from stonks.assistant.chat_store import (
     now_iso,
     path_to,
 )
-from stonks.assistant.context import effective_context, summary_due
+from stonks.assistant.context import effective_context, prompt_budget, summary_due
 from stonks.assistant.eval_gate import eval_status, load_baseline
 from stonks.assistant.events import ChatEvent
 from stonks.assistant.model import ChatModel
@@ -134,8 +135,9 @@ from stonks.assistant.privacy import arguments_hash
 from stonks.assistant.prompt import PROMPT_VERSION
 from stonks.assistant.ready_notice import ReadyNotices
 from stonks.assistant.runtime.eventlog import EventLog
+from stonks.assistant.runtime.recovery import close_turn
 from stonks.assistant.runtime.runner import AssistantRuntime, TurnPlan
-from stonks.assistant.runtime.scheduler import Priority
+from stonks.assistant.runtime.scheduler import Priority, place_from_outside
 from stonks.assistant.settings import AssistantConfig, loaded_placement, slow_mode
 from stonks.assistant.tools import ToolBridge, ToolOutcome
 from stonks.auth.policy import Permission, require
@@ -286,7 +288,7 @@ class AssistantChatService(
             builder=self._build_turn,
             finisher=self._finished,
             on_idle=self._dispatch,
-            on_sweep=self.purge_temporary,
+            on_sweep=self._on_sweep,
             pause_data=self.pause_data,
         )
         self.runtime.gate = self._model_gate
@@ -294,6 +296,8 @@ class AssistantChatService(
         self.runtime.session_alive = lambda plan: self._may_run(
             plan.owner_id, plan.extra.get("principal")
         )
+        if legacy is not None:
+            self.runtime.runs_elsewhere = lambda turn: legacy.has_open_turn(turn.conversation_id)
         #: Set by ``Services.create``: the ASGI app the tools call in process.
         self.app_getter: Callable[[], Any] = lambda: None
         #: Set by ``Services.create``: a draft's pre-trade risk result for its
@@ -329,11 +333,7 @@ class AssistantChatService(
 
     @property
     def config(self) -> AssistantConfig:
-        cfg = self._ctx.settings.assistant
-        chosen = self.chosen_model()
-        return (
-            cfg.model_copy(update={"model": chosen}) if chosen and chosen != cfg.model_name else cfg
-        )
+        return self._ctx.settings.assistant
 
     def _check_file_count(self, ids: Sequence[str]) -> None:
         """``[assistant.attachments] max_files`` per message, on the server too (CHAT-ATT-5)."""
@@ -360,6 +360,10 @@ class AssistantChatService(
         and check the model server's version (CHAT-PERF-7) and loaded
         context (CHAT-MEM-1) and build the tool list (CHAT-MCP-6) beside it:
         none of them holds the start."""
+        try:
+            self.adopt_stored_choice()
+        except Exception as exc:  # tried again at the next start
+            _log.warning("assistant.stored_model_not_moved", error=type(exc).__name__)
         async with self.runtime.serve(), self.accept_continues(), anyio.create_task_group() as tg:
             tg.start_soon(self.check_server_version)
             for follow in self.followers:
@@ -960,10 +964,18 @@ class AssistantChatService(
         offset: int,
     ) -> Page[ConversationView]:
         require(principal, Permission.READ)
-        rows, total = self.store.list(
-            principal.user_id, q=q, archived=archived, deleted=deleted, limit=limit, offset=offset
-        )
-        return Page(items=[self._view(r) for r in rows], total=total, limit=limit, offset=offset)
+        # each row takes a few small reads: all on one connection
+        with self._ctx.one_state():
+            rows, total = self.store.list(
+                principal.user_id,
+                q=q,
+                archived=archived,
+                deleted=deleted,
+                limit=limit,
+                offset=offset,
+            )
+            views = [self._view(r) for r in rows]
+        return Page(items=views, total=total, limit=limit, offset=offset)
 
     def create(self, principal: Principal, body: ConversationCreate) -> ConversationView:
         require(principal, Permission.READ)
@@ -1212,7 +1224,7 @@ class AssistantChatService(
     def _live_cards(self, views: list[MessageView]) -> list[MessageView]:
         """CHAT-MKT-10: suggested-order cards say they wait for today's
         trading run only while one writes (one read per page)."""
-        if not any("suggestedOrders" in v.meta for v in views):
+        if not any(CARDS_KEY in v.meta for v in views):
             return views
         from stonks.app.order_drafts import tick_running
 
@@ -1703,55 +1715,77 @@ class AssistantChatService(
     ) -> tuple[MessageRow, str]:
         """``model`` in ``extra`` runs this one turn on another model."""
         owner = principal.user_id
-        turn_id = self.store.start_turn(
-            conv.id,
-            owner,
-            kind=kind,
-            user_message_id=None,
-            model=self.config_for(conv, extra.get("model")).model_name,
-            prompt_version=PROMPT_VERSION,
-            thinking=conv.thinking,
-            catalog_version=catalog_version(),
-            **self._turn_versions(owner, conv),
-        )
-        mid = self.store.add_message(
-            conv.id,
-            "user",
-            text,
-            parent_id=parent_id,
-            turn_id=turn_id,
-            client_message_id=client_message_id,
-            attachments=attachment_ids,
-            context_refs=refs,
-        )
-        with self._ctx.state() as state:
-            state.execute(
-                "UPDATE assistant_turns SET user_message_id = ? WHERE id = ?", [mid, turn_id]
+        model = self.config_for(conv, extra.get("model")).model_name
+        recorded = self._turn_versions(owner, conv)
+        catalog = catalog_version()  # may build the tool list: before the write lock
+        title = "" if conv.title else fallback_title(text)
+        # All or nothing: a turn row without its message, or the other way
+        # round, would hold every chat of this person.
+        with self._ctx.one_state(), self._ctx.state() as state, state.transaction():
+            turn_id = self.store.start_turn(
+                conv.id,
+                owner,
+                kind=kind,
+                user_message_id=None,
+                model=model,
+                prompt_version=PROMPT_VERSION,
+                thinking=conv.thinking,
+                catalog_version=catalog,
+                **recorded,
             )
-        if not conv.title:
-            title = fallback_title(text)
-            self.store.update(conv.id, title=title, title_source="fallback")
-            self.events.append(conv.id, ChatEvent("conversation", {"title": title}))
-        message = self.store.message(mid)
+            mid = self.store.add_message(
+                conv.id,
+                "user",
+                text,
+                parent_id=parent_id,
+                turn_id=turn_id,
+                client_message_id=client_message_id,
+                attachments=attachment_ids,
+                context_refs=refs,
+            )
+            self.store.link_user_message(turn_id, mid)
+            if title:
+                self.store.update(conv.id, title=title, title_source="fallback")
+            message = self.store.message(mid)
         assert message is not None
-        self.events.append(
-            conv.id,
-            ChatEvent(
-                "user_message",
-                {
-                    "messageId": mid,
-                    "clientMessageId": client_message_id,
-                    "parentId": parent_id,
-                    "text": text,
-                    "attachmentIds": list(attachment_ids),
-                    "createdAt": _now_ms(),
-                },
-            ),
-        )
-        if extra.get("model"):
-            self._turn_models[conv.id] = (turn_id, extra["model"])
-        self._launch(principal, conv.id, turn_id, kind, mid, mid, **extra)
+        with self._or_undone(turn_id, conv.active_leaf_id):
+            if title:
+                self.events.append(conv.id, ChatEvent("conversation", {"title": title}))
+            self.events.append(
+                conv.id,
+                ChatEvent(
+                    "user_message",
+                    {
+                        "messageId": mid,
+                        "clientMessageId": client_message_id,
+                        "parentId": parent_id,
+                        "text": text,
+                        "attachmentIds": list(attachment_ids),
+                        "createdAt": _now_ms(),
+                    },
+                ),
+            )
+            if extra.get("model"):
+                self._turn_models[conv.id] = (turn_id, extra["model"])
+            self._launch(principal, conv.id, turn_id, kind, mid, mid, **extra)
         return message, turn_id
+
+    @contextmanager
+    def _or_undone(self, turn_id: str, leaf_id: int | None) -> Iterator[None]:
+        """The rest of a start, once its row is stored. When it fails the row
+        is closed and its messages go, so nothing waits for a turn that never
+        runs. If even that fails, the sweep closes the row."""
+        try:
+            yield
+        except BaseException:
+            for conversation_id, (asked, _model) in list(self._turn_models.items()):
+                if asked == turn_id:
+                    del self._turn_models[conversation_id]
+            try:
+                self.store.undo_start(turn_id, leaf_id)
+            except Exception as exc:
+                _log.error("assistant.undo_start_failed", turn_id=turn_id, error=str(exc))
+            raise
 
     def _launch(
         self,
@@ -1838,22 +1872,23 @@ class AssistantChatService(
                 code="busy",
                 status=409,
             ) from None
-        if kind in COUNTED_KINDS:
-            quotas.record(principal.user_id, MESSAGE_QUOTA)
-        if extra.get("model"):
-            self._turn_models[conv.id] = (turn_id, extra["model"])
-        else:
-            self._turn_models.pop(conv.id, None)
-        self._launch(
-            principal,
-            conv.id,
-            turn_id,
-            kind,
-            user_message_id,
-            parent_id,
-            parent_turn_id=parent_turn_id,
-            **extra,
-        )
+        with self._or_undone(turn_id, conv.active_leaf_id):
+            if kind in COUNTED_KINDS:
+                quotas.record(principal.user_id, MESSAGE_QUOTA)
+            if extra.get("model"):
+                self._turn_models[conv.id] = (turn_id, extra["model"])
+            else:
+                self._turn_models.pop(conv.id, None)
+            self._launch(
+                principal,
+                conv.id,
+                turn_id,
+                kind,
+                user_message_id,
+                parent_id,
+                parent_turn_id=parent_turn_id,
+                **extra,
+            )
         return TurnAccepted(turn=TurnRefView(id=turn_id, kind=kind, status="running"))
 
     # ---- the turn worker --------------------------------------------------------------
@@ -2157,8 +2192,14 @@ class AssistantChatService(
             plan.turn_id, (self.config.num_ctx, self.config.max_tokens, None)
         )
         if ending == "answered" and summary_due(state.last_prompt_tokens, window, reserve):
-            # CHAT-MEM-6: past 70% of the budget the older half is summarised
-            self._spawn_summary(plan.owner_id, plan.conversation_id, auto=True)
+            # CHAT-MEM-6: past 70% of the budget the older half is summarised,
+            # when that frees at least a tenth of it
+            self._spawn_summary(
+                plan.owner_id,
+                plan.conversation_id,
+                auto=True,
+                min_tokens=prompt_budget(window, reserve) // 10,
+            )
         mid = state.text_message_id or state.step_message_id
         if mid is None:
             return
@@ -2331,6 +2372,22 @@ class AssistantChatService(
         self.store.set_queue_state(item.id, "done")
         self.runtime.emit_queue(conv.id)
 
+    def research_place(self, limit: float) -> AbstractAsyncContextManager[None]:
+        """A place behind people for one model call of the research loop."""
+        return place_from_outside(self.runtime.scheduler, self._loop, "research", limit=limit)
+
+    def _on_sweep(self) -> None:
+        """With every sweep of the runtime: erase idle temporary chats
+        (CHAT-PRIV-9), and start a message that waits while nothing of its
+        person runs. After a restart that is only for people who were back
+        since: until then nothing starts by itself."""
+        try:
+            self.purge_temporary()
+        finally:
+            for owner_id in self.store.waiting_owners():
+                if owner_id in self._principals:
+                    self.person_is_free(owner_id)
+
     # ---- versions and branches ---------------------------------------------------------
 
     def branch_impact(
@@ -2486,6 +2543,9 @@ class AssistantChatService(
         return None
 
     def branch_to_new(self, principal: Principal, message_id: int) -> ConversationView:
+        """The chat up to a message, as a new chat. A suggested order stays
+        with the chat it was made in: a copy of its card would never hear
+        that the order was approved, rejected or ran out."""
         message = self.store.message(message_id)
         if message is None:
             raise ChatError("No such message.", code="not_found", status=404)
@@ -2496,31 +2556,33 @@ class AssistantChatService(
             path = self.store.path(conv.id, message_id)
             ids = [m.id for m in path]
         copy = path[: ids.index(message_id) + 1]
-        new = self.store.create(
-            principal.user_id,
-            (conv.title or "New chat")[:70] + " (branch)",
-            research_only=conv.research_only,
-            skill_id=conv.skill_id,
-            portfolio_id=conv.portfolio_id,
-            thinking=conv.thinking,
-            source=(conv.id, message_id),
-            temporary=conv.temporary,
-        )
-        parent: int | None = None
-        for m in copy:
-            parent = self.store.add_message(
-                new.id,
-                m.role,
-                m.content,
-                parent_id=parent,
-                status="complete" if m.status == "streaming" else m.status,
-                tool_calls=m.tool_calls,
-                tool_call_id=m.tool_call_id,
-                tool_name=m.tool_name,
-                attachments=m.attachments,
-                context_refs=m.context_refs,
-                meta={k: v for k, v in m.meta.items() if k != "suggestedOrder"},
+        # the whole copy or none of it
+        with self._ctx.one_state(), self._ctx.state() as state, state.transaction():
+            new = self.store.create(
+                principal.user_id,
+                (conv.title or "New chat")[:70] + " (branch)",
+                research_only=conv.research_only,
+                skill_id=conv.skill_id,
+                portfolio_id=conv.portfolio_id,
+                thinking=conv.thinking,
+                source=(conv.id, message_id),
+                temporary=conv.temporary,
             )
+            parent: int | None = None
+            for m in copy:
+                parent = self.store.add_message(
+                    new.id,
+                    m.role,
+                    m.content,
+                    parent_id=parent,
+                    status="complete" if m.status == "streaming" else m.status,
+                    tool_calls=m.tool_calls,
+                    tool_call_id=m.tool_call_id,
+                    tool_name=m.tool_name,
+                    attachments=m.attachments,
+                    context_refs=m.context_refs,
+                    meta={k: v for k, v in m.meta.items() if k != CARDS_KEY},
+                )
         return self._view(self.store.get(principal.user_id, new.id))
 
     def feedback(self, principal: Principal, message_id: int, body: FeedbackSet) -> MessageView:
@@ -2666,9 +2728,15 @@ class AssistantChatService(
         if turn.status != "running":
             return TurnStopView(turn_id=turn_id, stopping=False)
         stopped = await self.runtime.stop(turn_id, wait=False)
-        if not stopped and self.store.turn(turn_id) is not None:
-            # a row left running without a task (it cannot run): close it
-            self.store.finish_turn(turn_id, status="stopped", outcome="stopped")
+        left = self.store.turn(turn_id)
+        if not stopped and left is not None and left.status == "running":
+            # a row left running without a task (it cannot run): close it, and
+            # nothing else would start the person's next message
+            close_turn(self.store, self.events, left, ending="stopped")
+            if self.store.queued(turn.conversation_id):
+                self.store.set_hold(turn.conversation_id, "stopped")
+                self.runtime.emit_queue(turn.conversation_id)
+            self.person_is_free(turn.owner_id)
         return TurnStopView(turn_id=turn_id, stopping=True)
 
     def follow_up(
@@ -2900,9 +2968,10 @@ class AssistantChatService(
             loop = asyncio.get_running_loop()
         except RuntimeError:
             return
-        loop.call_later(seconds, self._dispatch_safely, owner_id)
+        loop.call_later(seconds, self.person_is_free, owner_id)
 
-    def _dispatch_safely(self, owner_id: str) -> None:
+    def person_is_free(self, owner_id: str) -> None:
+        """Start the person's next message if nothing of theirs runs."""
         try:
             self._dispatch(owner_id)
         except Exception as exc:
@@ -2982,6 +3051,7 @@ class AssistantChatService(
         upto_message_id: int | None = None,
         note: str | None = None,
         auto: bool = False,
+        min_tokens: int | None = None,
     ) -> None:
         """The summary job (lowest priority but titles). An automatic one
         starts only when no other runs for the chat. Its notice carries the
@@ -2999,7 +3069,8 @@ class AssistantChatService(
 
             try:
                 conv = self.store.conversation(conversation_id)
-                model = await self._model(False, self.side_config(conv))
+                cfg = self.side_config(conv)
+                model = await self._model(False, cfg)
                 result = await summaries.summarize(
                     self.store,
                     model,
@@ -3008,6 +3079,8 @@ class AssistantChatService(
                     from_message_id=from_message_id,
                     upto_message_id=upto_message_id,
                     note=note,
+                    context_tokens=cfg.num_ctx,
+                    min_tokens=min_tokens,
                 )
             finally:
                 self._summarizing.discard(conversation_id)

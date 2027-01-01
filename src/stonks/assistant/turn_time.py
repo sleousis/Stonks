@@ -23,6 +23,8 @@ class TurnTime:
         self._answer = min(answer_seconds, seconds * ANSWER_SHARE)
         self._clock = clock
         self._ends: float | None = None
+        self._began = clock()
+        self._waited = 0.0
 
     def start(self) -> None:
         """The model's first sign of life: the deadline runs from here."""
@@ -32,8 +34,13 @@ class TurnTime:
     def exclude(self, seconds: float) -> None:
         """Time that is not the turn's own: a wait for the model behind
         somebody else's answer, or for it to load."""
+        self._waited += max(0.0, seconds)
         if self._ends is not None:
             self._ends += max(0.0, seconds)
+
+    def worked(self) -> float:
+        """Seconds since the turn began, without the excluded waits."""
+        return self._clock() - self._began - self._waited
 
     def left(self) -> float | None:
         """Seconds to the deadline; None before the first token."""

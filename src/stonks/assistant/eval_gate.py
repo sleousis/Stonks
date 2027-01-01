@@ -11,6 +11,7 @@ cases scores higher without the model being better.
 from __future__ import annotations
 
 import json
+from collections.abc import Collection
 from pathlib import Path
 from typing import Any
 
@@ -66,16 +67,31 @@ def worse(mine: dict[str, Any], ref: dict[str, Any]) -> str | None:
     return f"left out these cases: {', '.join(gone)}" if gone else None
 
 
+def part_run(entry: dict[str, Any], suite: Collection[str]) -> str | None:
+    """Why ``entry`` is not a run of today's whole eval set, or None. A few
+    easy cases score high and say nothing about the rest."""
+    names = entry.get("case_names")
+    if not names:
+        return "has an eval that does not name its cases"
+    gone = sorted(set(suite) - set(names))
+    if not gone:
+        return None
+    more = f" and {len(gone) - 3} more" if len(gone) > 3 else ""
+    return f"has an eval without these cases: {', '.join(gone[:3])}{more}"
+
+
 def newly_failing(mine: dict[str, Any], ref: dict[str, Any]) -> list[str]:
     """The cases that passed in ``ref`` and fail in ``mine``."""
     passed = set(ref.get("case_names") or ()) - set(ref.get("failed") or {})
     return sorted(passed & set(mine.get("failed") or {}))
 
 
-def eval_candidates(entries: list[dict[str, Any]], current: str) -> list[dict[str, Any]]:
+def eval_candidates(
+    entries: list[dict[str, Any]], current: str, suite: Collection[str] = ()
+) -> list[dict[str, Any]]:
     """Every model with a recorded eval, best first (CHAT-OBS-8): its latest
     entry, and whether it passes, that is no worse than the current default's
-    latest entry. Among the passing ones the first is the one to
+    latest entry and ran every case of ``suite``. Among the passing ones the first is the one to
     pick: the highest pass rate, then tool-call validity."""
     by_model: dict[str, list[dict[str, Any]]] = {}
     for e in entries:
@@ -94,7 +110,8 @@ def eval_candidates(entries: list[dict[str, Any]], current: str) -> list[dict[st
                 "tool_call_validity": float(last.get("tool_call_validity", 0)),
                 "run_at": str(last.get("run_at", "")),
                 "digest": last.get("digest"),
-                "passes": ref is None or worse(last, ref) is None,
+                "passes": (ref is None or worse(last, ref) is None)
+                and (not suite or part_run(last, suite) is None),
                 "current": model == current,
             }
         )
@@ -102,16 +119,23 @@ def eval_candidates(entries: list[dict[str, Any]], current: str) -> list[dict[st
     return out
 
 
-def baseline_allows(entries: list[dict[str, Any]], model: str, previous: str) -> str | None:
+def baseline_allows(
+    entries: list[dict[str, Any]], model: str, previous: str, suite: Collection[str] = ()
+) -> str | None:
     """None when ``model`` may become the default, else why not (CHAT-OBS-8):
     it needs an eval entry whose rates are not lower than the current one's
-    and that left out none of its cases, and no other passing model may have a
+    and that left out none of its cases, nor any case of ``suite`` (today's
+    set, so a first result counts only when it is whole), and no other passing model may have a
     higher pass rate."""
-    mine = [e for e in entries if e.get("model") == model]
+    # the scripted model checks the safety code, never a real model
+    mine = [e for e in entries if e.get("model") == model and e.get("source") != "fake"]
     if not mine:
         return f"No eval is recorded for {model}. Run: stonks assistant eval --base-url URL --model {model} --record"
     best = latest(mine)
     assert best is not None
+    part = part_run(best, suite) if suite else None
+    if part is not None:
+        return f"{model} {part}. Run the whole set again: stonks assistant eval --model {model} --record"
     ref = latest([e for e in entries if e.get("model") == previous])
     if ref is not None:
         why = worse(best, ref)
@@ -119,7 +143,7 @@ def baseline_allows(entries: list[dict[str, Any]], model: str, previous: str) ->
             return f"{model} {why} (compared with {previous})."
     rivals = [
         c
-        for c in eval_candidates(entries, previous)
+        for c in eval_candidates(entries, previous, suite)
         if c["passes"] and c["model"] != model and c["pass_rate"] > float(best.get("pass_rate", 0))
     ]
     if rivals:

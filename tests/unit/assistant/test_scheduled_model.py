@@ -3,19 +3,29 @@ a scheduled task does not start a switch it does not need (CHAT-MODEL-28)."""
 
 from __future__ import annotations
 
+import asyncio
 from datetime import date
 from pathlib import Path
+from threading import Event
 from types import SimpleNamespace
 from typing import Any, cast
 
+import anyio
+import anyio.to_thread
+import pytest
+
 from stonks.app.assistant import AssistantService, SlotBoundModel
 from stonks.assistant.briefings import BriefingSettings
+from stonks.assistant.errors import ModelUnavailable
 from stonks.assistant.fake import FakeChatModel
 from stonks.assistant.fake_ollama import GEMMA, QWEN
 from stonks.assistant.model import ChatModel
+from stonks.assistant.runtime.scheduler import ModelScheduler, place_from_outside
 from stonks.assistant.settings import AssistantConfig, AssistantModelSpec
 from stonks.assistant.slot import ModelSlot
 from stonks.store.state import SqliteState
+
+from .chat_support import until
 
 
 class _Slot:
@@ -98,3 +108,104 @@ def test_the_briefing_config_names_the_loaded_model(tmp_path: Path) -> None:
     service, _ = _service(tmp_path, QWEN)
     assert service.scheduled_config(service.config, use_loaded=True).model_name == QWEN
     assert service.scheduled_config(service.config, use_loaded=False).model_name == GEMMA
+
+
+# ---- one line for every model call -----------------------------------------------------------
+
+
+class _Ticket:
+    status = "granted"
+    done = True
+    error = error_code = None
+
+    def drain(self) -> list[Any]:
+        return []
+
+    def release(self) -> None: ...
+
+    def cancel(self) -> None: ...
+
+
+class _FreeSlot(_Slot):
+    def request_turn(self, model: str, **_: Any) -> _Ticket:
+        return _Ticket()
+
+
+async def _all(model: ChatModel) -> str:
+    parts: list[str] = []
+    async for chunk in model.stream([], [], max_tokens=10, temperature=0.0):
+        if isinstance(chunk, str):
+            parts.append(chunk)
+    return "".join(parts)
+
+
+def test_a_research_call_waits_behind_a_person_and_holds_up_the_next_one(tmp_path: Path) -> None:
+    """The model server answers one call at a time. A research call from its
+    job's thread takes a place in the chat's own line: after the person who
+    talks now, and before a person who writes meanwhile, who sees the wait."""
+    service, _ = _service(tmp_path, GEMMA)
+    service.slot = cast(ModelSlot, _FreeSlot(GEMMA))
+    scheduler = ModelScheduler()
+    order: list[str] = []
+
+    async def go() -> None:
+        loop = asyncio.get_running_loop()
+        service.scheduled_place = lambda limit: place_from_outside(
+            scheduler, loop, "research", limit=limit
+        )
+        model = service.scheduled_model_factory(service.config)
+        inner = cast(Any, model)._inner
+        answering = Event()
+        real = inner.stream
+
+        async def slow(*args: Any, **kwargs: Any):
+            order.append("research")
+            await until(answering.is_set)
+            async for chunk in real(*args, **kwargs):
+                yield chunk
+
+        inner.stream = slow
+        async with anyio.create_task_group() as tg:
+            async with scheduler.slot("interactive"):
+                tg.start_soon(anyio.to_thread.run_sync, lambda: anyio.run(_all, model))
+                await until(lambda: scheduler.depth)
+                order.append("person")
+            await until(lambda: "research" in order)
+            places: list[int] = []
+
+            async def next_person() -> None:
+                async with scheduler.slot("interactive", on_position=places.append):
+                    order.append("next person")
+
+            tg.start_soon(next_person)
+            await until(lambda: places)
+            assert places == [1]
+            answering.set()
+
+    anyio.run(go)
+    assert order == ["person", "research", "next person"]
+
+
+def test_a_research_call_that_waits_too_long_says_so_and_leaves_the_line() -> None:
+    scheduler = ModelScheduler()
+
+    async def go() -> None:
+        loop = asyncio.get_running_loop()
+        async with scheduler.slot("interactive"):
+            with pytest.raises(ModelUnavailable):
+                async with place_from_outside(scheduler, loop, "research", limit=0.2):
+                    raise AssertionError("it never got a place")
+            await anyio.sleep(0.05)
+            assert scheduler.depth == 0
+        async with scheduler.slot("interactive"):
+            pass
+
+    anyio.run(go)
+
+
+def test_without_a_running_server_a_research_call_needs_no_line() -> None:
+    async def go() -> bool:
+        async with place_from_outside(ModelScheduler(), None, "research", limit=0.1):
+            return True
+
+    assert anyio.run(go)

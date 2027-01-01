@@ -10,6 +10,7 @@ it changes; a cancelled waiter (Stop) leaves the line at once.
 
 from __future__ import annotations
 
+import asyncio
 import itertools
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -18,6 +19,7 @@ from typing import Literal
 
 import anyio
 
+from stonks.assistant.errors import ModelUnavailable
 from stonks.logging import get_logger
 
 _log = get_logger(__name__)
@@ -35,6 +37,8 @@ RANK: dict[str, int] = {
 
 #: Called with the number of calls ahead of this one.
 PositionCallback = Callable[[int], None]
+#: How often a call on another event loop looks whether its place came.
+_POLL_SECONDS = 0.1
 
 
 @dataclass(order=True)
@@ -145,3 +149,39 @@ class ModelScheduler:
                     waiter.on_position(ahead)
                 except Exception as exc:
                     _log.warning("assistant.queue_position_failed", error=str(exc))
+
+
+@asynccontextmanager
+async def place_from_outside(
+    scheduler: ModelScheduler,
+    loop: asyncio.AbstractEventLoop | None,
+    priority: Priority,
+    *,
+    limit: float,
+) -> AsyncIterator[None]:
+    """A place in the line for a call that runs on another event loop (the
+    research loop runs in a job's thread). The line belongs to the server's
+    ``loop``, so a task there waits and holds the place, and ending the task
+    gives it back. Without a server loop nobody else asks the model, so there
+    is no line. :class:`ModelUnavailable` after ``limit`` seconds."""
+    if loop is None or loop.is_closed():
+        yield
+        return
+    granted = False
+
+    async def hold() -> None:
+        nonlocal granted
+        async with scheduler.slot(priority):
+            granted = True
+            await asyncio.Event().wait()
+
+    task = asyncio.run_coroutine_threadsafe(hold(), loop)
+    try:
+        with anyio.move_on_after(limit):
+            while not granted and not task.done():  # noqa: ASYNC110 - another loop's news
+                await anyio.sleep(_POLL_SECONDS)
+        if not granted:
+            raise ModelUnavailable("wait_timeout", "Its turn did not come in time")
+        yield
+    finally:
+        task.cancel()
