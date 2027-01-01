@@ -43,6 +43,8 @@ import { type JobHandle, JobsService, isTerminal } from '../../core/jobs/jobs.se
 import { formatPercent } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { keeping } from '../../shared/keep-resource';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { TrialsTable } from '../../shared/lab-results/trials-table';
 import { GuardedSection } from '../../shared/ui/guarded-section';
@@ -76,6 +78,7 @@ import { LiveProgress } from '../../shared/ui/live-progress';
 import { PROGRESS_WORDS, cancelLabel } from '../../shared/progress-words';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { holdUnsavedWork } from '../../core/pwa/unsaved-work.service';
 
 /** The run types the forms on this screen start. */
 export type FormKind = 'backtest' | 'lab_run';
@@ -174,6 +177,7 @@ export function canCancel(kind: string, status: string | null | undefined): bool
   selector: 'app-lab-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RefreshNote,
     GuardedSection,
     TranslatePipe,
     ColumnsPicker,
@@ -369,17 +373,19 @@ export class LabPage {
   });
 
   // History ---------------------------------------------------------------
-  protected readonly history = resource({
-    loader: async () => {
-      const pages = await Promise.all(
-        LAB_KINDS.map((kind) => this.jobsApi.list({ kind, limit: HISTORY_SIZE })),
-      );
-      return pages
-        .flatMap((p) => p.items)
-        .sort((a, b) => b.created_at.localeCompare(a.created_at))
-        .slice(0, HISTORY_SIZE);
-    },
-  });
+  protected readonly history = keeping(
+    resource({
+      loader: async () => {
+        const pages = await Promise.all(
+          LAB_KINDS.map((kind) => this.jobsApi.list({ kind, limit: HISTORY_SIZE })),
+        );
+        return pages
+          .flatMap((p) => p.items)
+          .sort((a, b) => b.created_at.localeCompare(a.created_at))
+          .slice(0, HISTORY_SIZE);
+      },
+    }),
+  );
   /** Recent runs refresh themselves each minute while the tab is visible (F119). */
   protected readonly historyRefresh = autoRefresh(() => [this.history]);
 
@@ -412,6 +418,8 @@ export class LabPage {
 
   // Current job and result -------------------------------------------------
   protected readonly starting = signal(false);
+  /** Something was typed or picked in a form since the last run it started. */
+  protected readonly formTyped = signal(false);
   protected readonly followed = signal<Followed | null>(null);
   protected readonly shown = signal<Shown | null>(null);
   /** What a stopped lab run left behind; null for any other job. */
@@ -558,6 +566,10 @@ export class LabPage {
       msg('Fetching the missing prices, then testing {label}.'),
       request,
     );
+  }
+
+  constructor() {
+    holdUnsavedWork(() => this.formTyped());
   }
 
   protected selectMode(mode: FormKind, focus = false): void {
@@ -781,6 +793,7 @@ export class LabPage {
       this.starting.set(false);
     }
     this.refused.set(null);
+    this.formTyped.set(false);
     this.toasts.success(t(verb, { label }));
     if (kind === 'lab_run') rememberRun(request as LabRunRequest);
     this.history.reload();

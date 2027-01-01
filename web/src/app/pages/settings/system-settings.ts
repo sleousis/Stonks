@@ -24,7 +24,8 @@ import { jobLabel } from '../../core/schedule/job-labels';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { StatusPill } from '../../shared/ui/status-pill';
 import { SettingsDraft } from './settings-draft';
-import { warnBeforeUnload } from '../../core/router/unsaved-changes';
+import { REASON_MIN, reasonLongEnough } from '../../core/confirm/reason';
+import { holdUnsavedWork } from '../../core/pwa/unsaved-work.service';
 
 /** A field's value as the input holds it: text for numbers and lists, a flag for switches. */
 type Raw = string | boolean;
@@ -32,9 +33,6 @@ type Raw = string | boolean;
 /** How a setting is edited, read from its key, value, default and choices. */
 export type SettingKind =
   'bool' | 'number' | 'percent' | 'choice' | 'multi' | 'list' | 'pairs' | 'json' | 'text';
-
-/** The shortest reason the audit log accepts. */
-export const MIN_REASON = 5;
 
 /**
  * The groups in the order the form shows them, with their headings. When a
@@ -388,7 +386,6 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
   selector: 'app-system-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ErrorState, LoadingState, NgTemplateOutlet, StatusPill, TranslatePipe],
-  host: { '(window:beforeunload)': 'warnOnLeave($event)' },
   template: `
     <section class="page-section" aria-labelledby="ops-settings-title">
       <div class="section-head">
@@ -1092,8 +1089,8 @@ export class SystemSettings {
   });
   protected readonly reasonError = computed(() => {
     if (!this.submitted()) return null;
-    return this.reason().trim().length < MIN_REASON
-      ? t('Say why in a few words (at least {min} characters).', { min: MIN_REASON })
+    return !reasonLongEnough(this.reason())
+      ? t('Say why in a few words (at least {min} characters).', { min: REASON_MIN })
       : null;
   });
 
@@ -1175,13 +1172,10 @@ export class SystemSettings {
 
   constructor() {
     // Unsaved edits hold the leave guard (F91); leaving the page clears it.
+    // The browser asks before a reload or close drops unsaved edits (F91).
+    holdUnsavedWork(() => this.changedCount() > 0);
     effect(() => this.draft.dirty.set(this.changedCount() > 0));
     inject(DestroyRef).onDestroy(() => this.draft.dirty.set(false));
-  }
-
-  /** The browser asks before a reload or close drops unsaved edits (F91). */
-  protected warnOnLeave(event: BeforeUnloadEvent): void {
-    warnBeforeUnload(event, this.changedCount() > 0);
   }
 
   /**

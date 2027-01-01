@@ -6,6 +6,8 @@ import { formatAgo, formatDateTime } from '../../core/format/format';
 import { t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { keeping } from '../../shared/keep-resource';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { AdminDetail } from '../../shared/ui/admin-detail';
 import { ErrorState } from '../../shared/ui/states';
 import { StatusPill, type PillTone } from '../../shared/ui/status-pill';
@@ -49,7 +51,7 @@ export function notableItems(c: PriceCheckView): PriceCheckItemView[] {
 @Component({
   selector: 'app-price-check-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TickerName, AdminDetail, StatusPill, ErrorState, TranslatePipe],
+  imports: [RefreshNote, TickerName, AdminDetail, StatusPill, ErrorState, TranslatePipe],
   template: `
     @if (check.error(); as err) {
       <section class="panel" aria-labelledby="price-check-title">
@@ -72,6 +74,9 @@ export function notableItems(c: PriceCheckView): PriceCheckItemView[] {
             [tone]="state(c).tone"
           />
         </div>
+        @if (auto.stale()) {
+          <app-refresh-note [at]="auto.updatedAt()" (retry)="auto.refresh()" />
+        }
         <div class="body">
           <p class="muted num-text">
             {{
@@ -151,8 +156,8 @@ export function notableItems(c: PriceCheckView): PriceCheckItemView[] {
 export class PriceCheckPanel {
   private readonly health = inject(HealthService);
 
-  protected readonly check = resource({ loader: () => this.health.priceCheck() });
-  private readonly auto = autoRefresh(() => [this.check]);
+  protected readonly check = keeping(resource({ loader: () => this.health.priceCheck() }));
+  protected readonly auto = autoRefresh(() => [this.check]);
 
   protected readonly items = computed(() => {
     const c = this.check.hasValue() ? this.check.value() : null;

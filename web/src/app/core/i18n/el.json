@@ -9015,7 +9015,6 @@
   "{n} lines, newest first. The app started at {since}.": "{n} γραμμές, με τα νεότερα πρώτα. Η εφαρμογή ξεκίνησε στις {since}.",
   "Filter the log": "Φιλτράρισμα του αρχείου καταγραφής",
   "Could not load the log": "Δεν φορτώθηκε το αρχείο καταγραφής",
-  "The log did not reload. These lines are from the last time it did.": "Το αρχείο καταγραφής δεν ανανεώθηκε. Αυτές οι γραμμές είναι από την τελευταία επιτυχημένη φόρτωση.",
   "No lines match": "Καμία γραμμή δεν ταιριάζει",
   "Try another level or id. The log starts again when the app restarts.": "Δοκιμάστε άλλο επίπεδο ή αναγνωριστικό. Το αρχείο καταγραφής ξεκινά από την αρχή σε κάθε επανεκκίνηση της εφαρμογής.",
   "No log lines yet": "Δεν υπάρχουν ακόμη γραμμές καταγραφής",

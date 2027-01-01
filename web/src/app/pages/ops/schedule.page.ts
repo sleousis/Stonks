@@ -48,6 +48,8 @@ import { DeputyPracticeCard } from './deputy-practice-card';
 import { KeyLocationsCard } from './key-locations-card';
 import { shortWhen } from './schedule-when';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
+import { keeping } from '../../shared/keep-resource';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { JobProgress, JobResult } from '../../shared/ui/job-progress';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -252,6 +254,7 @@ export function passedRun(jobs: readonly ScheduledJobView[], now: number): strin
   selector: 'app-schedule-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RefreshNote,
     GuardedSection,
     RouterLink,
     PageHeader,
@@ -298,14 +301,18 @@ export class SchedulePage {
   /** Moves only when a "Next run" countdown changes its text (see nextTickDelay). */
   protected readonly now = signal(this.clock.now());
 
-  protected readonly schedule = resource({
-    loader: () => this.scheduleApi.overview({ limit: RECENT_RUNS }),
-  });
+  protected readonly schedule = keeping(
+    resource({
+      loader: () => this.scheduleApi.overview({ limit: RECENT_RUNS }),
+    }),
+  );
   /** Only admins may list backups, so nobody else asks. */
-  protected readonly backups = resource({
-    params: () => (this.canBackUp() ? {} : undefined),
-    loader: () => this.ops.backups(),
-  });
+  protected readonly backups = keeping(
+    resource({
+      params: () => (this.canBackUp() ? {} : undefined),
+      loader: () => this.ops.backups(),
+    }),
+  );
   /** The broker a trading run sends to: the Run now ticket names it and stamps it. */
   protected readonly broker = resource({
     params: () => (this.canRun() ? {} : undefined),

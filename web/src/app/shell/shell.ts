@@ -1,4 +1,3 @@
-import { DOCUMENT } from '@angular/common';
 import {
   ApplicationRef,
   ChangeDetectorRef,
@@ -39,7 +38,6 @@ import { HaltStateService } from '../core/halts/halt-state.service';
 import { ActionFeedbackService } from '../core/feedback/action-feedback.service';
 import { FormFocusService } from '../core/forms/form-focus.service';
 import { FormKeeperService } from '../core/forms/form-keeper.service';
-import { isEditing } from '../core/pwa/app-update.service';
 import { ConnectivityService } from '../core/pwa/connectivity.service';
 import { OutagesService } from '../core/status/outages.service';
 import { UpdateBannerService } from '../core/status/update-banner.service';
@@ -71,6 +69,7 @@ import { WorkspaceMenu } from './workspace-menu';
 import { WorkspaceTabs } from './workspace-tabs';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { LEGAL_LINKS } from '../pages/legal/legal-links';
+import { UnsavedWorkService } from '../core/pwa/unsaved-work.service';
 
 /**
  * App frame: an ink chrome bar across the top (the brand, the workspace
@@ -250,7 +249,7 @@ export class Shell {
    * figures may be old, until the next page. The assistant keeps its own state.
    */
   private refreshAfterLoss(): void {
-    const doc = inject(DOCUMENT);
+    const work = inject(UnsavedWorkService);
     let seen = this.connectivity.restored();
     effect(() => {
       const restored = this.connectivity.restored();
@@ -258,7 +257,7 @@ export class Shell {
       seen = restored;
       untracked(() => {
         if (this.worksOffline() || this.bare()) return;
-        if (this.page()?.hasWork() || isEditing(doc) || doc.querySelector('dialog[open]')) {
+        if (this.page()?.hasWork() || work.inUse()) {
           this.staleFigures.set(true);
           return;
         }

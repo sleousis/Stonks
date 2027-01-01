@@ -110,6 +110,8 @@ export class ModelSlotStore implements ModelPort {
   private readonly _open = signal(0);
   private handle: ModelEventsHandle | null = null;
   private attempt = 0;
+  /** The open switch whose end is being read. */
+  private settling: string | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
 
@@ -142,9 +144,11 @@ export class ModelSlotStore implements ModelPort {
 
   /** Read the slot, then follow its events. Called by the page once it knows the assistant is set up. */
   async start(): Promise<void> {
-    await this.refresh();
-    void this.readAway();
+    const seen = readStored(SEEN_KEY, stringCodec, null);
+    // Listen first: a phase that comes while the slot is read is not missed.
     this.connect();
+    await this.refresh();
+    void this.readAway(seen);
   }
 
   async refresh(): Promise<void> {
@@ -160,6 +164,37 @@ export class ModelSlotStore implements ModelPort {
     // The slot lists only a running switch, so this never loops back into refresh().
     if (slot.switching && OPEN_PHASES.includes(slot.switching.status as SwitchPhase))
       this.applySwitch(toSwitch(slot.switching));
+    else void this.settle(slot);
+  }
+
+  /**
+   * The slot runs no switch while the last one known here is still open: it
+   * ended while the stream was down (CHAT-MODEL-23), or this slot was read
+   * just before a pick. The server's record of that switch decides. Without it
+   * the loaded model tells, so messages held for the switch never wait forever.
+   */
+  private async settle(slot: ModelSlotView): Promise<void> {
+    const open = this.latest();
+    if (!open || !OPEN_PHASES.includes(open.status) || this.settling === open.id) return;
+    this.settling = open.id;
+    let ended: ModelSwitch | undefined;
+    try {
+      const since = new Date((open.createdAt ?? Date.now()) - 1000).toISOString();
+      ended = (await this.api.since(since)).map(toSwitch).find((s) => s.id === open.id);
+    } catch {
+      // The loaded model tells below.
+    } finally {
+      this.settling = null;
+    }
+    // The stream said more meanwhile.
+    if (this.latest() !== open) return;
+    this.applySwitch(
+      ended ?? {
+        ...open,
+        status: slot.loaded === open.toModel ? 'ready' : 'failed',
+        finishedAt: Date.now(),
+      },
+    );
   }
 
   private applySwitch(next: ModelSwitch): void {
@@ -207,13 +242,13 @@ export class ModelSlotStore implements ModelPort {
     this.attempt += 1;
     this.timer = setTimeout(() => {
       this.timer = null;
-      // Read the switch by the state again, so a phase missed while away still shows.
-      void this.refresh().then(() => this.connect());
+      // Read the slot again as well, so a phase missed while away still shows.
+      this.connect();
+      void this.refresh();
     }, wait);
   }
 
-  private async readAway(): Promise<void> {
-    const seen = readStored(SEEN_KEY, stringCodec, null);
+  private async readAway(seen: string | null): Promise<void> {
     this.markSeen();
     if (!seen) return;
     try {

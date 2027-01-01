@@ -11,6 +11,7 @@ import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { Sheet } from '../../shared/ui/sheet';
 import { SideTag } from '../../shared/ui/side-tag';
 import { OrderRefusalPanel, type OrderRefusal, refusalOf } from './order-refusal';
+import { REASON_MAX, reasonLongEnough } from '../../core/confirm/reason';
 
 interface Open {
   order: OrderView;
@@ -91,10 +92,10 @@ interface Open {
               aria-required="true"
               class="input"
               rows="2"
-              maxlength="500"
+              [attr.maxlength]="reasonMax"
               aria-describedby="co-reason-hint"
               [value]="reason()"
-              [attr.aria-invalid]="tried() && !reason().trim() ? true : null"
+              [attr.aria-invalid]="tried() && !reasonOk() ? true : null"
               (input)="reason.set($any($event.target).value)"
             ></textarea>
             <span id="co-reason-hint" class="hint" [class.error]="tried() && !valid()">
@@ -151,17 +152,19 @@ export class OrderChangeSheet {
   protected readonly busy = signal(false);
   protected readonly tried = signal(false);
 
+  protected readonly reasonOk = computed(() => reasonLongEnough(this.reason()));
   protected readonly problem = computed(() => {
     const c = this.current();
     if (!(Number(this.quantity()) > 0)) return msg('Enter a quantity above zero.');
     if (c?.order.asked_order_type === 'limit' && !(Number(this.limit()) > 0)) {
       return msg('Enter a limit price above zero.');
     }
-    if (!this.reason().trim()) return msg('Say why, in a few words.');
+    if (!this.reasonOk()) return msg('Say why in a few words (3 letters or more).');
     return null;
   });
   protected readonly valid = computed(() => this.problem() === null);
   protected readonly num = formatQuantity;
+  protected readonly reasonMax = REASON_MAX;
 
   open(order: OrderView, live: boolean): Promise<ManualOrderResult | null> {
     this.current()?.resolve(null);

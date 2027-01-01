@@ -94,6 +94,10 @@ export const FRESH_DELTA_MS = 2000;
 export const SEEN_DEBOUNCE_MS = 1000;
 /** A clean server close reconnects after this long, with no "Reconnecting" said. */
 export const CLOSED_RETRY_MS = 500;
+/** For reads that correct the open chat: never a copy kept for reading offline. */
+const FRESH = { fresh: true };
+/** A hidden tab with nothing running or waiting lets its stream go after this long. */
+export const HIDDEN_REST_MS = 10_000;
 
 export function withTimeout<T>(p: Promise<T>, ms = CALL_TIMEOUT_MS): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -371,6 +375,11 @@ export class ChatSession {
   private stopTimer: ReturnType<typeof setTimeout> | null = null;
   private stallTimer: ReturnType<typeof setTimeout> | null = null;
   private stallAttempt = 0;
+  private restTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Nothing runs, waits in the queue or is on its way. */
+  private readonly idle = computed(
+    () => !this._state().run && !this.queue().items.length && !this.pending().length,
+  );
   private orderPoll: ReturnType<typeof setInterval> | null = null;
   private orderReading = false;
 
@@ -381,6 +390,7 @@ export class ChatSession {
         this.reconnectNow();
       } else {
         this.markSeen(); // you leave here: the return lines start from now (CHAT-FAIL-25)
+        this.restWhenHidden();
       }
     };
     const onOnline = () => {
@@ -414,6 +424,14 @@ export class ChatSession {
           this.lastFrameAt = Math.max(this.lastFrameAt, Date.now());
           this.armWatchdog();
         }
+      });
+    });
+    // A hidden tab connects again when something starts here, and rests after it.
+    effect(() => {
+      const idle = this.idle();
+      untracked(() => {
+        if (idle) this.restWhenHidden();
+        else if (this.connection() === 'idle') this.reconnectNow();
       });
     });
     // A chat you can see is seen up to its last event (CHAT-FAIL-25).
@@ -764,7 +782,10 @@ export class ChatSession {
     if (!id || !runId) return Promise.resolve();
     this.quietCheck = (async () => {
       try {
-        const detail = await withTimeout(this.api.detail(id, { limit: PAGE_SIZE }), QUIET_CHECK_MS);
+        const detail = await withTimeout(
+          this.api.detail(id, { limit: PAGE_SIZE }, FRESH),
+          QUIET_CHECK_MS,
+        );
         if (this.conversationId !== id || this._state().run?.runId !== runId) return;
         const turn = (detail as unknown as DetailLike).runningTurn ?? null;
         if (!turn || turn.id !== runId) {
@@ -827,6 +848,26 @@ export class ChatSession {
     this.stallAttempt = 0;
   }
 
+  /**
+   * A browser opens only 6 connections to one host, so chats left open in
+   * other tabs would starve the one in use. A hidden tab with nothing running
+   * or waiting closes its stream after a moment. Shown again it takes up where
+   * it left (`reconnectNow`), and nothing is lost: the server replays the rest.
+   */
+  private restWhenHidden(): void {
+    if (this.restTimer) clearTimeout(this.restTimer);
+    this.restTimer = null;
+    if (!this.mayRest()) return;
+    this.restTimer = setTimeout(() => {
+      this.restTimer = null;
+      if (this.mayRest()) this.closeStream();
+    }, HIDDEN_REST_MS);
+  }
+
+  private mayRest(): boolean {
+    return document.visibilityState === 'hidden' && !!this.handle && this.idle();
+  }
+
   private connect(): void {
     const id = this.conversationId;
     if (!id || this.disposed) return;
@@ -844,6 +885,7 @@ export class ChatSession {
       },
       ended: (failure) => this.onEnded(failure),
     });
+    this.restWhenHidden();
   }
 
   private onEnded(failure: StreamFailure | null): void {
@@ -957,7 +999,7 @@ export class ChatSession {
     if (!id) return;
     this._state.update((s) => ({ ...s, reset: null, needsRefetch: false }));
     try {
-      const detail = await withTimeout(this.api.detail(id, { limit: PAGE_SIZE }));
+      const detail = await withTimeout(this.api.detail(id, { limit: PAGE_SIZE }, FRESH));
       if (this.conversationId === id) this.applyDetail(detail);
     } catch {
       // The live state stays; the next event or reconnect tries again.
@@ -974,7 +1016,7 @@ export class ChatSession {
     const runId = this._state().run?.runId;
     if (!id || !runId) return;
     try {
-      const detail = await withTimeout(this.api.detail(id, { limit: PAGE_SIZE }));
+      const detail = await withTimeout(this.api.detail(id, { limit: PAGE_SIZE }, FRESH));
       if (this.conversationId !== id || this._state().run?.runId !== runId) return;
       if (detail.runningTurn?.id === runId) return;
       this.applyDetail(detail);
@@ -1705,16 +1747,18 @@ export class ChatSession {
     }
   }
 
-  private async turnCall(call: () => Promise<unknown>): Promise<boolean> {
+  /** Asks the server about a turn. A failure is read out, or goes to `failed` instead. */
+  private async turnCall(
+    call: () => Promise<unknown>,
+    failed = (message: string): void => this.announcer.announce(message),
+  ): Promise<boolean> {
     try {
       await withTimeout(call());
       return true;
     } catch (e) {
       if (isUnauthorized(e) && (await this.sessionPort.reauthenticate()))
-        return this.turnCall(call);
-      this.announcer.announce(
-        e instanceof ApiError ? e.message : t('That did not work. Try again.'),
-      );
+        return this.turnCall(call, failed);
+      failed(e instanceof ApiError ? e.message : t('That did not work. Try again.'));
       return false;
     }
   }
@@ -1756,19 +1800,36 @@ export class ChatSession {
       : Promise.resolve(false);
   }
 
-  resume(
+  /**
+   * Answer the card a turn waits on. The card goes at once. When the answer
+   * could not be sent it comes back with the reason, unless the turn went on,
+   * and the stored chat then says whether the question is still open.
+   */
+  async resume(
     runId: string,
     interruptId: string,
     decision: 'confirm' | 'cancel' | 'accept' | 'decline',
     answer?: Record<string, unknown>,
   ): Promise<boolean> {
+    const chat = this.chat;
+    const { interrupts, watchedRunId } = this._state();
+    const card = interrupts.find((i) => i.id === interruptId);
     this._state.update((s) => ({
       ...s,
       interrupts: s.interrupts.filter((i) => i.id !== interruptId),
     }));
-    return this.turnCall(() =>
-      this.api.resume(runId, { interruptId, decision, answer: answer ?? null }),
+    const ok = await this.turnCall(
+      () => this.api.resume(runId, { interruptId, decision, answer: answer ?? null }),
+      (message) => this.toasts.error(message),
     );
+    if (ok || !card || this.chat !== chat) return ok;
+    this._state.update((s) =>
+      s.run || s.watchedRunId !== watchedRunId || s.interrupts.some((i) => i.id === interruptId)
+        ? s
+        : { ...s, interrupts: [...s.interrupts, card] },
+    );
+    void this.refetch();
+    return false;
   }
 
   /** Switch the shown version of a message (CHAT-QUEUE-6, CHAT-MSG-5). */
@@ -2074,6 +2135,7 @@ export class ChatSession {
   dispose(): void {
     this.disposed = true;
     if (this.seenTimer) clearTimeout(this.seenTimer);
+    if (this.restTimer) clearTimeout(this.restTimer);
     this.closeStream();
     this.batcher.dispose();
     this.listeners.forEach((off) => off());

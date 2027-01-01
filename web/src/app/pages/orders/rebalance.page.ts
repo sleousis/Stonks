@@ -35,6 +35,8 @@ import { PermissionNote } from '../../shared/ui/permission-note';
 import { type SegmentOption, Segmented } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
 import { TickerInput } from '../../shared/ui/ticker-input/ticker-input';
+import { REASON_MAX, reasonLongEnough } from '../../core/confirm/reason';
+import { holdUnsavedWork } from '../../core/pwa/unsaved-work.service';
 
 type Source = 'targets' | 'strategy';
 type AlgoChoice = 'plain' | 'adaptive' | 'twap' | 'vwap';
@@ -361,12 +363,13 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
             aria-required="true"
             [placeholder]="'Why you rebalance (needed)' | t"
             name="reason"
+            [attr.maxlength]="reasonMax"
             [(ngModel)]="reason"
           />
           <button
             type="button"
             class="btn btn-primary"
-            [disabled]="busy() || trades().length === 0 || !canTrade() || reason.trim().length < 3"
+            [disabled]="busy() || trades().length === 0 || !canTrade() || !reasonOk(reason)"
             (click)="write()"
           >
             {{
@@ -668,6 +671,8 @@ export function algoText(s: Pick<AlgoSettingView, 'algo' | 'params'> | null | un
   `,
 })
 export class RebalancePage {
+  protected readonly reasonMax = REASON_MAX;
+  protected readonly reasonOk = reasonLongEnough;
   private readonly api = inject(ExecutionService);
   private readonly portfolioApi = inject(PortfolioService);
   private readonly ctx = inject(PortfolioContextService);
@@ -687,6 +692,8 @@ export class RebalancePage {
       ? given.map((row) => ({ ...row, id: this.nextRow++ }))
       : [{ id: 0, ticker: '', weight: '' }];
   });
+  /** What was typed when its tickets were written: it is sent, so a reload loses nothing. */
+  private sent = '';
   protected readonly total = computed(() => totalLine(this.rows()));
   protected readonly holdingsBusy = signal(false);
   protected strategyId = '';
@@ -794,6 +801,20 @@ export class RebalancePage {
       help: false,
     },
   ];
+
+  constructor() {
+    holdUnsavedWork(() => !['', this.sent].includes(this.typed()));
+  }
+
+  /** The targets and the reason typed here, '' while they are as the page opened. */
+  private typed(): string {
+    const rows = this.rows()
+      .filter((r) => r.ticker.trim() || r.weight.trim())
+      .map((r) => `${r.ticker} ${r.weight}`);
+    const given = targetsFromAddress(this.targets()).map((r) => `${r.ticker} ${r.weight}`);
+    const reason = this.reason.trim();
+    return !reason && rows.join() === given.join() ? '' : [...rows, reason].join();
+  }
 
   private request(): PlanRequest | string {
     const portfolio = this.portfolioId();
@@ -916,6 +937,7 @@ export class RebalancePage {
     this.busy.set(true);
     try {
       const done = await this.api.confirm({ ...body, reason: this.reason.trim() });
+      this.sent = this.typed();
       this.toasts.success(
         done.written
           ? done.written === 1

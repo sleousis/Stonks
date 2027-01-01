@@ -5,7 +5,6 @@ import {
   DestroyRef,
   computed,
   inject,
-  linkedSignal,
   resource,
   signal,
   viewChild,
@@ -15,7 +14,7 @@ import { RouterLink } from '@angular/router';
 
 import { HealthService } from '../../api/health.service';
 import { IngestService } from '../../api/ingest.service';
-import type { HealthReportView, IngestRunView } from '../../api/models';
+import type { IngestRunView } from '../../api/models';
 import { ScheduleService } from '../../api/schedule.service';
 import { StrategiesService } from '../../api/strategies.service';
 import { TicksService } from '../../api/ticks.service';
@@ -33,6 +32,8 @@ import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { keeping } from '../../shared/keep-resource';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { toTraderWords } from '../../shared/governance-labels';
 import { AlertsPanel } from '../../shared/ui/alerts-panel';
@@ -92,6 +93,7 @@ const RECENT_FAILURES = 10;
   selector: 'app-health-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RefreshNote,
     GuardedSection,
     RouterLink,
     PageHeader,
@@ -141,41 +143,49 @@ export class HealthPage {
     return limit ? `${blank} ${t('{limit} is fresh.', { limit })}` : blank;
   });
 
-  protected readonly report = resource({
-    params: () => ({ tickers: this.tickers() }),
-    loader: ({ params }) =>
-      this.healthApi.report(params.tickers.length ? { tickers: params.tickers } : undefined),
-  });
+  protected readonly report = keeping(
+    resource({
+      params: () => ({ tickers: this.tickers() }),
+      loader: ({ params }) =>
+        this.healthApi.report(params.tickers.length ? { tickers: params.tickers } : undefined),
+    }),
+  );
   /** The version and commit this server runs (REQ-OPS-CD-26); a refresh after an update shows the new one. */
-  protected readonly version = resource({ loader: () => this.deploysApi.version() });
-  protected readonly failedIngest = resource({
-    loader: () => this.ingestApi.runs({ status: 'error', limit: RECENT_FAILURES }),
-  });
-  protected readonly failedTicks = resource({
-    loader: () => this.ticksApi.list({ status: 'error', limit: RECENT_FAILURES }),
-  });
+  protected readonly version = keeping(resource({ loader: () => this.deploysApi.version() }));
+  protected readonly failedIngest = keeping(
+    resource({
+      loader: () => this.ingestApi.runs({ status: 'error', limit: RECENT_FAILURES }),
+    }),
+  );
+  protected readonly failedTicks = keeping(
+    resource({
+      loader: () => this.ticksApi.list({ status: 'error', limit: RECENT_FAILURES }),
+    }),
+  );
   /** Is a scheduler alive (F6). Quiet: a failed read shows as "Not checked". */
-  protected readonly schedule = resource({
-    loader: () => this.scheduleApi.overview({ limit: 1 }, true),
-  });
+  protected readonly schedule = keeping(
+    resource({
+      loader: () => this.scheduleApi.overview({ limit: 1 }, true),
+    }),
+  );
   /** Approved and on trial (F22, from the old Dashboard). */
-  protected readonly strategyCounts = resource({ loader: () => this.strategiesApi.summary() });
+  protected readonly strategyCounts = keeping(
+    resource({ loader: () => this.strategiesApi.summary() }),
+  );
   /** The newest trading run, for its age (F39). */
-  protected readonly lastRun = resource({ loader: () => this.ticksApi.list({ limit: 1 }) });
+  protected readonly lastRun = keeping(
+    resource({ loader: () => this.ticksApi.list({ limit: 1 }) }),
+  );
 
-  /** The last report that loaded, kept while a later read fails (REQ-OPS-HLT-18). */
-  private readonly lastReport = linkedSignal<
-    { value: HealthReportView | null },
-    HealthReportView | null
-  >({
-    source: () => ({ value: this.report.hasValue() ? this.report.value() : null }),
-    computation: (src, prev) => src.value ?? prev?.value ?? null,
-  });
+  /** The report on screen: the last one that loaded, also while a later read fails (REQ-OPS-HLT-18). */
+  private readonly lastReport = computed(() =>
+    this.report.hasValue() ? this.report.value() : null,
+  );
   /** The clock the stale mark reads. It ticks every 30 s. */
   private readonly now = signal(Date.now());
   /** Is the report on screen out of date: over 10 minutes old, or the server did not answer. */
   protected readonly staleness = computed(() =>
-    reportAge(this.lastReport()?.checked_at ?? null, this.now(), !!this.report.error()),
+    reportAge(this.lastReport()?.checked_at ?? null, this.now(), !!this.report.refreshError()),
   );
   /** The stale mark's sentence, or null while the report is current. */
   protected readonly staleNote = computed(() => {

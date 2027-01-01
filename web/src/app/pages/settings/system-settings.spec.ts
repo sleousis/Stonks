@@ -313,7 +313,7 @@ describe('SystemSettings', () => {
     fixture.detectChanges();
     type(el.querySelector<HTMLInputElement>(`[id="set-${SCHEDULE.key}-drop-1"]`)!, '20');
     type(el.querySelector<HTMLInputElement>(`[id="set-${SCHEDULE.key}-size-1"]`)!, '25');
-    type(el.querySelector<HTMLInputElement>('#ops-settings-reason')!, 'Size down more');
+    type(el.querySelector<HTMLInputElement>('#ops-settings-reason')!, 'dip');
     saveButton().click();
     await settle();
     const put = await nextRequest(http, `/api/settings/system/${SCHEDULE.key}`, 'PUT');

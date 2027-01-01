@@ -13,7 +13,9 @@ import { SessionService } from '../../core/auth/session.service';
 import { formatMoney, formatQuantity } from '../../core/format/format';
 import { HaltStateService } from '../../core/halts/halt-state.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { keeping } from '../../shared/keep-resource';
 import { liveReads } from '../../shared/live-reads';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { ErrorState } from '../../shared/ui/states';
 import { SideTag } from '../../shared/ui/side-tag';
 import { ticketStatusDetail } from '../tickets/ticket-words';
@@ -27,8 +29,11 @@ import { ticketStatusDetail } from '../tickets/ticket-words';
 @Component({
   selector: 'app-approved-orders',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ErrorState, RouterLink, SideTag, TranslatePipe],
+  imports: [ErrorState, RefreshNote, RouterLink, SideTag, TranslatePipe],
   template: `
+    @if (read.refreshError()) {
+      <app-refresh-note (retry)="read.reload()" />
+    }
     @if (read.error(); as err) {
       <app-error-state
         item
@@ -108,7 +113,7 @@ export class ApprovedOrders {
   readonly ticker = input<string | null>(null);
   readonly strategyId = input<string | null>(null);
 
-  protected readonly read = resource({ loader: () => this.api.list('approved') });
+  protected readonly read = keeping(resource({ loader: () => this.api.list('approved') }));
   protected readonly rows = computed(() =>
     (this.read.hasValue() ? this.read.value() : []).filter(
       (o) =>

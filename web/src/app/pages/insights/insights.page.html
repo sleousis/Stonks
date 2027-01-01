@@ -10,6 +10,9 @@
     </ng-container>
   }
 </app-page-header>
+@if (auto.stale()) {
+  <app-refresh-note [at]="auto.updatedAt()" (retry)="auto.refresh()" />
+}
 
 <app-insights-nav />
 

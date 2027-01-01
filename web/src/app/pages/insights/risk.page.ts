@@ -11,6 +11,8 @@ import { PortfolioContextService } from '../../core/portfolio/portfolio-context.
 import type { ChartSeries } from '../../shared/chart/chart-engine';
 import { TimeSeriesChart } from '../../shared/chart/time-series-chart';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
+import { keeping } from '../../shared/keep-resource';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { strategyDisplayName } from '../../shared/strategy-names';
@@ -71,6 +73,7 @@ export function violationText(count: number, ratio: number | null, kupiec: numbe
   selector: 'app-risk-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RefreshNote,
     GuardedSection,
     BookStamp,
     TranslatePipe,
@@ -114,39 +117,48 @@ export class RiskPage {
   );
   protected readonly staleText = STALE_FIGURES;
   protected readonly staleRate = STALE_RATE;
-  protected readonly live = resource({
-    params: () => this.bookParams(),
-    loader: () => this.riskApi.live(),
-  });
-  protected readonly insights = resource({
-    params: () => this.bookParams(),
-    loader: () => this.insightsApi.get(),
-  });
+  protected readonly live = keeping(
+    resource({
+      params: () => this.bookParams(),
+      loader: () => this.riskApi.live(),
+    }),
+  );
+  protected readonly insights = keeping(
+    resource({
+      params: () => this.bookParams(),
+      loader: () => this.insightsApi.get(),
+    }),
+  );
   protected readonly policy = resource({ loader: () => this.systemApi.riskPolicy() });
   /** Your own limits on top of the system's; when it fails the system limits still show. */
   protected readonly mine = resource({ loader: () => this.riskApi.myLimits() });
 
-  protected readonly chart = resource({
-    params: () => this.bookParams(),
-    loader: () => this.riskApi.snapshots({ limit: CHART_DAYS }),
-  });
+  protected readonly chart = keeping(
+    resource({
+      params: () => this.bookParams(),
+      loader: () => this.riskApi.snapshots({ limit: CHART_DAYS }),
+    }),
+  );
   protected readonly historyOffset = queryPage(
     'history-page',
     HISTORY_PAGE,
     this.portfolioCtx.selectedId,
     () => this.portfolioCtx.settled(),
   );
-  protected readonly history = resource({
-    params: () =>
-      this.book() === 'ready'
-        ? {
-            portfolio: this.portfolioCtx.selectedId(),
-            limit: HISTORY_PAGE,
-            offset: this.historyOffset(),
-          }
-        : undefined,
-    loader: ({ params }) => this.riskApi.snapshots({ limit: params.limit, offset: params.offset }),
-  });
+  protected readonly history = keeping(
+    resource({
+      params: () =>
+        this.book() === 'ready'
+          ? {
+              portfolio: this.portfolioCtx.selectedId(),
+              limit: HISTORY_PAGE,
+              offset: this.historyOffset(),
+            }
+          : undefined,
+      loader: ({ params }) =>
+        this.riskApi.snapshots({ limit: params.limit, offset: params.offset }),
+    }),
+  );
   protected readonly historyPage = keepLatest(this.history, this.portfolioCtx.selectedId);
   protected readonly historyPageSize = HISTORY_PAGE;
 

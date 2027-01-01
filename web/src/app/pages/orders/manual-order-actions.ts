@@ -16,6 +16,7 @@ import { ToastService } from '../../core/notify/toast.service';
 import { brokerClause } from '../../shared/broker-words';
 import { StatusChangeDialog } from '../../shared/ui/status-change-dialog';
 import { OrderChangeSheet } from './order-change-sheet';
+import { REASON_MAX, REASON_MIN } from '../../core/confirm/reason';
 
 /** Statuses of an order that is still working at the broker (or the book). */
 export const WORKING_STATUSES: ReadonlySet<string> = new Set([
@@ -108,7 +109,8 @@ export class ManualOrderActions {
       confirmLabel: t('Cancel order'),
       // Red only for real money (the vocabulary's one rule).
       tone: order.live ? 'danger' : 'default',
-      minReason: 1,
+      minReason: REASON_MIN,
+      maxReason: REASON_MAX,
       reasonHint: t('Kept with the order.'),
     });
     if (!body) return;

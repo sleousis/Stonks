@@ -1,6 +1,7 @@
 import { DestroyRef, EnvironmentInjector, createEnvironmentInjector, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
+import { fakeBrowser, pushBody } from '../../../testing/browser-tabs';
 import { tick } from '../../../testing/http';
 import { AuthTokenService } from '../auth/auth-token.service';
 import { SessionService } from '../auth/session.service';
@@ -13,70 +14,8 @@ import {
   CONSOLE_LOCKS,
   CONSOLE_RETRY_MS,
   CONSOLE_SILENCE_MS,
-  type ChannelLike,
   ConsoleEventsService,
-  type LocksLike,
 } from './console-events.service';
-
-/** A stream body the test pushes events into, and closes. */
-function pushBody() {
-  const encoder = new TextEncoder();
-  const queue: string[] = [];
-  let wake: (() => void) | null = null;
-  let closed = false;
-  const body = {
-    getReader: () =>
-      ({
-        read: async () => {
-          while (!queue.length && !closed) await new Promise<void>((r) => (wake = r));
-          const next = queue.shift();
-          return next === undefined
-            ? { done: true, value: undefined }
-            : { done: false, value: encoder.encode(next) };
-        },
-        releaseLock: () => undefined,
-      }) as unknown as ReadableStreamDefaultReader<Uint8Array>,
-  };
-  return {
-    body,
-    push(name: string, data: object) {
-      queue.push(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
-      wake?.();
-    },
-    close() {
-      closed = true;
-      wake?.();
-    },
-  };
-}
-
-/** Channels of one fake browser: a message reaches every other open channel. */
-function fakeBrowser() {
-  const open = new Set<ChannelLike>();
-  const make = (): ChannelLike => {
-    const ch: ChannelLike = {
-      onmessage: null,
-      postMessage(message) {
-        for (const other of open) if (other !== ch) other.onmessage?.({ data: message });
-      },
-      close() {
-        open.delete(ch);
-      },
-    };
-    open.add(ch);
-    return ch;
-  };
-  // One exclusive lock: holders queue in order, aborted waiters drop out.
-  let held: Promise<unknown> = Promise.resolve();
-  const locks: LocksLike = {
-    request(_name, options, callback) {
-      const run = held.then(() => (options.signal?.aborted ? undefined : callback()));
-      held = run.catch(() => undefined);
-      return run;
-    },
-  };
-  return { make, locks, open };
-}
 
 function destroyRef() {
   const callbacks: (() => void)[] = [];
@@ -323,5 +262,37 @@ describe('ConsoleEventsService', () => {
     expect(b.connected()).toBe(true);
     lifeB.destroy();
     streamB.close();
+  });
+
+  it('tells the other tabs when the tab that takes over cannot open the stream', async () => {
+    const browser = fakeBrowser();
+    const stream = pushBody();
+    const down = vi.fn<FetchLike>(async () => ({ ok: false, status: 503, body: null }));
+    const { events: a } = tab(
+      browser,
+      vi.fn<FetchLike>(async () => ({ ok: true, status: 200, body: stream.body })),
+    );
+    const lifeA = destroyRef();
+    a.start(lifeA.ref);
+    await tick();
+    stream.push('ready', { versions: {} });
+    await tick();
+    const others = [tab(browser, down), tab(browser, down)].map(({ events }) => {
+      const life = destroyRef();
+      events.start(life.ref);
+      return { events, life };
+    });
+    await tick();
+    expect(others.map((o) => o.events.connected())).toEqual([true, true]);
+
+    // The leading tab dies without a word: no goodbye reaches the others.
+    for (const channel of [...browser.open].slice(0, 1)) channel.postMessage = () => undefined;
+    lifeA.destroy();
+    stream.close();
+    await tick(10);
+    expect(down).toHaveBeenCalled();
+    // Both poll now, the tab that waits for its turn too.
+    expect(others.map((o) => o.events.connected())).toEqual([false, false]);
+    others.forEach((o) => o.life.destroy());
   });
 });

@@ -16,6 +16,8 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { formatDateTime, formatPercent } from '../../core/format/format';
 import { ToastService } from '../../core/notify/toast.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
+import { keeping } from '../../shared/keep-resource';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -35,13 +37,13 @@ import {
   withLiveImpact,
 } from './deploy-labels';
 import { RestartCard } from './restart-card';
+import { reasonLongEnough } from '../../core/confirm/reason';
 
 /** The docs section on automatic deploys (docs/deploy.md). */
 export const DEPLOY_DOCS =
   'https://github.com/sleousis/Stonks/blob/main/docs/deploy.md#automatic-deploys-on-the-home-pc';
 /** The Deploys view refreshes this often: a deploy moves in minutes. */
 export const DEPLOYS_REFRESH_MS = 15_000;
-const MIN_REASON = 3;
 
 /**
  * Operations > Deploys (REQ-OPS-CD-26): automatic updates of the app on the
@@ -56,6 +58,7 @@ const MIN_REASON = 3;
   selector: 'app-deploys-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RefreshNote,
     GuardedSection,
     PageHeader,
     UpdatedAgo,
@@ -73,6 +76,9 @@ const MIN_REASON = 3;
     <app-page-header [title]="'Deploys' | t" [description]="standfirst()">
       <app-updated-ago [at]="auto.updatedAt()" />
     </app-page-header>
+    @if (auto.stale()) {
+      <app-refresh-note [at]="auto.updatedAt()" (retry)="auto.refresh()" />
+    }
 
     @if (view.error(); as err) {
       <app-error-state
@@ -382,13 +388,11 @@ export class DeploysPage {
   private readonly toasts = inject(ToastService);
 
   protected readonly docs = DEPLOY_DOCS;
-  protected readonly view = resource({ loader: () => this.api.overview() });
+  protected readonly view = keeping(resource({ loader: () => this.api.overview() }));
   protected readonly auto = autoRefresh(() => [this.view], { everyMs: DEPLOYS_REFRESH_MS });
   protected readonly reason = signal('');
   protected readonly sending = signal(false);
-  protected readonly canSend = computed(
-    () => !this.sending() && this.reason().trim().length >= MIN_REASON,
-  );
+  protected readonly canSend = computed(() => !this.sending() && reasonLongEnough(this.reason()));
 
   protected readonly standfirst = computed(() => {
     if (!this.view.hasValue()) return t('Automatic updates of Stonks on the home PC.');

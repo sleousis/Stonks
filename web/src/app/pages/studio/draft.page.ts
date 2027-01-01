@@ -43,7 +43,7 @@ import { shortName } from './flow/flow-model';
 import { type RuleSpecDoc, toDoc } from './rule-spec';
 import { SpecJson } from './spec-json';
 import { TradingViewScriptPanel } from './tradingview-script';
-import { warnBeforeUnload } from '../../core/router/unsaved-changes';
+import { holdUnsavedWork } from '../../core/pwa/unsaved-work.service';
 
 export type DraftTab = 'build' | 'test' | 'ship';
 /** Edits save on their own once typing pauses this long. */
@@ -87,7 +87,6 @@ function isMoved(err: unknown): boolean {
   ],
   templateUrl: './draft.page.html',
   styleUrl: './draft.page.scss',
-  host: { '(window:beforeunload)': 'onBeforeUnload($event)' },
   providers: [FlowEditor, FlowWhy],
 })
 export class DraftPage {
@@ -234,6 +233,7 @@ export class DraftPage {
   };
 
   constructor() {
+    holdUnsavedWork(() => this.dirty());
     // A fresh draft id starts on the build tab (or the linked one) with no
     // stale smoke result.
     effect(() => {
@@ -622,9 +622,5 @@ export class DraftPage {
       cancelLabel: t('Stay'),
       tone: 'danger',
     });
-  }
-
-  protected onBeforeUnload(event: BeforeUnloadEvent): void {
-    warnBeforeUnload(event, this.dirty());
   }
 }

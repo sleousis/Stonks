@@ -7,6 +7,7 @@ import { forgetKeptForm } from '../forms/kept-form';
 import { ApiError } from '../http/api-error';
 import { t } from '../i18n/translate';
 import { ToastService } from '../notify/toast.service';
+import { PrivateCachesService } from '../pwa/private-caches.service';
 import { AuthTokenService } from './auth-token.service';
 import { HARD_NAVIGATE, currentUrl } from './hard-navigate';
 import { type Permission, allowed, denial, roleRequest } from './permissions';
@@ -53,6 +54,7 @@ export class SessionService {
   private readonly api = inject(AuthService);
   private readonly tokens = inject(AuthTokenService);
   private readonly hardNavigate = inject(HARD_NAVIGATE);
+  private readonly privateCaches = inject(PrivateCachesService);
   private readonly passkeys = inject(PASSKEYS);
   private readonly toasts = inject(ToastService);
   private readonly signingOut = inject(SigningOut);
@@ -320,6 +322,8 @@ export class SessionService {
     this.tokens.clear();
     this.csrf.set(null);
     this.markSignedOut();
+    // Before the next page: nothing kept for reading offline is left for whoever signs in next.
+    await this.privateCaches.clear();
     this.hardNavigate(to);
     this.signingOut.reloading();
   }
@@ -335,6 +339,7 @@ export class SessionService {
     this.markConsentDue();
     this.stepSignal.set(null);
     this.statusSignal.set('signed-out');
+    void this.privateCaches.clear();
   }
 
   /** The API said the second factor is still missing (and maybe which step). */
@@ -371,6 +376,7 @@ export class SessionService {
           status = 'open';
         } else {
           status = 'signed-out';
+          void this.privateCaches.clear();
         }
       } else if (this.meSignal()) {
         // A network blip or a server error: whoever was signed in still is.
@@ -388,7 +394,9 @@ export class SessionService {
     const before = this.lastUserId;
     this.lastUserId = userId;
     if (before !== userId) this.markConsentDue();
-    if (before !== null && before !== userId) this.hardNavigate(currentUrl());
+    if (before !== null && before !== userId) {
+      void this.privateCaches.clear().then(() => this.hardNavigate(currentUrl()));
+    }
   }
 }
 

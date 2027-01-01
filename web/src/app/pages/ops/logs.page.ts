@@ -10,11 +10,14 @@ import {
 } from '@angular/core';
 
 import { type AppLogLevel, AppLogsService } from '../../api/app-logs.service';
-import type { AppLogLine, AppLogsView } from '../../api/models';
+import type { AppLogLine } from '../../api/models';
 import { formatDateTime } from '../../core/format/format';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
+import { keeping } from '../../shared/keep-resource';
+import { keepLatest } from '../../shared/ui/data-table/keep-latest';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { PageHeader } from '../../shared/ui/page-header';
 import { Segmented, type SegmentOption } from '../../shared/ui/segmented';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -48,6 +51,7 @@ const LEVEL_TONES: Record<AppLogLevel, PillTone> = {
   selector: 'app-logs-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RefreshNote,
     PageHeader,
     UpdatedAgo,
     Segmented,
@@ -86,7 +90,7 @@ const LEVEL_TONES: Record<AppLogLevel, PillTone> = {
       </div>
     </form>
 
-    @if (logs.error() && !shown()) {
+    @if (logs.error()) {
       <app-error-state
         [title]="'Could not load the log' | t"
         [error]="logs.error()"
@@ -96,10 +100,8 @@ const LEVEL_TONES: Record<AppLogLevel, PillTone> = {
       <app-loading-state [label]="'Reading the log' | t" [rows]="6" />
     } @else {
       @let lines = shown()!.lines;
-      @if (logs.error()) {
-        <p class="callout" data-tone="warn" role="status">
-          {{ 'The log did not reload. These lines are from the last time it did.' | t }}
-        </p>
+      @if (auto.stale()) {
+        <app-refresh-note [at]="auto.updatedAt()" (retry)="auto.refresh()" />
       }
       @if (!lines.length) {
         @if (filtered()) {
@@ -286,16 +288,15 @@ export class LogsPage {
   protected readonly runId = linkedSignal(() => (this.run() ?? '').trim());
   protected readonly filtered = computed(() => this.level() !== 'all' || !!this.runId());
 
-  protected readonly logs = resource({
-    params: () => ({ level: this.level(), runId: this.runId() }),
-    loader: ({ params }) =>
-      this.api.read(params.level === 'all' ? null : params.level, params.runId),
-  });
-  /** The last lines that loaded: they stay while the next ones load. */
-  protected readonly shown = linkedSignal<AppLogsView | null, AppLogsView | null>({
-    source: () => (this.logs.hasValue() ? this.logs.value() : null),
-    computation: (next, previous) => next ?? previous?.value ?? null,
-  });
+  protected readonly logs = keeping(
+    resource({
+      params: () => ({ level: this.level(), runId: this.runId() }),
+      loader: ({ params }) =>
+        this.api.read(params.level === 'all' ? null : params.level, params.runId),
+    }),
+  );
+  /** The last lines that loaded: they stay while the ones of another filter load. */
+  protected readonly shown = keepLatest(this.logs);
   protected readonly auto = autoRefresh(() => [this.logs], { everyMs: LOGS_REFRESH_MS });
 
   protected readonly standfirst = computed(() => {

@@ -310,6 +310,8 @@ export class RestartCard {
           confirmLabel: t('Force the restart'),
           tone: 'danger',
           typedConfirmation: FORCE_PHRASE,
+          // This route keeps shorter reasons than the others.
+          reason: { max: 300 },
         },
         this.brokerInfo(),
       ),

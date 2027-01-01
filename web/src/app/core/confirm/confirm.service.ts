@@ -48,9 +48,10 @@ export interface ConfirmOptions {
   ticket?: ConfirmTicket;
   /**
    * Ask for a reason (kept in the audit log): the confirm stays off until
-   * one is typed. Use `confirmWithReason()` to read it back.
+   * one the server takes is typed (`reason.ts`). `max` is for a route that
+   * takes less. Use `confirmWithReason()` to read it back.
    */
-  reason?: { label?: string; hint?: string };
+  reason?: { label?: string; hint?: string; max?: number };
   /** A link under the message that opens in a new tab (the current risk notice). */
   link?: { label: string; href: string };
 }
@@ -120,6 +121,7 @@ function translated(options: ConfirmOptions): ConfirmOptions {
     ...(reason
       ? {
           reason: {
+            ...reason,
             ...(reason.label ? { label: t(reason.label) } : {}),
             ...(reason.hint ? { hint: t(reason.hint) } : {}),
           },

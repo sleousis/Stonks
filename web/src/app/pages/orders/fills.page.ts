@@ -17,6 +17,8 @@ import { OrdersService } from '../../api/orders.service';
 import { TicksService } from '../../api/ticks.service';
 import { formatDate, formatQuantity } from '../../core/format/format';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { keeping } from '../../shared/keep-resource';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { RowDetail } from '../../shared/ui/data-table/row-detail';
@@ -98,6 +100,7 @@ export function fillLinkLabel(f: FillView): string {
   selector: 'app-fills-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RefreshNote,
     TranslatePipe,
     RouterLink,
     DataTable,
@@ -204,6 +207,9 @@ export function fillLinkLabel(f: FillView): string {
       </header>
 
       @let p = page();
+      @if (auto.stale()) {
+        <app-refresh-note [at]="auto.updatedAt()" (retry)="auto.refresh()" />
+      }
       @if (fills.error(); as err) {
         <app-error-state
           [title]="'Could not load fills' | t"
@@ -300,15 +306,17 @@ export class FillsPage {
     this.portfolioCtx.settled(),
   );
 
-  protected readonly fills = resource({
-    params: () => ({
-      ...this.filters(),
-      ...this.portfolioCtx.query(),
-      limit: PAGE_SIZE,
-      offset: this.offset(),
+  protected readonly fills = keeping(
+    resource({
+      params: () => ({
+        ...this.filters(),
+        ...this.portfolioCtx.query(),
+        limit: PAGE_SIZE,
+        offset: this.offset(),
+      }),
+      loader: ({ params }) => this.ordersApi.fills(params),
     }),
-    loader: ({ params }) => this.ordersApi.fills(params),
-  });
+  );
   /** The last loaded page stays on screen while the next one loads. */
   protected readonly page = keepLatest(this.fills, this.portfolioCtx.selectedId);
   protected readonly auto = autoRefresh(() => [this.fills]);

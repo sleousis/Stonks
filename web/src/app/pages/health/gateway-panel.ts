@@ -7,6 +7,8 @@ import { formatAgo, formatDateTime, formatNumber } from '../../core/format/forma
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { keeping } from '../../shared/keep-resource';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { ModeStamp } from '../../shared/ui/mode-stamp';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -102,7 +104,16 @@ export function efficiencyWarning(e: OrderEfficiencyView): string | null {
 @Component({
   selector: 'app-gateway-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ModeStamp, StatusPill, EmptyState, ErrorState, LoadingState, TranslatePipe],
+  imports: [
+    RefreshNote,
+    RouterLink,
+    ModeStamp,
+    StatusPill,
+    EmptyState,
+    ErrorState,
+    LoadingState,
+    TranslatePipe,
+  ],
   template: `
     <section class="panel" aria-labelledby="gateways-title">
       <div class="panel-head">
@@ -111,6 +122,9 @@ export function efficiencyWarning(e: OrderEfficiencyView): string | null {
           <span class="down num-text">{{ '{n} down' | t: { n } }}</span>
         }
       </div>
+      @if (auto.stale()) {
+        <app-refresh-note [at]="auto.updatedAt()" (retry)="auto.refresh()" />
+      }
       @if (gateways.error(); as err) {
         <app-error-state
           [title]="'Could not load the broker gateways' | t"
@@ -372,9 +386,9 @@ export function efficiencyWarning(e: OrderEfficiencyView): string | null {
 export class GatewayPanel {
   private readonly live = inject(LiveService);
 
-  protected readonly gateways = resource({ loader: () => this.live.gateways() });
+  protected readonly gateways = keeping(resource({ loader: () => this.live.gateways() }));
   /** The broker health check runs every few minutes: read along with it. */
-  private readonly auto = autoRefresh(() => [this.gateways]);
+  protected readonly auto = autoRefresh(() => [this.gateways]);
 
   /** Admins count gateways. Everyone else has one link per portfolio. */
   protected readonly downCount = computed(() => {

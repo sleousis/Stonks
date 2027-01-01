@@ -14,6 +14,8 @@ import type { TickRun } from '../../api/models';
 import { TicksService } from '../../api/ticks.service';
 import { SessionService } from '../../core/auth/session.service';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { keeping } from '../../shared/keep-resource';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { keepLatest } from '../../shared/ui/data-table/keep-latest';
 import { DataTable, TableCell } from '../../shared/ui/data-table/data-table';
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ui/states';
@@ -36,6 +38,7 @@ export { tickStatusLabel } from './tick-summary';
   selector: 'app-ticks-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RefreshNote,
     TranslatePipe,
     RouterLink,
     DateTimePipe,
@@ -78,6 +81,9 @@ export { tickStatusLabel } from './tick-summary';
           </div>
         </div>
         @let p = page();
+        @if (auto.stale()) {
+          <app-refresh-note [at]="auto.updatedAt()" (retry)="auto.refresh()" />
+        }
         @if (ticks.error(); as err) {
           <app-error-state
             [title]="'Could not load trading runs' | t"
@@ -181,10 +187,12 @@ export class TicksPage {
   protected readonly status = signal<TickRun['status'] | ''>('');
   protected readonly offset = queryPage('page', PAGE_SIZE, () => this.status());
 
-  protected readonly ticks = resource({
-    params: () => ({ status: this.status() || null, limit: PAGE_SIZE, offset: this.offset() }),
-    loader: ({ params }) => this.ticksApi.list(params),
-  });
+  protected readonly ticks = keeping(
+    resource({
+      params: () => ({ status: this.status() || null, limit: PAGE_SIZE, offset: this.offset() }),
+      loader: ({ params }) => this.ticksApi.list(params),
+    }),
+  );
   /** The last loaded page stays on screen while the next one loads. */
   protected readonly page = keepLatest(this.ticks);
   protected readonly auto = autoRefresh(() => [this.ticks]);

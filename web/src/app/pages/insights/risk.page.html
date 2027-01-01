@@ -2,6 +2,9 @@
   <app-book-stamp stamp />
   <app-updated-ago [at]="auto.updatedAt()" />
 </app-page-header>
+@if (auto.stale()) {
+  <app-refresh-note [at]="auto.updatedAt()" (retry)="auto.refresh()" />
+}
 
 <app-insights-nav />
 

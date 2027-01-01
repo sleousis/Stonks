@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { AssistantConversationsService } from '../../../api/assistant-conversations.service';
 import { ConfirmService } from '../../../core/confirm/confirm.service';
+import { PrivateCachesService } from '../../../core/pwa/private-caches.service';
 import { ToastService } from '../../../core/notify/toast.service';
 import { CHAT_TABS, ChatListStore, TITLE_WAIT_MS } from './chat-list-store';
 import { COPY } from './copy';
@@ -12,6 +13,7 @@ async function flush(): Promise<void> {
 }
 
 describe('ChatListStore', () => {
+  let kept: { clear: ReturnType<typeof vi.fn> };
   let api: Record<string, ReturnType<typeof vi.fn>>;
   let toasts: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
   let confirm: { confirm: ReturnType<typeof vi.fn> };
@@ -47,6 +49,7 @@ describe('ChatListStore', () => {
     };
     toasts = { success: vi.fn(() => 1), error: vi.fn() };
     confirm = { confirm: vi.fn(async () => true) };
+    kept = { clear: vi.fn(async () => undefined) };
     tabs = Object.assign(new EventTarget(), { postMessage: vi.fn() });
     TestBed.configureTestingModule({
       providers: [
@@ -55,6 +58,7 @@ describe('ChatListStore', () => {
         { provide: ToastService, useValue: toasts },
         { provide: ConfirmService, useValue: confirm },
         { provide: CHAT_TABS, useValue: tabs },
+        { provide: PrivateCachesService, useValue: kept },
       ],
     });
     store = TestBed.inject(ChatListStore);
@@ -279,6 +283,8 @@ describe('ChatListStore', () => {
     });
     expect(api['purge']).toHaveBeenCalledWith('y');
     expect(store.deleted().map((c) => c.id)).toEqual(['z']);
+    // No copy kept for reading offline outlives it.
+    expect(kept.clear).toHaveBeenCalledTimes(1);
 
     confirm.confirm.mockResolvedValueOnce(true);
     api['purge'].mockRejectedValueOnce(new Error('x'));
@@ -392,5 +398,76 @@ describe('ChatListStore', () => {
     expect(store.chats()).toEqual([]);
     await store.restore('b');
     expect(store.goneElsewhere()).toBeNull();
+  });
+
+  describe('several changes at once', () => {
+    /** An answer the test gives when it wants to. */
+    function later<T>() {
+      let give!: (v: T) => void;
+      let fail!: (e: unknown) => void;
+      const promise = new Promise<T>((resolve, reject) => ((give = resolve), (fail = reject)));
+      return { promise, give, fail };
+    }
+
+    it('CHAT-LIST-2: a failed rename undoes only its own title', async () => {
+      await store.load();
+      const rename = later<ReturnType<typeof chat>>();
+      api['update'].mockReturnValueOnce(rename.promise);
+      const renaming = store.rename('b', 'New name');
+      await store.remove(store.find('a')!);
+      store.touch('b', { pinned: true });
+      const title = chat('b', '2026-12-05T08:00:00Z').title;
+      rename.fail(new Error('x'));
+      expect(await renaming).toBe(false);
+      expect(store.chats().map((c) => c.id)).toEqual(['b']);
+      expect(store.find('b')).toMatchObject({ title, pinned: true });
+    });
+
+    it('CHAT-LIST-2: a failed rename keeps a title that came after it', async () => {
+      await store.load();
+      const rename = later<ReturnType<typeof chat>>();
+      api['update'].mockReturnValueOnce(rename.promise);
+      const renaming = store.rename('b', 'New name');
+      store.touch('b', { title: 'Named by the server' });
+      rename.fail(new Error('x'));
+      await renaming;
+      expect(store.find('b')?.title).toBe('Named by the server');
+    });
+
+    it('CHAT-LIST-3: a failed delete puts back only its own row, where it was', async () => {
+      await store.load();
+      const del = later<undefined>();
+      api['delete'].mockReturnValueOnce(del.promise);
+      const removing = store.remove(store.find('b')!);
+      await flush();
+      store.upsert(chat('new', '2026-12-07T08:00:00Z'));
+      store.touch('a', { title: 'Later title' });
+      del.fail(new Error('x'));
+      expect(await removing).toBe(false);
+      expect(store.chats().map((c) => c.id)).toEqual(['new', 'a', 'b']);
+      expect(store.find('a')?.title).toBe('Later title');
+    });
+
+    it('CHAT-LIST-8: an older read of the list never replaces a newer one', async () => {
+      const first = later<{ items: ReturnType<typeof chat>[]; nextCursor: null }>();
+      api['page'].mockReturnValueOnce(first.promise);
+      const slow = store.load();
+      await store.load();
+      first.give({ items: [chat('old', '2026-12-01T08:00:00Z')], nextCursor: null });
+      await slow;
+      expect(store.chats().map((c) => c.id)).toEqual(['a', 'b']);
+      expect(store.hasMore()).toBe(true);
+    });
+
+    it('CHAT-LIST-8: an older read that fails says nothing over a newer one', async () => {
+      const first = later<never>();
+      api['page'].mockReturnValueOnce(first.promise);
+      const slow = store.load();
+      await store.load();
+      first.fail(new Error('x'));
+      await slow;
+      expect(store.state()).toBe('ready');
+      expect(store.error()).toBeNull();
+    });
   });
 });

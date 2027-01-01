@@ -36,7 +36,13 @@
 
   <div class="lab-layout">
     <!-- Forms ---------------------------------------------------------------->
-    <section *appSection #formPanel class="panel form-panel" aria-labelledby="lab-form-title">
+    <section
+      *appSection
+      #formPanel
+      class="panel form-panel"
+      aria-labelledby="lab-form-title"
+      (input)="formTyped.set(true)"
+    >
       <div class="panel-head">
         <h2 id="lab-form-title">{{ 'Test a strategy' | t }}</h2>
       </div>
@@ -446,6 +452,9 @@
             <a class="text-link" routerLink="/lab/ledger">{{ 'All in Lab history' | t }}</a>
           </span>
         </div>
+        @if (historyRefresh.stale()) {
+          <app-refresh-note [at]="historyRefresh.updatedAt()" (retry)="historyRefresh.refresh()" />
+        }
         @if (history.error(); as err) {
           <app-error-state
             [title]="'Could not load lab jobs' | t"

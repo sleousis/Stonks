@@ -5,6 +5,8 @@ import { ServiceLevelsService } from '../../api/service-levels.service';
 import { msg, t } from '../../core/i18n/translate';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
+import { keeping } from '../../shared/keep-resource';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { PageHeader } from '../../shared/ui/page-header';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
 import { type PillTone, StatusPill } from '../../shared/ui/status-pill';
@@ -60,6 +62,7 @@ const figure = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits:
   selector: 'app-service-levels-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RefreshNote,
     PageHeader,
     HealthTabs,
     UpdatedAgo,
@@ -75,6 +78,9 @@ const figure = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits:
     >
       <app-updated-ago [at]="auto.updatedAt()" />
     </app-page-header>
+    @if (auto.stale()) {
+      <app-refresh-note [at]="auto.updatedAt()" (retry)="auto.refresh()" />
+    }
     <app-health-tabs />
 
     @if (board.error(); as err) {
@@ -209,7 +215,7 @@ export class ServiceLevelsPage {
   protected readonly count = countWords;
   protected readonly budget = budgetWords;
 
-  protected readonly board = resource({ loader: () => this.api.board() });
+  protected readonly board = keeping(resource({ loader: () => this.api.board() }));
   protected readonly auto = autoRefresh(() => [this.board]);
 
   protected name(v: ServiceLevelView): string {

@@ -8,9 +8,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ToastService } from '../../core/notify/toast.service';
 import { Sheet } from '../../shared/ui/sheet';
 import { ErrorState, LoadingState } from '../../shared/ui/states';
-
-const REASON_MIN = 3;
-const REASON_MAX = 500;
+import { REASON_MAX, reasonLongEnough } from '../../core/confirm/reason';
 
 type LoadState = 'loading' | 'ready' | 'failed';
 type Action = 'start' | 'stop';
@@ -229,9 +227,7 @@ export class EngineControlPanel {
     const v = this.view();
     return !!v && v.enabled && !v.running && !v.crash_limit_reached;
   });
-  protected readonly canSubmit = computed(
-    () => !this.busy() && this.reason().trim().length >= REASON_MIN,
-  );
+  protected readonly canSubmit = computed(() => !this.busy() && reasonLongEnough(this.reason()));
 
   constructor() {
     void this.load();

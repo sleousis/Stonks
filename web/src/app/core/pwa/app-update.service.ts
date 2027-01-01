@@ -1,15 +1,16 @@
 import { DOCUMENT } from '@angular/common';
-import { DestroyRef, Injectable, InjectionToken, type Signal, inject } from '@angular/core';
+import { DestroyRef, Injectable, InjectionToken, inject } from '@angular/core';
 import { SwUpdate } from '@angular/service-worker';
 
 import { t } from '../i18n/translate';
 import { ToastService } from '../notify/toast.service';
+import { UnsavedWorkService } from './unsaved-work.service';
 
 /** How often an open console asks the server for a new version. */
 export const UPDATE_CHECK_MS = 5 * 60_000;
 /** The notice before a ready version is loaded. */
 export const RELOAD_NOTICE_MS = 10_000;
-/** How soon to try again while a form has unsaved changes. */
+/** How soon to try again while something is in use. */
 export const RELOAD_RETRY_MS = 30_000;
 
 /** Reloads the page (a seam, so tests need not reload jsdom). */
@@ -21,17 +22,6 @@ export const RELOAD_PAGE = new InjectionToken<() => void>('RELOAD_PAGE', {
   },
 });
 
-/** Someone is typing, or a form on the page has unsaved changes: leave the page alone. */
-export function isEditing(doc: Document): boolean {
-  if (doc.querySelector(EDITING)) return true;
-  const active = doc.activeElement;
-  return active instanceof Element && active.matches(FIELD);
-}
-
-/** Being edited: a dirty Angular form control, or the focus in a field. */
-const EDITING = '.ng-dirty, [data-unsaved]';
-const FIELD = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
-
 /**
  * Keeps an open console on the version the server serves.
  *
@@ -40,8 +30,8 @@ const FIELD = 'input, textarea, select, [contenteditable]:not([contenteditable="
  * or reopened from the HTTP cache, kept a days-old build (2026-12-08). So
  * the console asks on start, when the window gets focus and every few
  * minutes. When the new version is ready it says so, waits a few seconds
- * and reloads, but never while a form has unsaved changes or someone is
- * typing: then it tries again later, or as soon as the tab is hidden. A
+ * and reloads, but never over something in use (`UnsavedWorkService`): then
+ * it tries again later, or when the tab is hidden. A
  * broken cache (`unrecoverable`) is recovered the same way.
  */
 @Injectable({ providedIn: 'root' })
@@ -51,8 +41,7 @@ export class AppUpdateService {
   private readonly updates = inject(SwUpdate, { optional: true });
   private readonly toasts = inject(ToastService);
   private readonly reloadPage = inject(RELOAD_PAGE);
-  /** What a feature keeps in memory while its page is away; a reload would lose it. */
-  private readonly unsaved: Signal<boolean>[] = [];
+  private readonly work = inject(UnsavedWorkService);
   private pending = false;
   private retry: ReturnType<typeof setTimeout> | null = null;
 
@@ -83,16 +72,6 @@ export class AppUpdateService {
     check();
   }
 
-  /** Never reload while `unsaved` is true, whatever page is on screen. */
-  holdWhile(unsaved: Signal<boolean>): void {
-    this.unsaved.push(unsaved);
-  }
-
-  /** Someone works on the page, or a feature keeps unsaved work in memory. */
-  holdsWork(): boolean {
-    return isEditing(this.doc) || this.unsaved.some((waits) => waits());
-  }
-
   private ready(title: string): void {
     if (this.pending) return;
     this.pending = true;
@@ -109,7 +88,7 @@ export class AppUpdateService {
   }
 
   private tryReload(): void {
-    if (!this.holdsWork()) void this.reload();
+    if (!this.work.inUse()) void this.reload();
     else this.schedule(RELOAD_RETRY_MS);
   }
 

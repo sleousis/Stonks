@@ -6,6 +6,7 @@ import { SessionService } from '../auth/session.service';
 import type { FetchLike } from '../jobs/jobs.service';
 import { SseParser } from '../jobs/sse-parser';
 import type { LivePriceView } from '../../api/models';
+import { streamText } from './event-stream';
 
 /** What an open console reads again when the server says it moved
  * (REQ-UX-SHELL-15, REQ-QUAL-LIFT-5), and the "Stonks is updating" banner
@@ -46,14 +47,17 @@ export interface LocksLike {
   ): Promise<unknown>;
 }
 
-/** Opens the channel between tabs, or null where the browser has none. */
-export const CONSOLE_CHANNEL = new InjectionToken<() => ChannelLike | null>('CONSOLE_CHANNEL', {
-  providedIn: 'root',
-  factory: () => () =>
-    typeof BroadcastChannel === 'function'
-      ? (new BroadcastChannel(CHANNEL_NAME) as unknown as ChannelLike)
-      : null,
-});
+/** Opens a channel between tabs, or null where the browser has none. */
+export const CONSOLE_CHANNEL = new InjectionToken<(name: string) => ChannelLike | null>(
+  'CONSOLE_CHANNEL',
+  {
+    providedIn: 'root',
+    factory: () => (name) =>
+      typeof BroadcastChannel === 'function'
+        ? (new BroadcastChannel(name) as unknown as ChannelLike)
+        : null,
+  },
+);
 
 /** The browser's Web Locks, or null (every tab then opens its own stream). */
 export const CONSOLE_LOCKS = new InjectionToken<LocksLike | null>('CONSOLE_LOCKS', {
@@ -158,7 +162,7 @@ export class ConsoleEventsService {
     });
     if (this.abort) return;
     const abort = (this.abort = new AbortController());
-    this.channel = this.openChannel();
+    this.channel = this.openChannel(CHANNEL_NAME);
     if (this.channel) {
       this.channel.onmessage = (e) => this.fromTab(e.data as TabMessage);
       this.channel.postMessage({ type: 'hello' } satisfies TabMessage);
@@ -186,9 +190,12 @@ export class ConsoleEventsService {
 
   /** This tab holds the stream: read it, reconnect after a failure, until aborted. */
   private async lead(signal: AbortSignal): Promise<void> {
-    // A tab that held the stream may have closed without a word.
     this.leading = true;
     this.connectedSignal.set(false);
+    // The tab that held it may have closed without a word: until this one is
+    // connected the others must poll, or they would wait for changes that no
+    // stream brings (REQ-UX-SHELL-15).
+    this.channel?.postMessage({ type: 'state', connected: false } satisfies TabMessage);
     let wait = this.retryMs;
     while (!signal.aborted) {
       let healthy = false;
@@ -215,70 +222,56 @@ export class ConsoleEventsService {
 
   /** One stream; true when it delivered `ready` and ended normally. */
   private async read(outer: AbortSignal): Promise<boolean> {
-    const watch = silenceWatch(outer, this.silenceMs);
-    try {
-      return await this.readUntilSilent(watch);
-    } finally {
-      watch.stop();
-    }
-  }
-
-  private async readUntilSilent(watch: SilenceWatch): Promise<boolean> {
     const headers: Record<string, string> = { Accept: 'text/event-stream' };
     const token = this.auth.token();
     if (token) headers['Authorization'] = `Bearer ${token}`;
-    const res = await watch.within(
-      this.fetchFn(CONSOLE_EVENTS_URL, {
-        headers,
-        credentials: 'include',
-        signal: watch.signal,
-        cache: 'no-store',
-      }),
+    const text = streamText(
+      (signal) =>
+        this.fetchFn(CONSOLE_EVENTS_URL, {
+          headers,
+          credentials: 'include',
+          signal,
+          cache: 'no-store',
+        }),
+      outer,
+      this.silenceMs,
     );
-    if (!res.ok || !res.body) return false;
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
     const parser = new SseParser();
     let ready = false;
-    try {
-      for (;;) {
-        const { value, done } = await watch.within(reader.read());
-        if (done) return ready;
-        for (const msg of parser.push(decoder.decode(value, { stream: true }))) {
-          const data = msg.data ? (JSON.parse(msg.data) as Record<string, unknown>) : {};
-          if (msg.event === 'ready') {
-            ready = true;
-            this.setConnected(true);
-            const versions = (data['versions'] ?? {}) as Record<string, string>;
-            // What moved while no stream was open: since Today's first reads on
-            // the first one, or all of it when this page load had none.
-            this.versions ??= this.firstScreen.versions();
-            for (const topic of CONSOLE_TOPICS) {
-              if (!this.versions || this.versions[topic] !== versions[topic]) this.changed(topic);
-            }
-            this.versions = { ...versions };
-          } else if (msg.event === 'change') {
-            const topic = data['topic'] as ConsoleTopic;
-            if (this.versions && typeof data['version'] === 'string') {
-              this.versions[topic] = data['version'];
-            }
-            this.changed(topic);
-          } else if (msg.event === 'prices') {
-            const prices = (data['prices'] ?? []) as LivePriceView[];
-            this.channel?.postMessage({
-              type: 'prices',
-              user: this.userId(),
-              prices,
-            } satisfies TabMessage);
-            this.tellPrices(prices);
-          } else if (msg.event === 'end') {
-            return ready;
+    for await (const piece of text) {
+      for (const msg of parser.push(piece)) {
+        const data = msg.data ? (JSON.parse(msg.data) as Record<string, unknown>) : {};
+        if (msg.event === 'ready') {
+          ready = true;
+          this.setConnected(true);
+          const versions = (data['versions'] ?? {}) as Record<string, string>;
+          // What moved while no stream was open: since Today's first reads on
+          // the first one, or all of it when this page load had none.
+          this.versions ??= this.firstScreen.versions();
+          for (const topic of CONSOLE_TOPICS) {
+            if (!this.versions || this.versions[topic] !== versions[topic]) this.changed(topic);
           }
+          this.versions = { ...versions };
+        } else if (msg.event === 'change') {
+          const topic = data['topic'] as ConsoleTopic;
+          if (this.versions && typeof data['version'] === 'string') {
+            this.versions[topic] = data['version'];
+          }
+          this.changed(topic);
+        } else if (msg.event === 'prices') {
+          const prices = (data['prices'] ?? []) as LivePriceView[];
+          this.channel?.postMessage({
+            type: 'prices',
+            user: this.userId(),
+            prices,
+          } satisfies TabMessage);
+          this.tellPrices(prices);
+        } else if (msg.event === 'end') {
+          return ready;
         }
       }
-    } finally {
-      reader.releaseLock?.();
     }
+    return ready;
   }
 
   private changed(topic: ConsoleTopic): void {
@@ -325,44 +318,6 @@ export class ConsoleEventsService {
       }
     }
   }
-}
-
-interface SilenceWatch {
-  /** Aborts when the caller stops or the stream fell silent. */
-  readonly signal: AbortSignal;
-  /** `work`, or a rejection once nothing has come for too long. */
-  within<T>(work: Promise<T>): Promise<T>;
-  stop(): void;
-}
-
-/** Ends a stream that sends nothing for `ms`; each answer starts the wait again. */
-function silenceWatch(outer: AbortSignal, ms: number): SilenceWatch {
-  const abort = new AbortController();
-  const stop = () => abort.abort();
-  outer.addEventListener('abort', stop, { once: true });
-  if (outer.aborted) stop();
-  return {
-    signal: abort.signal,
-    async within(work) {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const silent = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          stop();
-          reject(new Error('the console event stream fell silent'));
-        }, ms);
-      });
-      try {
-        return await Promise.race([work, silent]);
-      } finally {
-        clearTimeout(timer);
-        // Aborting rejects the read that lost the race: nobody awaits it.
-        work.catch(() => undefined);
-      }
-    },
-    stop() {
-      outer.removeEventListener('abort', stop);
-    },
-  };
 }
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {

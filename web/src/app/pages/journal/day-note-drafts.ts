@@ -1,7 +1,7 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 
 import { SessionService } from '../../core/auth/session.service';
-import { AppUpdateService } from '../../core/pwa/app-update.service';
+import { holdUnsavedWork } from '../../core/pwa/unsaved-work.service';
 
 /** A day note as typed: the plan before the session and the review after it. */
 export interface DayNoteText {
@@ -14,7 +14,7 @@ export interface DayNoteText {
  * looking at another day, portfolio or trade never loses them and a save
  * never puts one day's text on another. In memory only: a note is private,
  * so nothing of it stays in the browser. While any waits, a new version of
- * the console never reloads over it.
+ * the console never reloads over it and the browser asks before a reload.
  */
 @Injectable({ providedIn: 'root' })
 export class DayNoteDrafts {
@@ -22,7 +22,7 @@ export class DayNoteDrafts {
   private readonly kept = signal<ReadonlyMap<string, DayNoteText>>(new Map());
 
   constructor() {
-    inject(AppUpdateService).holdWhile(computed(() => this.kept().size > 0));
+    holdUnsavedWork(() => this.kept().size > 0);
   }
 
   /** The unsaved text of `day` in portfolio `book`, or null when nothing waits. */

@@ -3,6 +3,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { ADMIN } from '../../../testing/auth-fixtures';
 import { nextRequest, tick } from '../../../testing/http';
+import { refreshFails } from '../../../testing/refresh';
 import type { AppLogsView } from '../../api/models';
 import { provideApi } from '../../api/provide-api';
 import { LogsPage } from './logs.page';
@@ -61,6 +62,24 @@ describe('LogsPage', () => {
     expect(lines[0].querySelector('pre')!.textContent).toContain('ValueError: boom');
     expect(lines[1].querySelector('pre')).toBeNull();
     expect(el.textContent).toContain('2 lines, newest first');
+  });
+
+  it('keeps the lines when a refresh fails, and never shows them for another filter', async () => {
+    fixture.detectChanges();
+    (await nextRequest(http, URL)).flush(VIEW);
+    await settle();
+    await refreshFails(fixture, http, URL);
+    expect(el.querySelectorAll('.lines li').length).toBe(2);
+    expect(el.querySelector('app-refresh-note')!.textContent).toContain('Could not refresh');
+
+    // Another level is another log: its failure must not pass off the old lines as its own.
+    el.querySelectorAll<HTMLButtonElement>('[role="radio"]')[2].click();
+    fixture.detectChanges();
+    const failed = { status: 500, statusText: 'Server error' };
+    (await nextRequest(http, URL)).flush({ title: 'x', status: 500, detail: 'x' }, failed);
+    await settle();
+    expect(el.querySelectorAll('.lines li').length).toBe(0);
+    expect(el.querySelector('app-error-state')).not.toBeNull();
   });
 
   it('filters by level, and by a run from its id on a line', async () => {

@@ -227,12 +227,22 @@ Approvals keeps its tab and History range this way (`?view=history&range=90`).
 A page that holds typed input not saved or sent yet implements
 `HasUnsavedChanges` (`core/router/unsaved-changes.ts`), adds
 `canDeactivate: [confirmUnsavedChanges]` to its route and calls
-`warnBeforeUnload` from a `window:beforeunload` host listener. Leaving then
-asks "Discard what you typed?" with Keep editing (REQ-UX-PAGE-12). A link's
+`holdUnsavedWork(() => this.hasUnsavedChanges())` in its constructor
+(`core/pwa/unsaved-work.service.ts`). Leaving then asks "Discard what you
+typed?" with Keep editing (REQ-UX-PAGE-12), the browser asks before a reload
+or close, and neither a new version nor a page refresh after a lost
+connection drops the input. A store that keeps drafts calls it too. A link's
 prefill (a ticker, a side) is not typed input. The New order ticket does
 this, Studio drafts save first and ask only when that fails, and System
 settings asks before dropping edits. When the session ends instead,
 `FormKeeperService` keeps the typed text for after sign-in.
+
+#### How long a reason is
+
+`core/confirm/reason.ts` holds the one rule: 3 to 500 characters, as the API
+asks. `confirmWithReason()` applies it by itself, and a form with its own
+reason field uses `reasonLongEnough()` and `REASON_MAX`. An override asks for
+20 characters.
 
 #### Status changes need a reason (governance)
 
@@ -329,7 +339,10 @@ protected readonly columns: TableColumn<OrderView>[] = [
 - Pages that should stay fresh call `autoRefresh(() => [resources])` from
   `shared/auto-refresh.ts`: a reload every minute while the tab is visible,
   paused when hidden. Show `<app-updated-ago [at]="auto.updatedAt()" />` in
-  the page header. `TicksService.finished` changes when a trading run this
+  the page header. Wrap each resource in `keeping()`
+  (`shared/keep-resource.ts`), so a failed refresh keeps what is on screen,
+  and show `<app-refresh-note>` while `auto.stale()`.
+  `TicksService.finished` changes when a trading run this
   tab followed ends, and the dashboard reloads then.
 - Always give a `caption` (screen readers) and a `rowKey`.
 - Links in rows: put an `<a routerLink>` in a custom cell of the title column.
@@ -1316,8 +1329,9 @@ same things on every page:
 | A whole trading day passed with no new value | A Stale tag, with the reason when it is known |
 | The figures cannot be worked out | "Figures unavailable", with the reason for admins. Other rows are not affected |
 
-A page keeps what it shows when a refresh fails: read the resource through
-`keepLoaded(res, of)` and put `<app-refresh-note>` above it. A list with
+A page keeps what it shows when a refresh fails: wrap the resource in
+`keeping()` where it is made, or read it through `keepLoaded(res, of)`, and put
+`<app-refresh-note>` above it. A list with
 filters uses `keepRows(res, filter)`: the old rows stay while the next page or
 filter loads, and never show under a filter they were not read with.
 `[at]="readAt()"` from `loadedAt(res)` adds how old the data is. Every panel of
@@ -2256,8 +2270,14 @@ which admins also see without a single recipient.
 - `public/manifest.webmanifest` and `public/icons/` make the console
   installable (desktop and phone home screen).
 - Angular's service worker (`ngsw-config.json`, production builds only)
-  caches the **app shell only**: HTML, JS, CSS, fonts and icons. It has no
-  data groups, so API responses are never cached, and `/api/**` is excluded
+  caches the app shell (HTML, JS, CSS, fonts and icons) and, of the API, only
+  the chat list and the chats read (data group `assistant-chats`), for a day,
+  so chats can be read offline. What hangs below a chat, like the status of a
+  suggested order, is never kept. A kept chat answers only when the network
+  fails, never because Stonks is slow, and a read that corrects an open chat
+  (`fresh` in `api/assistant-chat.service.ts`) always asks the server. The kept chats are
+  emptied when a person signs out, when a session ends and when a chat is
+  deleted forever (`core/pwa/private-caches.service.ts`). `/api/**` is excluded
   from navigation handling.
 - Offline, the shell shows `app-offline-page` and keeps the routed page out
   of sight (`KeptPage` in `shared/ui/kept-page.ts`), so nothing stale is shown
@@ -2268,8 +2288,10 @@ which admins also see without a single recipient.
 - New versions: `AppUpdateService` asks the service worker for one on start,
   on window focus and every 5 minutes. When it is ready a toast says so and
   the console reloads 10 seconds later (or at once from the toast), but
-  never while a form is dirty (`.ng-dirty`, `[data-unsaved]`) or a field has
-  focus: then it retries every 30 seconds and when the tab is hidden. A
+  never while something is in use (`UnsavedWorkService.inUse()`): a page that
+  holds unsaved input (`holdUnsavedWork()`), a dirty form, an open dialog or a
+  field with the focus. Then it retries every 30 seconds and when the tab is
+  hidden. A
   broken app cache (`SwUpdate.unrecoverable`) reloads the same way. The
   server sends `index.html`, `ngsw.json` and `ngsw-worker.js` with
   `Cache-Control: no-cache`, so no load reuses an old `index.html`.

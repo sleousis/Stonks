@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, linkedSignal, signal } from '@angul
 
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { Sheet } from '../../shared/ui/sheet';
+import { reasonLongEnough } from '../../core/confirm/reason';
 
 interface Open {
   /** "Buy 5 AAPL.US", shown in the title. */
@@ -10,9 +11,6 @@ interface Open {
   live: boolean;
   resolve: (reason: string | null) => void;
 }
-
-/** Shortest reason the API takes. */
-export const MIN_REASON = 3;
 
 /**
  * Rejecting a ticket asks for a reason, kept in the audit log. The page
@@ -94,7 +92,7 @@ export class RejectSheet {
   }
 
   protected short(): boolean {
-    return this.reason().trim().length < MIN_REASON;
+    return !reasonLongEnough(this.reason());
   }
 
   protected answer(confirmed: boolean): void {

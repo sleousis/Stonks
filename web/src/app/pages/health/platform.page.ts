@@ -13,6 +13,8 @@ import { msg, t } from '../../core/i18n/translate';
 import { queryState } from '../../core/router/url-state';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
+import { keeping } from '../../shared/keep-resource';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { Sparkline } from '../../shared/chart/sparkline';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
 import { GuardedSection } from '../../shared/ui/guarded-section';
@@ -68,6 +70,7 @@ interface Figure {
   selector: 'app-platform-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RefreshNote,
     GuardedSection,
     PageHeader,
     HealthTabs,
@@ -89,6 +92,9 @@ interface Figure {
     >
       <app-updated-ago [at]="auto.updatedAt()" />
     </app-page-header>
+    @if (auto.stale()) {
+      <app-refresh-note [at]="auto.updatedAt()" (retry)="auto.refresh()" />
+    }
     <app-health-tabs />
 
     @if (view.error(); as err) {
@@ -400,7 +406,7 @@ export class PlatformPage {
   protected readonly awayOf = awayWords;
   protected readonly serviceKey = (r: PlatformContainer) => r.name;
 
-  protected readonly view = resource({ loader: () => this.api.overview() });
+  protected readonly view = keeping(resource({ loader: () => this.api.overview() }));
   protected readonly auto = autoRefresh(() => [this.view, this.logs], {
     everyMs: PLATFORM_REFRESH_MS,
   });
@@ -429,15 +435,18 @@ export class PlatformPage {
     { value: 'warning', label: msg('Warnings') },
     { value: 'all', label: msg('All') },
   ];
-  protected readonly logs = resource({
-    params: () => {
-      const file = this.file();
-      if (!file || !this.view.hasValue() || !this.view.value().reachable) return undefined;
-      const level = this.level();
-      return { file, level: (level === 'all' ? null : level) as PlatformLogLevel };
-    },
-    loader: ({ params }) => this.api.logs(params.file, params.level, LOG_LINES),
-  });
+  protected readonly logs = keeping(
+    resource({
+      params: () => {
+        const file = this.file();
+        if (!file || !this.view.hasValue() || !this.view.value().reachable) return undefined;
+        const level = this.level();
+        return { file, level: (level === 'all' ? null : level) as PlatformLogLevel };
+      },
+      loader: ({ params }) => this.api.logs(params.file, params.level, LOG_LINES),
+    }),
+    () => `${this.file()} ${this.level()}`,
+  );
 
   protected setFile(name: string): void {
     this.picked.set(name);

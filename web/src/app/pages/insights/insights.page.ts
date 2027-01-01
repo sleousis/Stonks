@@ -37,6 +37,8 @@ import { firstRunText } from '../../core/schedule/first-run';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { PortfolioContextService } from '../../core/portfolio/portfolio-context.service';
 import { UpdatedAgo, autoRefresh } from '../../shared/auto-refresh';
+import { keeping } from '../../shared/keep-resource';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { ratesLine, returnCovers } from '../../shared/returns';
 import { strategyDisplayName } from '../../shared/strategy-names';
 import { DataTable, TableCell, type TableColumn } from '../../shared/ui/data-table/data-table';
@@ -131,6 +133,7 @@ const SHADES = [
   selector: 'app-insights-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RefreshNote,
     GuardedSection,
     BrokerSyncNote,
     BookStamp,
@@ -188,19 +191,25 @@ export class InsightsPage {
     this.auto.refresh();
   }
 
-  protected readonly insights = resource({
-    params: () => this.bookParams(),
-    loader: () => this.insightsApi.get(),
-  });
-  protected readonly agreement = resource({
-    params: () => this.bookParams(),
-    loader: () => this.insightsApi.agreement(),
-  });
+  protected readonly insights = keeping(
+    resource({
+      params: () => this.bookParams(),
+      loader: () => this.insightsApi.get(),
+    }),
+  );
+  protected readonly agreement = keeping(
+    resource({
+      params: () => this.bookParams(),
+      loader: () => this.insightsApi.agreement(),
+    }),
+  );
   /** The P&L series: its stale marker and corrected days (REQ-PORT-PNL-13, 19). */
-  protected readonly pnl = resource({
-    params: () => this.bookParams(),
-    loader: () => this.portfolioApi.pnl(),
-  });
+  protected readonly pnl = keeping(
+    resource({
+      params: () => this.bookParams(),
+      loader: () => this.portfolioApi.pnl(),
+    }),
+  );
   protected readonly totals = resource({
     params: () => (this.canSeeTotals() ? {} : undefined),
     loader: () => this.insightsApi.totals(),
@@ -212,18 +221,20 @@ export class InsightsPage {
     this.portfolioCtx.selectedId,
     () => this.portfolioCtx.settled(),
   );
-  protected readonly history = resource({
-    params: () =>
-      this.book() === 'ready'
-        ? {
-            portfolio: this.portfolioCtx.selectedId(),
-            limit: HISTORY_PAGE,
-            offset: this.historyOffset(),
-          }
-        : undefined,
-    loader: ({ params }) =>
-      this.portfolioApi.snapshots({ limit: params.limit, offset: params.offset }),
-  });
+  protected readonly history = keeping(
+    resource({
+      params: () =>
+        this.book() === 'ready'
+          ? {
+              portfolio: this.portfolioCtx.selectedId(),
+              limit: HISTORY_PAGE,
+              offset: this.historyOffset(),
+            }
+          : undefined,
+      loader: ({ params }) =>
+        this.portfolioApi.snapshots({ limit: params.limit, offset: params.offset }),
+    }),
+  );
   protected readonly historyPage = keepLatest(this.history, this.portfolioCtx.selectedId);
   protected readonly historyPageSize = HISTORY_PAGE;
 

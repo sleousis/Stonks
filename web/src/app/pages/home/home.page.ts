@@ -21,6 +21,7 @@ import { nextTradingRun } from '../../core/schedule/job-labels';
 import { runWord } from '../../core/schedule/run-status';
 import { TradingDayService } from '../../core/schedule/trading-day.service';
 import { autoRefresh } from '../../shared/auto-refresh';
+import { RefreshNote } from '../../shared/ui/refresh-note';
 import { liveReads } from '../../shared/live-reads';
 import { GuardedSection } from '../../shared/ui/guarded-section';
 import { BrokerSyncNote } from '../../shared/ui/broker-sync-note';
@@ -234,6 +235,7 @@ const MARKETS_REFRESH_MS = 5 * 60_000;
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [HomeStore],
   imports: [
+    RefreshNote,
     GuardedSection,
     TranslatePipe,
     RouterLink,
@@ -278,6 +280,9 @@ const MARKETS_REFRESH_MS = 5 * 60_000;
         canRetry
         (retry)="store.retryMissing()"
       />
+    }
+    @if (store.stale()) {
+      <app-refresh-note class="partial" (retry)="store.retryStale()" />
     }
 
     <app-waiting-block *appSection class="waiting" />

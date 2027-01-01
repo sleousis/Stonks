@@ -12,6 +12,9 @@
     {{ status.isLoading() ? ('Refreshing…' | t) : ('Refresh' | t) }}
   </button>
 </app-page-header>
+@if (auto.stale()) {
+  <app-refresh-note [at]="auto.updatedAt()" (retry)="auto.refresh()" />
+}
 
 <!-- Read out when the engine's state changes, never on the first load. -->
 <p class="visually-hidden" role="status" aria-live="polite">{{ announcement() }}</p>
