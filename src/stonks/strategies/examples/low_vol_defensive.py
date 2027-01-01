@@ -10,6 +10,7 @@ low_vol_60``.
 
 from __future__ import annotations
 
+from stonks.strategies.examples._cross_section import EVERY_MONTH, bars_since_anchor
 from stonks.strategies.examples.factor_strategy import FactorStrategy
 
 
@@ -26,4 +27,4 @@ class LowVolDefensive(FactorStrategy):
     alpha_family = "quality"
     premise = "none"
     fixed_factor = "low_vol_60"
-    required_history_bars = 61
+    required_history_bars = 61 + bars_since_anchor(EVERY_MONTH)

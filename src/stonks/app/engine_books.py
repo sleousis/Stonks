@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 
 from stonks.accounts import Scope
 from stonks.accounts.audit import AuditLog
+from stonks.app.book_stamp import BookStamped
 from stonks.app.context import AppContext
 from stonks.app.errors import NotFoundError
 from stonks.app.price_currency import BOOK_CURRENCY, book_currency
@@ -34,6 +35,7 @@ from stonks.auth.principal import Principal
 from stonks.engine.status import EngineStatusStore
 from stonks.execution.reconcile import NON_TERMINAL_STATUSES
 from stonks.logging import get_logger
+from stonks.production.live.stamp import BookStamps
 from stonks.store.state import SqliteState
 
 _log = get_logger("stonks.app.engine_books")
@@ -57,9 +59,12 @@ class EngineHaltView(BaseModel):
     reason: str
 
 
-class EngineBookView(BaseModel):
+class EngineBookView(BookStamped):
     id: str
     portfolio_id: str
+    #: Null for an admin looking at another person's book: it carries its
+    #: PAPER or LIVE stamp, never the name its owner gave it.
+    portfolio_name: str | None = None
     strategies: list[str]
     broker: str
     #: The tickers the book owns in a portfolio shared with the daily
@@ -111,12 +116,13 @@ class EngineBooksService:
         items: list[EngineBookView] = []
         with self._ctx.state() as state:
             visible = _visible_portfolios(state, scope)
+            stamps = BookStamps(state, settings)
             for book in settings.engine.books:
                 if visible is not None and book.portfolio_id not in visible:
                     continue
                 if portfolio_id is not None and book.portfolio_id != portfolio_id:
                     continue
-                items.append(self._view(state, scope, book, running, delayed))
+                items.append(self._view(state, scope, book, running, delayed, stamps))
         enabled = settings.engine.enabled
         return EngineBooksView(
             engine_enabled=enabled, note=None if enabled else ENGINE_OFF, items=items
@@ -135,7 +141,8 @@ class EngineBooksService:
                 raise NotFoundError(f"engine book {book_id!r} not found")
             self._trip(state, scope, book, request.reason)
             running, delayed = self._engine_state()
-            return self._view(state, scope, book, running, delayed)
+            stamps = BookStamps(state, self._ctx.settings)
+            return self._view(state, scope, book, running, delayed, stamps)
 
     # ---- internals -------------------------------------------------------------------
 
@@ -196,14 +203,24 @@ class EngineBooksService:
         return bool(live), any(bool(s.snapshot.get("delayed_data")) for s in live)
 
     def _view(
-        self, state: SqliteState, scope: Scope, book: Any, running: bool, delayed: bool
+        self,
+        state: SqliteState,
+        scope: Scope,
+        book: Any,
+        running: bool,
+        delayed: bool,
+        stamps: BookStamps,
     ) -> EngineBookView:
         from stonks.production.halts import active_halts
 
         today = self._now().date()
-        rows = state.sql("SELECT owner_id FROM portfolios WHERE id = ?", [book.portfolio_id])
-        owner_id = rows[0]["owner_id"] if rows else None
-        reads_orders = scope.is_service or scope.user_id == owner_id
+        rows = state.sql(
+            "SELECT owner_id, name FROM portfolios WHERE id = ?",
+            [book.portfolio_id],
+        )
+        portfolio = dict(rows[0]) if rows else {}
+        owner_id = portfolio.get("owner_id")
+        reads_details = scope.is_service or scope.user_id == owner_id
         halts = active_halts(
             state,
             today,
@@ -214,6 +231,8 @@ class EngineBooksService:
         return EngineBookView(
             id=book.id,
             portfolio_id=book.portfolio_id,
+            portfolio_name=portfolio.get("name") if reads_details else None,
+            **stamps.get(book.portfolio_id).fields(),
             strategies=book.strategy_ids,
             broker=book.broker,
             tickers=sorted(book.tickers) or None,
@@ -226,7 +245,7 @@ class EngineBooksService:
             else None,
             day_return=pnl.get("day_return"),
             pnl_at=pnl.get("at"),
-            open_orders=_open_orders(state, book.portfolio_id) if reads_orders else [],
+            open_orders=_open_orders(state, book.portfolio_id) if reads_details else [],
             open_orders_count=_open_order_count(state, book.portfolio_id),
             halts=[
                 EngineHaltView(id=h.id, kind=h.kind, halt=h.halt, scope=h.scope, reason=h.reason)
