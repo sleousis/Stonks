@@ -186,7 +186,13 @@ the model's context. A longer list keeps its first rows and gains a
 request. A time series that ends with today (prices, daily P&L, a status
 log) keeps its newest rows instead, and the note says so. The tools and
 their series are listed in `mcp/series_order.py`. A single value over 64 KB
-comes back as a preview of its start.
+comes back as a preview of its start. Every list a route pages takes `limit`
+and `offset`, and so do the members of a universe or an index, where `count`
+says how many there are.
+
+A tool offers every input of its REST route. The few it leaves out on
+purpose, such as a yes only a person may give, are named with the reason in
+`tests/unit/test_mcp_route_parity.py`.
 
 ## What a tool returns
 

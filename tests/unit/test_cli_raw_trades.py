@@ -99,10 +99,10 @@ def test_a_fetch_asks_first_and_then_fills_the_store(vendor, tmp_path, monkeypat
 
 def test_what_cannot_be_fetched_is_one_sentence(vendor) -> None:
     wrong = _run("plan", "SAP.XETRA", *WEEK[1:])
-    assert wrong.exit_code == 1 and "US listings only" in wrong.output
+    assert wrong.exit_code == 2 and "US listings only" in wrong.output
     vendor.refuses = True
     refused = _run("fetch", *WEEK, "--yes")
-    assert refused.exit_code == 1
+    assert refused.exit_code == 2
     assert "The plan of this install has no trades." in refused.output
     assert "Traceback" not in refused.output
 

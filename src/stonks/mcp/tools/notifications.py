@@ -15,7 +15,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from stonks.mcp.guards import applied, preview
-from stonks.mcp.tools.common import READ, Confirm, ShortLimit, ToolContext, drop_none
+from stonks.mcp.tools.common import READ, AlertCategory, Confirm, ShortLimit, ToolContext, drop_none
 
 #: Marks your own rows read: harmless, and marking twice changes nothing.
 MARK = ToolAnnotations(
@@ -35,6 +35,9 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=READ)
     async def list_notifications(
         unread_only: Annotated[bool, Field(description="leave out what you have read")] = False,
+        category: Annotated[
+            list[AlertCategory] | None, Field(description="only these kinds; default all")
+        ] = None,
         limit: ShortLimit = 50,
         before_id: Annotated[
             int | None, Field(ge=1, description="page: only items with a lower id")
@@ -44,7 +47,12 @@ def register(t: ToolContext) -> None:
         Stonks told you (signals, fills, halts, failed runs), each with a
         category, level, message and a link into the console."""
         query = drop_none(
-            {"unread_only": unread_only or None, "limit": limit, "before_id": before_id}
+            {
+                "unread_only": unread_only or None,
+                "category": category,
+                "limit": limit,
+                "before_id": before_id,
+            }
         )
         return await t.get("/api/notifications", params=query)
 

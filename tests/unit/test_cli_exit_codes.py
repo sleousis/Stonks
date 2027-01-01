@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import ast
 import re
 from pathlib import Path
 
@@ -53,6 +54,43 @@ def test_no_command_exits_with_a_code_outside_the_table():
             if int(number) not in allowed:
                 found.append(f"{path.name}: {number}")
     assert not found, f"exit codes missing from ExitCode: {found}"
+
+
+COMMANDS = [
+    *sorted((ROOT / "src" / "stonks").glob("cli*.py")),
+    ROOT / "src" / "stonks" / "universes" / "commands.py",
+]
+
+
+def _refusals() -> set[str]:
+    """The name of every error a service refuses a request with."""
+    import stonks.app.model_versions
+    import stonks.app.strategies  # noqa: F401
+    from stonks.app.errors import AppError
+    from stonks.auth.errors import PermissionDenied
+
+    found, todo = set(), [AppError, PermissionDenied]
+    while todo:
+        kind = todo.pop()
+        found.add(kind.__name__)
+        todo += kind.__subclasses__()
+    return found
+
+
+@pytest.mark.parametrize("path", COMMANDS, ids=lambda p: p.stem)
+def test_no_command_turns_a_refusal_into_a_failed_check(path):
+    """A refusal is a usage error (exit 2) through ``cli_common.call``, the
+    code the running app's refusal ends with too."""
+    refusals = _refusals()
+    wrong = []
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if not isinstance(node, ast.ExceptHandler) or node.type is None:
+            continue
+        caught = {n.id for n in ast.walk(node.type) if isinstance(n, ast.Name)}
+        ends = ast.unparse(ast.Module(body=node.body, type_ignores=[]))
+        if caught & refusals and re.search(r"Exit\((code=)?(1|ExitCode\.FAILED)\)", ends):
+            wrong.append(f"line {node.lineno}: {', '.join(sorted(caught))}")
+    assert not wrong, "raise typer.BadParameter, or use cli_common.call"
 
 
 def test_a_held_lake_exits_busy(monkeypatch):

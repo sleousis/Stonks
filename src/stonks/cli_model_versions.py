@@ -22,7 +22,6 @@ from stonks.cli_common import (
     JSON_FLAG,
     check_tickers,
     console,
-    err_console,
     parse_day,
     print_json,
     split_csv,
@@ -44,24 +43,11 @@ def _actor() -> str:
 
 
 def _run[T](fn: Callable[[], T]) -> T:
-    """Service errors become a red line and exit code 1."""
-    from stonks.app.errors import AppError
-    from stonks.app.model_versions import SwapRefusedError
-
-    try:
-        return fn()
-    except SwapRefusedError as exc:
-        err_console.print(f"[red]swap refused: {exc}[/red]")
-        for line in exc.failures:
-            err_console.print(f"  - {line}")
-        err_console.print(
-            "See `stonks registry swap-check <id> <version>`, or pass --override with a "
-            "--reason of at least 20 characters."
-        )
-        raise typer.Exit(code=1) from None
-    except AppError as exc:
-        err_console.print(f"[red]{exc}[/red]")
-        raise typer.Exit(code=1) from None
+    return cli_common.call(
+        fn,
+        hint="See `stonks registry swap-check <id> <version>`, or "
+        "pass --override with a --reason of at least 20 characters.",
+    )
 
 
 def _pct(value: float | None) -> str:

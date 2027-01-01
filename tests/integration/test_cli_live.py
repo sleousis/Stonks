@@ -112,7 +112,7 @@ def test_promote_asks_for_the_stage_name(runner, home, monkeypatch):
     assert nobody.exit_code == 2  # a pipe is not a person (REQ-API-CLI-17)
     monkeypatch.setattr("stonks.cli_common.interactive", lambda: True)
     typo = runner.invoke(app, args, input="live_small\n")
-    assert typo.exit_code == 1 and "type gateway_readonly" in typo.output
+    assert typo.exit_code == 2 and "type gateway_readonly" in typo.output
     got = runner.invoke(app, args, input="gateway_readonly\n")
     assert got.exit_code == 0, got.output
     with _state(home) as state:
@@ -140,12 +140,12 @@ def test_demote_logs_under_the_os_user(runner, home):
     wrong = runner.invoke(
         app, ["live", "stage", "demote", "pf_default", "--to", "live", "--reason", "x"]
     )
-    assert wrong.exit_code == 1
+    assert wrong.exit_code == 2
 
 
 def test_preview_of_a_portfolio_without_a_live_book(runner, home):
     got = runner.invoke(app, ["live", "preview", "pf_default"])
-    assert got.exit_code == 1
+    assert got.exit_code == 2
     assert "no live book" in got.output
 
 
@@ -169,7 +169,7 @@ def test_a_rehearsal_is_recorded_from_the_shell(runner, home):
     """REQ-EXEC-STAGE-7: the paper default book trades at no broker here, so
     the rehearsal is recorded as not passed and the command exits 1."""
     bad = runner.invoke(app, ["live", "rehearsal", "record", "pf_default", "--kind", "nope"])
-    assert bad.exit_code == 1
+    assert bad.exit_code == 2
     got = runner.invoke(
         app, ["live", "rehearsal", "record", "pf_default", "--kind", "reauth", "--note", "x"]
     )

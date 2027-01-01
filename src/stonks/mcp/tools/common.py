@@ -18,6 +18,7 @@ from pydantic import Field
 
 from stonks.mcp.client import ApiClient, ApiError, segment
 from stonks.mcp.guards import applied, lab_registration_preview
+from stonks.mcp.result_cap import MAX_ROWS
 
 # --- annotations --------------------------------------------------------------
 
@@ -109,6 +110,19 @@ Confirm = Annotated[
 StrategyStatus = Literal["active", "shadow", "retired"]
 JobStatus = Literal["queued", "running", "succeeded", "failed", "cancelled", "interrupted"]
 AssetClass = Literal["equity", "crypto", "commodity", "bond"]
+#: The kinds of message Stonks sends.
+AlertCategory = Literal[
+    "signal",
+    "order",
+    "risk",
+    "system",
+    "price_alert",
+    "event_alert",
+    "screen_alert",
+    "briefing",
+    "fill",
+    "deploy",
+]
 #: A tuner name. Not a fixed list, so a new tuner (or a plugin) needs no
 #: edit here: ``list_lab_tuners`` names them and the API checks them.
 TunerName = Annotated[
@@ -145,6 +159,15 @@ Reason = Annotated[
     Field(
         max_length=2000,
         description="why (logged in the audit trail); required for demotions and overrides",
+    ),
+]
+#: A change of the trading universe is refused without it (Owner UNIV2).
+ChangeReason = Annotated[
+    str | None,
+    Field(
+        max_length=500,
+        description="why, kept in the audit log; needed when it changes what the daily "
+        "trading run trades",
     ),
 ]
 Override = Annotated[
@@ -271,6 +294,16 @@ def items(data: Any) -> Any:
     return {"items": data} if isinstance(data, list) else data
 
 
+def page_of_list(answer: dict[str, Any], key: str, limit: int, offset: int) -> dict[str, Any]:
+    """One page of the long list ``answer[key]``, for a route that gives it
+    whole: ``count`` is its full length, ``next_offset`` where to go on. A
+    page is never longer than a result may be, so no row is passed over."""
+    rows = answer[key]
+    end = offset + min(limit, MAX_ROWS)
+    more = {"next_offset": end} if end < len(rows) else {}
+    return {**answer, key: rows[offset:end], "count": len(rows), **more}
+
+
 @dataclass(frozen=True)
 class ToolContext:
     """What every tool module registers against: the server, the API
@@ -319,8 +352,10 @@ class ToolContext:
     async def put(self, path: str, body: dict[str, Any], *, hints: Hints | None = None) -> Any:
         return await self.call(self.api.put(path, body), hints)
 
-    async def delete(self, path: str, *, hints: Hints | None = None) -> Any:
-        return await self.call(self.api.delete(path), hints)
+    async def delete(
+        self, path: str, params: dict[str, Any] | None = None, *, hints: Hints | None = None
+    ) -> Any:
+        return await self.call(self.api.delete(path, params), hints)
 
 
 async def queue_lab_run(

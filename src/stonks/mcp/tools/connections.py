@@ -10,7 +10,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from stonks.mcp.guards import applied, preview
-from stonks.mcp.tools.common import READ, Confirm, ToolContext, items, seg
+from stonks.mcp.tools.common import READ, Confirm, Limit, Offset, ToolContext, items, seg
 
 #: Reads from the broker (read-only there) and overwrites today's synced
 #: snapshot of the linked portfolios; repeating it converges.
@@ -23,20 +23,30 @@ def register(t: ToolContext) -> None:
     server = t.server
 
     @server.tool(annotations=READ)
-    async def list_connections() -> dict[str, Any]:
+    async def list_connections(
+        limit: Limit = 100,
+        offset: Offset = 0,
+    ) -> dict[str, Any]:
         """Your broker connections: provider, status, last sync and error.
         Never includes credentials."""
-        return items(await t.get("/api/connections"))
+        return items(await t.get("/api/connections", {"limit": limit, "offset": offset}))
 
     @server.tool(annotations=READ)
     async def get_connection_accounts(
         connection_id: Annotated[
             str, Field(description="a broker connection id from list_connections")
         ],
+        limit: Limit = 100,
+        offset: Offset = 0,
     ) -> dict[str, Any]:
         """External accounts on one of your connections, each with the
         portfolio that mirrors it (null when not linked)."""
-        return items(await t.get(f"/api/connections/{seg(connection_id)}/accounts"))
+        return items(
+            await t.get(
+                f"/api/connections/{seg(connection_id)}/accounts",
+                {"limit": limit, "offset": offset},
+            )
+        )
 
     @server.tool(annotations=SYNC)
     async def sync_connection(

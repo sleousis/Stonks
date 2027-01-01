@@ -152,6 +152,10 @@ FORWARDED: list[tuple[str, list[tuple[str, str, dict[str, Any] | None]]]] = [
         [("POST", "/api/ingest/backfill/start", {"exchanges": ["US"], "budget": 10})],
     ),
     ("options ingest --underlyings AAPL.US", [("POST", INGEST, {"kind": "options"})]),
+    (
+        "options ingest --underlyings AAPL.US --strike-band 0.5 --max-expiry-days 90",
+        [("POST", INGEST, {"kind": "options", "strike_band": 0.5, "max_expiry_days": 90})],
+    ),
     ("audit statements", [("POST", INGEST, {"kind": "statement_audit", "tickers": []})]),
     (
         "calendars refresh --countries us --no-alerts",
@@ -169,6 +173,18 @@ FORWARDED: list[tuple[str, list[tuple[str, str, dict[str, Any] | None]]]] = [
         ],
     ),
     ("universe delete mine --yes", [("DELETE", "/api/universes/mine", None)]),
+    (
+        "universe delete mine --yes --reason old",
+        [("DELETE", "/api/universes/mine?reason=old", None)],
+    ),
+    (
+        "universe create mine --tickers AAPL.US --reason first",
+        [("POST", "/api/universes", {"id": "mine", "reason": "first"})],
+    ),
+    (
+        "universe import-index sp500 history.csv --reason new",
+        [("POST", "/api/universes/index-history", {"index_id": "sp500", "reason": "new"})],
+    ),
     ("universe refresh mine", [("POST", "/api/universes/mine/refresh", {})]),
     (
         "universe ensure mine --start 2025-01-01 --end 2025-02-01",
@@ -264,6 +280,8 @@ FORWARDED: list[tuple[str, list[tuple[str, str, dict[str, Any] | None]]]] = [
         ],
     ),
     ("tick --dry-run --tickers AAPL.US", [("POST", "/api/ticks", {"dry_run": True})]),
+    ("tick --tickers AAPL.US --reason checked", [("POST", "/api/ticks", {"reason": "checked"})]),
+    ("tick --tickers AAPL.US", [("POST", "/api/ticks", {"reason": cli_common.NO_REASON})]),
     (
         "lab run momentum --start 2023-01-01 --end 2024-01-01 --tickers AAPL.US --seed 3",
         [("POST", "/api/lab/runs", {"universe": ["AAPL.US"], "seed": 3})],
@@ -423,6 +441,29 @@ def test_a_backfill_preview_asks_the_app_that_holds_the_lake(app):
     assert "1,500 stored rows of 2 tickers" in result.output
 
 
+@pytest.mark.parametrize("universe", ["sp500", ["AAPL.US", "MSFT.US"]])
+def test_a_sweep_of_the_configured_universe_goes_to_the_app(app, monkeypatch, universe):
+    settings = cli._settings()
+    monkeypatch.setattr(settings.production, "universe", universe)
+    line = "lab sweep --start 2023-01-01 --end 2024-01-01 --strategies momentum --exclude rsi2_reversion"
+    result = CliRunner().invoke(
+        cli.app, [*line.split(), "--hypothesis", _WHY, "--premortem", "it stops"]
+    )
+    assert result.exit_code == 0, result.output
+    ((method, path, body),) = app.calls
+    assert (method, path) == ("POST", "/api/lab/sweeps")
+    assert body.get("universe_id") == ("sp500" if universe == "sp500" else None)
+    assert body["universe"] == ([] if universe == "sp500" else universe)
+    assert (body["strategies"], body["tuner"], body["budget"]) == (["momentum"], "random", 20)
+
+
+def test_a_grid_size_alone_asks_for_the_grid(app):
+    line = "lab run momentum --start 2023-01-01 --end 2024-01-01 --tickers AAPL.US --grid-size 3"
+    assert CliRunner().invoke(cli.app, line.split()).exit_code == 0
+    ((_, _, body),) = app.calls
+    assert (body["tuner"], body["grid_size"]) == ("grid", 3)
+
+
 def test_pinned_lab_params_go_along(app):
     args = [
         "lab",
@@ -550,7 +591,6 @@ def test_the_rest_end_with_one_sentence(app, monkeypatch, capsys, line):
     "line",
     [
         "universe refresh mine --as-of 2026-01-02",
-        "options ingest --underlyings AAPL.US --strike-band 0.5",
         "ingest backfill run --max-calls 5",
         "lab verify run_1 --json",
         "health --notify",

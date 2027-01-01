@@ -14,7 +14,7 @@ from pydantic import Field
 
 from stonks.mcp.client import ApiError
 from stonks.mcp.guards import applied, preview
-from stonks.mcp.tools.common import READ, Confirm, ToolContext, drop_none, items, seg
+from stonks.mcp.tools.common import READ, Confirm, Limit, Offset, ToolContext, drop_none, items, seg
 
 #: Changes what a plan does with your money, on paper or as reminders.
 PLAN_WRITE = ToolAnnotations(
@@ -70,10 +70,13 @@ def register(t: ToolContext) -> None:
     server = t.server
 
     @server.tool(annotations=READ)
-    async def list_plans() -> dict[str, Any]:
+    async def list_plans(
+        limit: Limit = 100,
+        offset: Offset = 0,
+    ) -> dict[str, Any]:
         """Your regular investing plans: amount, schedule, mix or strategy,
         how each acts and whether it uses paper or real money."""
-        return items(await t.get("/api/plans"))
+        return items(await t.get("/api/plans", {"limit": limit, "offset": offset}))
 
     @server.tool(annotations=READ)
     async def get_plan(plan_id: PlanId) -> dict[str, Any]:
@@ -82,10 +85,16 @@ def register(t: ToolContext) -> None:
         return await t.get(f"/api/plans/{seg(plan_id)}")
 
     @server.tool(annotations=READ)
-    async def list_plan_dates(plan_id: PlanId) -> dict[str, Any]:
+    async def list_plan_dates(
+        plan_id: PlanId,
+        limit: Limit = 100,
+        offset: Offset = 0,
+    ) -> dict[str, Any]:
         """Every past due date of a plan, newest first: bought, carried,
         skipped or missed, with the reason and each line."""
-        return items(await t.get(f"/api/plans/{seg(plan_id)}/dates"))
+        return items(
+            await t.get(f"/api/plans/{seg(plan_id)}/dates", {"limit": limit, "offset": offset})
+        )
 
     @server.tool(annotations=READ)
     async def replay_plan(

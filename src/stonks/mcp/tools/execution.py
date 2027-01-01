@@ -145,12 +145,15 @@ def register(t: ToolContext) -> None:
                 description="leave out trades worth less than this, in the portfolio's base currency",
             ),
         ] = 0.0,
+        short_term_rate: Rate = None,
+        long_term_rate: Rate = None,
         confirm: Confirm = False,
     ) -> dict[str, Any]:
         """Write one order ticket per trade of the plan. Each waits for the
         person's approval with a fresh second factor in the web app, so
         nothing is sent from here. Without confirm=true returns the plan."""
-        body = _plan_body(portfolio_id, source, strategy_id, targets, min_trade_value, None, None)
+        body = _plan_body(portfolio_id, source, strategy_id, targets, min_trade_value,
+                          short_term_rate, long_term_rate)  # fmt: skip
         if not confirm:
             plan = await t.post("/api/planner/plan", body, hints=PLAN_HINTS)
             return preview(plan=plan)

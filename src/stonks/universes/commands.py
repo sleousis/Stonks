@@ -1,9 +1,9 @@
 """``stonks universe ...``: stored universes from the terminal (roadmap 10.5).
 
 ``app`` is a Typer app that the main CLI mounts as ``stonks universe``.
-Every command opens the lake itself, like the other CLI commands, so none
-of them may run while ``stonks serve`` holds the lake: use the API or the
-console then (``/api/universes``).
+A change goes through the app's universes service as the shell's admin, so it
+keeps the app's checks and its audit row. While ``stonks serve`` holds the
+lake, the same request goes to the app (:mod:`stonks.cli_app_writes`).
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from datetime import date
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, NoReturn, cast
 
 import typer
 from rich.table import Table
@@ -21,11 +21,13 @@ from stonks.cli_common import (
     JSON_FLAG,
     ExitCode,
     audit_shell,
+    call,
     check_tickers,
     console,
-    err_console,
     json_object,
     print_json,
+    shell_principal,
+    universe_service,
 )
 from stonks.cli_forward import through_app
 from stonks.core.clock import SYSTEM_CLOCK, today
@@ -42,6 +44,11 @@ app = typer.Typer(help="Stored universes and on-demand data", no_args_is_help=Tr
 _KINDS = ("list", "exchange", "rule", "index")
 _CSV = typer.Option(
     None, "--csv", help="list only: CSV with a ticker column and optional start/end dates"
+)
+_REASON = typer.Option(
+    None,
+    "--reason",
+    help="why; kept in the audit log, and needed when it changes what the daily run trades",
 )
 _HISTORY = typer.Argument(..., help="CSV (date,ticker,action) or JSON history")
 
@@ -69,9 +76,8 @@ def _date(value: str | None, flag: str) -> date | None:
         raise typer.BadParameter(f"{flag} must be YYYY-MM-DD, got {value!r}") from None
 
 
-def _fail(message: str) -> None:
-    err_console.print(f"[red]{message}[/red]")
-    raise typer.Exit(code=1)
+def _fail(message: str) -> NoReturn:
+    raise typer.BadParameter(message) from None
 
 
 def ensure_source(settings: Any, source_id: str) -> Any:
@@ -122,6 +128,38 @@ def _spec_body(
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from None
     return body
+
+
+def definition_body(definition: Any, reason: str | None) -> dict[str, Any]:
+    """What the universes service, or the running app, is asked to store."""
+    body = definition.model_dump(mode="json", include={"kind", "name", "description", "spec"})
+    body["reason"] = reason or None
+    return {field: value for field, value in body.items() if value is not None}
+
+
+def changed_definition(
+    current: dict[str, Any],
+    *,
+    universe_id: str,
+    kind: str | None,
+    tickers: str | None,
+    csv: Path | None,
+    spec: str | None,
+    name: str | None,
+    description: str | None,
+) -> Any:
+    """The ``current`` universe with the given parts replaced."""
+    new_kind = kind or current["kind"]
+    return _definition(
+        universe_id,
+        new_kind,
+        tickers,
+        csv,
+        spec,
+        current.get("name") if name is None else name,
+        current.get("description") if description is None else description,
+        current=current["spec"] if new_kind == current["kind"] else {},
+    )
 
 
 def _definition(
@@ -215,30 +253,22 @@ def create(
     ),
     name: str | None = typer.Option(None, "--name"),
     description: str | None = typer.Option(None, "--description"),
+    reason: str | None = _REASON,
 ) -> None:
     """Store a universe definition. It has no members until its first refresh."""
-    from stonks.universes import UniverseStore
+    from stonks.app.universes import UniverseCreate
 
     definition = _definition(universe_id, kind, tickers, csv, spec, name, description)
-    settings = _settings()
-    with _lake(settings) as lake:
-        store = UniverseStore(lake)
-        if store.exists(universe_id):
-            _fail(f"universe {universe_id!r} already exists")
-        store.save(definition)
-    _claim_for_shell(settings, universe_id)
+    with universe_service() as (_, universes):
+        # shared with everyone, as shell-made universes always were
+        call(
+            lambda: universes.create(
+                UniverseCreate(id=universe_id, **definition_body(definition, reason)),
+                shell_principal(),
+                shared=True,
+            )
+        )
     console.print(f"[green]created {universe_id}[/green] ({kind}); refresh it to add members")
-
-
-def _claim_for_shell(settings: Any, universe_id: str) -> None:
-    """The shell's admin owns a universe the shell makes, shared with
-    everyone as shell-made universes always were."""
-    from stonks.app.universe_access import UniverseAccess
-    from stonks.cli_common import shell_context, shell_principal
-
-    UniverseAccess(shell_context(settings=settings)).claim(
-        shell_principal(), universe_id, shared=True
-    )
 
 
 @app.command("update")
@@ -255,32 +285,27 @@ def update(
     ),
     name: str | None = typer.Option(None, "--name"),
     description: str | None = typer.Option(None, "--description"),
+    reason: str | None = _REASON,
 ) -> None:
     """Change a definition. What you leave out stays. The members stay as
     they are until the next refresh."""
-    from stonks.universes import UniverseStore
+    from stonks.app.universes import UniverseUpdate
 
-    settings = _settings()
-    with _lake(settings) as lake:
-        store = UniverseStore(lake)
-        try:
-            current = store.get(universe_id)
-        except KeyError:
-            _fail(f"no universe {universe_id!r}")
-            return
-        new_kind = kind or current.kind
-        keep = current.spec if new_kind == current.kind else {}
-        definition = _definition(
-            universe_id,
-            new_kind,
-            tickers,
-            csv,
-            spec,
-            current.name if name is None else name,
-            current.description if description is None else description,
-            current=keep,
+    with universe_service() as (_, universes):
+        who = shell_principal()
+        current = call(lambda: universes.get(universe_id, who)).model_dump()
+        definition = changed_definition(
+            current,
+            universe_id=universe_id,
+            kind=kind,
+            tickers=tickers,
+            csv=csv,
+            spec=spec,
+            name=name,
+            description=description,
         )
-        store.save(definition)
+        change = UniverseUpdate(**definition_body(definition, reason))
+        call(lambda: universes.update(universe_id, change, who))
     console.print(f"[green]updated {universe_id}[/green]; refresh it to rebuild the members")
 
 
@@ -318,28 +343,16 @@ def history(
 def delete(
     universe_id: str = typer.Argument(..., help="universe id"),
     yes: bool = typer.Option(False, "--yes", help="confirm the delete"),
+    reason: str | None = typer.Option(None, "--reason", help="why; kept in the audit log"),
 ) -> None:
     """Delete a definition and its membership rows. Refused while the daily
     trading run, a strategy, a rule universe or a screen alert uses it."""
-    from stonks.store.state import SqliteState
-    from stonks.universes import UniverseStore
-    from stonks.universes.usage import describe_uses, universe_uses
-
     if not yes:
         raise typer.BadParameter(
             f"deleting {universe_id!r} removes it and its members for good: add --yes"
         )
-    settings = _settings()
-    with _lake(settings) as lake:
-        store = UniverseStore(lake)
-        if not store.exists(universe_id):
-            _fail(f"no universe {universe_id!r}")
-        with SqliteState(settings.state.path) as state:
-            state.migrate()
-            uses = universe_uses(universe_id, lake=lake, state=state, settings=settings)
-        if uses:
-            _fail(f"universe {universe_id!r} is in use by: {', '.join(describe_uses(uses))}")
-        store.delete(universe_id)
+    with universe_service() as (_, universes):
+        call(lambda: universes.delete(universe_id, shell_principal(), reason=reason))
     console.print(f"deleted {universe_id}")
 
 
@@ -508,33 +521,13 @@ def delete_index_day(
 ) -> None:
     """Remove the snapshot and the changes an index history holds for one
     day, such as a wrong import."""
-    from stonks.universes import UniverseStore
-    from stonks.universes.membership_audit import MemberDiff, membership_details
-
     when = _date(day, "DAY")
-    if when is None or len(reason.strip()) < 3:
-        raise typer.BadParameter("give the day and a reason of at least 3 characters")
-    settings = _settings()
-    with _lake(settings) as lake:
-        store = UniverseStore(lake)
-        before = store.index_history(index_id)
-        gone = store.delete_index_day(index_id, when)
-        after = store.index_history(index_id)
-    if not gone:
-        _fail(f"no history of the index {index_id!r} on {when.isoformat()}")
-    diff = MemberDiff.between(
-        before.constituents if before else (), after.constituents if after else ()
-    )
-    audit_shell(
-        settings.state.path,
-        "universe.index_day_deleted",
-        "universe",
-        index_id,
-        membership_details(
-            diff, reason=reason.strip(), extra={"day": when.isoformat(), "rows": gone}
-        ),
-    )
-    latest = after.as_of.isoformat() if after and after.as_of else "none"
+    assert when is not None  # the argument is required
+    with universe_service() as (_, universes):
+        left = call(
+            lambda: universes.delete_index_day(index_id, when, shell_principal(), reason=reason)
+        )
+    latest = left.as_of.isoformat() if left.as_of else "none"
     console.print(f"{index_id}: removed {when.isoformat()}; latest snapshot now {latest}")
 
 
@@ -544,34 +537,26 @@ def import_index(
     index_id: str = typer.Argument(..., help="index id, e.g. sp500"),
     path: Path = _HISTORY,
     fmt: str | None = typer.Option(None, "--format", help="csv|json (default: file extension)"),
+    reason: str | None = _REASON,
 ) -> None:
     """Import an index's constituents and changes for index universes."""
-    from stonks.universes import UniverseStore
+    with universe_service() as (_, universes):
+        body = call(lambda: index_history_body(index_id, path, fmt, reason))
+        view = call(lambda: universes.import_index_history(body, shell_principal()))
+    console.print(f"{index_id}: {view.constituents} constituents, {view.changes} changes")
+
+
+def index_history_body(index_id: str, path: Path, fmt: str | None, reason: str | None) -> Any:
+    """The import request a history file makes."""
+    from stonks.app.universes import IndexHistoryImport
     from stonks.universes.imports import MAX_INDEX_HISTORY_CHARS, read_import_file
-    from stonks.universes.index_import import parse_index_history
-    from stonks.universes.membership_audit import membership_details
 
     kind = fmt or ("json" if path.suffix.lower() == ".json" else "csv")
     if kind not in ("csv", "json"):
         raise typer.BadParameter("--format must be csv or json")
-    try:
-        content = read_import_file(path, limit=MAX_INDEX_HISTORY_CHARS)
-        history = parse_index_history(content, kind, index_id=index_id, today=today(SYSTEM_CLOCK))
-    except ValueError as exc:
-        raise typer.BadParameter(str(exc)) from None
-    settings = _settings()
-    with _lake(settings) as lake:
-        diff = UniverseStore(lake).save_index_history(history)
-    audit_shell(
-        settings.state.path,
-        "universe.index_imported",
-        "universe",
-        index_id,
-        membership_details(
-            diff,
-            extra={"constituents": len(history.constituents), "changes": len(history.changes)},
-        ),
-    )
-    console.print(
-        f"{index_id}: {len(history.constituents)} constituents, {len(history.changes)} changes"
+    return IndexHistoryImport(
+        index_id=index_id,
+        format=kind,
+        content=read_import_file(path, limit=MAX_INDEX_HISTORY_CHARS),
+        reason=reason,
     )

@@ -86,13 +86,7 @@ def _show_plan(plan: Any) -> None:
 @app.command("plan")
 def plan(ticker: str, start: Day, end: Day, as_json: bool = JSON_FLAG) -> None:
     """What fetching past US trades takes. Fetches nothing."""
-    from stonks.app.errors import AppError
-
-    try:
-        found = _service().plan(shell_principal(), _asked(ticker, start, end))
-    except AppError as exc:
-        err_console.print(str(exc), markup=False)
-        raise typer.Exit(1) from None
+    found = cli_common.call(lambda: _service().plan(shell_principal(), _asked(ticker, start, end)))
     if as_json:
         print_json(found.model_dump(mode="json"))
         return
@@ -110,23 +104,17 @@ def fetch(
     yes: bool = typer.Option(False, "--yes", help="do not ask first"),
 ) -> None:
     """Fetch past US trades, after showing what it takes."""
-    from stonks.app.errors import AppError
-
     service, asked = _service(), _asked(ticker, start, end)
-    try:
-        found = service.plan(shell_principal(), asked)
-        _show_plan(found)
-        if found.refused:
-            err_console.print(found.refused, markup=False)
-            raise typer.Exit(1)
-        if not found.days:
-            console.print("every day of this range is already here")
-            return
-        cli_common.confirm("Fetch it now?", yes=yes)
-        result = service.run(asked)
-    except AppError as exc:
-        err_console.print(str(exc), markup=False)
-        raise typer.Exit(1) from None
+    found = cli_common.call(lambda: service.plan(shell_principal(), asked))
+    _show_plan(found)
+    if found.refused:
+        err_console.print(found.refused, markup=False)
+        raise typer.Exit(1)
+    if not found.days:
+        console.print("every day of this range is already here")
+        return
+    cli_common.confirm("Fetch it now?", yes=yes)
+    result = cli_common.call(lambda: service.run(asked))
     console.print(f"{result.days} days, {result.trades:,} trades in {_minutes(result.seconds)}")
     for word, days in (("no trades on", result.empty), ("failed on", result.failed)):
         if days:

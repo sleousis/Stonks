@@ -11,7 +11,7 @@ import importlib
 import os
 import sys
 import threading
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -32,18 +32,17 @@ from stonks.cli_common import (
     err_console,
     json_object,
     print_json,
+    split_csv,
     typed_phrase,
 )
 from stonks.cli_forward import RunningApp, through_app
+from stonks.cli_ingest import Requests, ingest_request, loads_data
 from stonks.config import Settings, configured_secrets, load_settings
 from stonks.core.clock import SYSTEM_CLOCK
 from stonks.core.progress import counted
 from stonks.core.types import AssetClass
-from stonks.ingest.pipeline import IngestRunResult
 from stonks.ingest.sources.base import DataSource, DataSourceError
 from stonks.ingest.sources.eodhd import (
-    EODHD_DEFAULT_MACRO_INDICATOR,
-    EODHD_MACRO_INDICATORS,
     EodhdFreeTierError,
     classify_asset_class,
     eodhd_exchange_for_asset_class,
@@ -54,7 +53,6 @@ from stonks.ingest.sources.registry import (
     SourceConfigError,
     build_source,
 )
-from stonks.ingest.wiring import build_ingest_pipeline
 from stonks.logging import configure_logging, get_logger, logs_to_stderr
 from stonks.notify import notifier_from_settings
 from stonks.ops.commands import app as ops_app
@@ -446,7 +444,7 @@ def ingest_exchanges(source_id: str = _source_option(), as_json: bool = JSON_FLA
 
 
 @ingest_app.command("prices")
-@through_app(app_writes.ingest_prices, audit="ingest.start")
+@loads_data("price ingest")
 def ingest_prices(
     tickers: str | None = typer.Option(
         None,
@@ -478,30 +476,20 @@ def ingest_prices(
         None, "--until", help="latest date (YYYY-MM-DD)", callback=_validate_iso_date
     ),
     source_id: str = _source_option(),
-) -> None:
-    settings = _settings()
-    source = _build_source(settings, source_id)
-
+) -> Requests:
     names = price_tickers(tickers, exchange, asset_class)
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        ticker_list = names.tickers
-        if not ticker_list and names.exchange:
-            ticker_list = _list_tickers_or_usage_error(source, names.exchange)
-        if not ticker_list:
-            raise typer.BadParameter("provide --tickers or --exchange (or --asset-class)")
-
-        since_d = date.fromisoformat(since) if since else None
-        until_d = date.fromisoformat(until) if until else None
-
-        pipeline = build_ingest_pipeline(settings, source, lake)
-        result = pipeline.run_prices(ticker_list, since=since_d, until=until_d)
-
-    _finish(result)
+    return ingest_request(
+        kind="prices",
+        source=source_id,
+        tickers=names.tickers or None,
+        exchange=names.exchange,
+        since=since,
+        until=until,
+    )
 
 
 @ingest_app.command("fundamentals")
-@through_app(app_writes.ingest_fundamentals, audit="ingest.start")
+@loads_data("fundamentals ingest")
 def ingest_fundamentals(
     tickers: str = typer.Option(
         ..., "--tickers", callback=check_tickers, help="comma-separated tickers"
@@ -517,7 +505,7 @@ def ingest_fundamentals(
         callback=_validate_asset_class,
     ),
     source_id: str = _source_option(),
-) -> None:
+) -> Requests:
     """Pull income / balance-sheet / cash-flow statements per ticker.
 
     Deliberately does not auto-discover a universe via `--asset-class`
@@ -527,59 +515,17 @@ def ingest_fundamentals(
     are rejected up-front rather than letting the EODHD adapter silently
     no-op the request.
     """
-    settings = _settings()
-    source = _build_source(settings, source_id)
-
     if asset_class is not None and asset_class != "equity":
         raise typer.BadParameter(
             f"`ingest fundamentals` is equity-only (income / balance / cashflow "
             f"statements). --asset-class={asset_class} is not supported here; "
             "use `ingest metadata` for crypto / bond / commodity profile data."
         )
-
-    ticker_list = _parse_tickers(tickers)
-    non_equity = [t for t in ticker_list if classify_asset_class(t) != "equity"]
-    if non_equity:
-        joined = ", ".join(non_equity)
-        raise typer.BadParameter(
-            f"`ingest fundamentals` is equity-only (income / balance / cashflow "
-            f"statements). The following tickers are non-equity: {joined}. "
-            "Use `ingest metadata` for crypto / bond / commodity profile data."
-        )
-
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        pipeline = build_ingest_pipeline(settings, source, lake)
-        result = pipeline.run_fundamentals(ticker_list)
-        # BL-36: re-check the accounting identities of what just landed.
-        report = _audit(settings, lake, ticker_list)
-
-    _print_result(result)
-    _print_audit(report)
-    _fail_when_nothing_worked([result])
-
-
-def _audit(settings: Settings, lake: DuckDBLake, tickers: list[str] | None) -> Any:
-    """Run the statement audit at the ``[audit]`` tolerances."""
-    from stonks.store.audit import audit_statements, build_checks
-
-    return audit_statements(lake, tickers, checks=build_checks(settings.audit.tolerances()))
-
-
-def _print_audit(report: Any) -> None:
-    if not report.counts:
-        console.print("statement audit: [green]no flags[/green]")
-        return
-    table = Table(title=f"statement audit: {counted(report.n_flags, 'flag')}")
-    for col in ("check", "flags"):
-        table.add_column(col)
-    for check_id, n in sorted(report.counts.items()):
-        table.add_row(check_id, str(n))
-    console.print(table)
+    return ingest_request(kind="fundamentals", source=source_id, tickers=split_csv(tickers))
 
 
 @ingest_app.command("metadata")
-@through_app(app_writes.ingest_metadata, audit="ingest.start")
+@loads_data("metadata ingest")
 def ingest_metadata(
     tickers: str | None = typer.Option(
         None, "--tickers", callback=check_tickers, help="comma-separated tickers"
@@ -595,7 +541,7 @@ def ingest_metadata(
         callback=_validate_asset_class,
     ),
     source_id: str = _source_option(),
-) -> None:
+) -> Requests:
     """Pull the full metadata bundle per ticker.
 
     For equity tickers, that's profile + dividends + splits + insider
@@ -605,20 +551,13 @@ def ingest_metadata(
     skipped and only the asset-class-specific profile (crypto_profile /
     bond_profile / commodity_contract) is populated.
     """
-    settings = _settings()
-    source = _build_source(settings, source_id)
-
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        ticker_list = metadata_tickers(tickers, asset_class, lambda: source)
-        pipeline = build_ingest_pipeline(settings, source, lake)
-        result = pipeline.run_metadata(ticker_list)
-
-    _finish(result)
+    # The request takes tickers only, so a class is listed here first.
+    names = metadata_tickers(tickers, asset_class, lambda: _build_source(_settings(), source_id))
+    return ingest_request(kind="metadata", source=source_id, tickers=names)
 
 
 @ingest_app.command("intraday")
-@through_app(app_writes.ingest_intraday, audit="ingest.start")
+@loads_data("intraday ingest")
 def ingest_intraday(
     tickers: str = typer.Option(
         ..., "--tickers", callback=check_tickers, help="comma-separated tickers"
@@ -636,30 +575,23 @@ def ingest_intraday(
         None, "--until", help="latest date (YYYY-MM-DD)", callback=_validate_iso_date
     ),
     source_id: str = _source_option(),
-) -> None:
+) -> Requests:
     """Pull sub-daily OHLCV bars at a native intraday interval (EODHD:
     1m, 5m, 1h; Yahoo: 1m, 5m, 15m, 30m, 1h within Yahoo's lookback
     limits). Coarser sub-daily bars (4h, 6h, 12h) are produced by
     ``stonks ingest aggregate``."""
-    from stonks.core.interval import Interval
-
-    settings = _settings()
-    source = _build_source(settings, source_id)
-    parsed = Interval.parse(interval)
-
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        ticker_list = _parse_tickers(tickers)
-        since_d = date.fromisoformat(since) if since else None
-        until_d = date.fromisoformat(until) if until else None
-        pipeline = build_ingest_pipeline(settings, source, lake)
-        result = pipeline.run_intraday_bars(ticker_list, parsed, since=since_d, until=until_d)
-
-    _finish(result)
+    return ingest_request(
+        kind="intraday",
+        source=source_id,
+        tickers=split_csv(tickers),
+        interval=interval,
+        since=since,
+        until=until,
+    )
 
 
 @ingest_app.command("macro")
-@through_app(app_writes.ingest_macro, audit="ingest.start")
+@loads_data("macro ingest")
 def ingest_macro(
     countries: str = typer.Option(
         ...,
@@ -677,7 +609,7 @@ def ingest_macro(
         ),
     ),
     source_id: str = _source_option(),
-) -> None:
+) -> Requests:
     """Pull macroeconomic time series for one or more countries and indicators.
 
     Each (country, indicator) pair is one EODHD call; rows are upserted into
@@ -685,44 +617,18 @@ def ingest_macro(
     ``(country_iso, indicator, observation_date)``. Re-running is idempotent;
     vendor revisions to a previously-published value land in place.
     """
-    settings = _settings()
-    source = _build_source(settings, source_id)
-
-    country_list = _parse_tickers(countries)
-    if not country_list:
-        raise typer.BadParameter("--countries requires at least one ISO-3 code")
-    # ``isalpha()`` returns True for non-ASCII letters (Greek, Cyrillic,
-    # accented Latin); the explicit ``isascii()`` keeps the check aligned
-    # with the "three ASCII letters" promise we make to operators.
-    bad_countries = [c for c in country_list if len(c) != 3 or not (c.isascii() and c.isalpha())]
-    if bad_countries:
-        raise typer.BadParameter(
-            f"--countries entries must be ISO 3166-1 alpha-3 (e.g. USA); invalid: {bad_countries}"
-        )
-    country_list = [c.upper() for c in country_list]
-
-    if indicators is None:
-        indicator_list: list[str] = [EODHD_DEFAULT_MACRO_INDICATOR]
-    elif indicators.strip().lower() == "all":
-        indicator_list = list(EODHD_MACRO_INDICATORS)
-    else:
-        indicator_list = _parse_tickers(indicators)
-        if not indicator_list:
-            raise typer.BadParameter("--indicators must be non-empty (or omitted, or 'all')")
-
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        pipeline = build_ingest_pipeline(settings, source, lake)
-        result = pipeline.run_macro_indicators(
-            countries=country_list,
-            indicators=indicator_list,
-        )
-
-    _finish(result)
+    wanted = split_csv(indicators)
+    if indicators is not None and not wanted:
+        raise typer.BadParameter("--indicators must be non-empty (or omitted, or 'all')")
+    if [w.lower() for w in wanted] == ["all"]:
+        wanted = ["all"]
+    return ingest_request(
+        kind="macro", source=source_id, countries=split_csv(countries), indicators=wanted
+    )
 
 
 @ingest_app.command("tvl")
-@through_app(app_writes.ingest_tvl, audit="ingest.start")
+@loads_data("TVL ingest")
 def ingest_tvl(
     chains: str = typer.Option(
         ...,
@@ -741,31 +647,17 @@ def ingest_tvl(
         help=f"data source ({'|'.join(SOURCE_IDS)}); TVL is served by defillama",
         callback=_validate_source,
     ),
-) -> None:
+) -> Requests:
     """Pull daily DeFi total value locked per chain into ``defi_tvl``.
 
     Each chain is one unit in the ``ingest_runs`` row (an unknown chain
     soft-fails without blocking the rest). Re-running is idempotent.
     """
-    from stonks.ingest.sources.defillama import normalize_chain
-
-    chain_list = [normalize_chain(c) for c in _parse_tickers(chains)]
-    if not chain_list:
-        raise typer.BadParameter("--chains requires at least one chain name")
-    settings = _settings()
-    source = _build_source(settings, source_id)
-    since_d = date.fromisoformat(since) if since else None
-
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        pipeline = build_ingest_pipeline(settings, source, lake)
-        result = pipeline.run_defi_tvl(chain_list, since=since_d)
-
-    _finish(result)
+    return ingest_request(kind="tvl", source=source_id, chains=split_csv(chains), since=since)
 
 
 @ingest_app.command("fx")
-@through_app(app_writes.ingest_fx, audit="ingest.start")
+@loads_data("FX ingest")
 def ingest_fx(
     pairs: str | None = typer.Option(
         None,
@@ -782,42 +674,18 @@ def ingest_fx(
         help=f"data source ({'|'.join(SOURCE_IDS)}); FX rates are served by eodhd",
         callback=_validate_source,
     ),
-) -> None:
+) -> Requests:
     """Pull daily FX rates into ``fx_rates``: the pairs you name, or with
     none the ones the portfolios need (what the daily ``ingest_fx`` job does).
     Each pair is one unit of the ``ingest_runs`` row, so a bad pair never blocks the rest."""
-    from stonks.ingest.fx import parse_pairs
-
-    try:
-        pair_list = parse_pairs(pairs) if pairs is not None else []
-    except ValueError as exc:
-        raise typer.BadParameter(str(exc), param_hint="--pairs") from None
-    if pairs is not None and not pair_list:
+    wanted = split_csv(pairs)
+    if pairs is not None and not wanted:
         raise typer.BadParameter("--pairs requires at least one pair", param_hint="--pairs")
-    settings = _settings()
-    source = _build_source(settings, source_id)
-    since_d = date.fromisoformat(since) if since else None
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        pipeline = build_ingest_pipeline(settings, source, lake)
-        starts = None
-        if pairs is None:
-            from stonks.fx.needs import needed_conversions, pairs_to_load
-
-            with SqliteState(settings.state.path) as state:
-                today = SYSTEM_CLOCK.now().date()
-                starts = pairs_to_load(lake, needed_conversions(state, lake, today=today))
-            pair_list = list(starts)
-            if not pair_list:
-                typer.echo("no exchange rate needed: every holding is in its base currency")
-                return
-        # a first day you give wins over each pair's own
-        result = pipeline.run_fx_rates(pair_list, since=since_d, starts=None if since_d else starts)
-    _finish(result)
+    return ingest_request(kind="fx", source=source_id, pairs=wanted, since=since)
 
 
 @ingest_app.command("borrow")
-@through_app(app_writes.ingest_borrow, audit="ingest.start")
+@loads_data("borrow rate ingest")
 def ingest_borrow(
     markets: str | None = typer.Option(
         None,
@@ -825,30 +693,18 @@ def ingest_borrow(
         help="comma-separated IBKR short stock markets, e.g. usa,uk "
         "(default: \\[sources.ibkr_borrow] markets)",
     ),
-) -> None:
+) -> Requests:
     """Pull today's stock borrow rates from IBKR's public short stock files
     into ``borrow_rates``. Each market is one unit of the
     ``ingest_runs`` row. Re-running the same day is idempotent."""
-    from stonks.ingest.sources.ibkr_borrow import SHORT_STOCK_MARKETS, IbkrBorrowDataSource
-
-    settings = _settings()
-    cfg = settings.sources.ibkr_borrow
-    chosen = [m.lower() for m in _parse_tickers(markets)] if markets else list(cfg.markets)
-    unknown = [m for m in chosen if m not in SHORT_STOCK_MARKETS]
-    if unknown or not chosen:
-        raise typer.BadParameter(
-            f"--markets must be some of {sorted(SHORT_STOCK_MARKETS)}", param_hint="--markets"
-        )
-    source = IbkrBorrowDataSource.from_config(cfg)
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        pipeline = build_ingest_pipeline(settings, source, lake)
-        result = pipeline.run_borrow_rates(chosen)
-    _finish(result)
+    chosen = split_csv(markets)
+    if markets is not None and not chosen:
+        raise typer.BadParameter("--markets requires at least one market", param_hint="--markets")
+    return ingest_request(kind="borrow", markets=chosen)
 
 
 @ingest_app.command("funds")
-@through_app(app_writes.ingest_funds, audit="ingest.start")
+@loads_data("fund holdings ingest")
 def ingest_funds(
     tickers: str = typer.Option(
         ..., "--tickers", callback=check_tickers, help="comma-separated funds, e.g. SPY.US,QQQ.US"
@@ -859,22 +715,20 @@ def ingest_funds(
         help=f"data source ({'|'.join(SOURCE_IDS)})",
         callback=_validate_source,
     ),
-) -> None:
+) -> Requests:
     """Pull each fund's latest holdings (an ETF's stocks and their weights)
     into ``fund_holdings``. Insights then show your real
     weight in a name across the funds you hold. Each fund is one unit of
     the ``ingest_runs`` row, and a re-run is idempotent."""
-    settings = _settings()
-    source = _build_source(settings, source_id)
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        pipeline = build_ingest_pipeline(settings, source, lake)
-        result = pipeline.run_fund_holdings(_parse_tickers(tickers))
-    _finish(result)
+    return ingest_request(kind="funds", source=source_id, tickers=split_csv(tickers))
+
+
+#: What ``ingest edgar --kinds`` takes, in the order it loads them.
+_EDGAR_KINDS = ("filings", "insiders", "holdings", "facts")
 
 
 @ingest_app.command("edgar")
-@through_app(app_writes.ingest_edgar, audit="ingest.start")
+@loads_data("EDGAR {kind} ingest")
 def ingest_edgar(
     tickers: str | None = typer.Option(
         None,
@@ -896,62 +750,31 @@ def ingest_edgar(
     until: str | None = typer.Option(
         None, "--until", help="latest acceptance day (YYYY-MM-DD)", callback=_validate_iso_date
     ),
-) -> None:
+) -> Requests:
     """Pull SEC EDGAR filings into the lake: filings with
     their acceptance time and 8-K items, Form 4 insider trades, 13F
     holdings and statement figures as filed, each correction a new version.
     Needs \\[sources.edgar] user_agent (a name and an email)."""
-    from stonks.ingest.sources.base import DataSourceError
-    from stonks.ingest.sources.edgar import EdgarDataSource
-
-    chosen = {k.strip() for k in kinds.split(",") if k.strip()}
-    unknown = chosen - {"filings", "insiders", "holdings", "facts"}
-    if unknown or not chosen:
+    chosen = set(split_csv(kinds))
+    if chosen - set(_EDGAR_KINDS) or not chosen:
         raise typer.BadParameter(
             "--kinds takes filings, insiders, holdings and facts", param_hint="--kinds"
         )
-    names = _parse_tickers(tickers) if tickers else []
-    ciks = [c.strip() for c in (filers or "").split(",") if c.strip()]
-    if chosen & {"filings", "insiders", "facts"} and not names:
-        raise typer.BadParameter(
-            "name --tickers for filings, insiders or facts", param_hint="--tickers"
+    names = {"holdings": {"filers": split_csv(filers)}}
+    return [
+        ingest_request(
+            kind=kind,
+            **names.get(kind, {"tickers": split_csv(tickers)}),
+            since=since,
+            until=until,
         )
-    if "holdings" in chosen and not ciks:
-        raise typer.BadParameter("name --filers for holdings", param_hint="--filers")
-    if not all(c.isdigit() for c in ciks):
-        raise typer.BadParameter("a filer is a numeric CIK", param_hint="--filers")
-    settings = _settings()
-    try:
-        source = EdgarDataSource.from_config(settings.sources.edgar)
-    except DataSourceError as exc:
-        raise typer.BadParameter(str(exc)) from None
-    since_d = date.fromisoformat(since) if since else None
-    until_d = date.fromisoformat(until) if until else None
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        from stonks.ingest.sec_match import delisted_us_ciks
-
-        source.use_ciks(delisted_us_ciks(lake))  # delisted names (REQ-LEAD-HIST-11)
-        pipeline = build_ingest_pipeline(settings, source, lake)
-        results: list[IngestRunResult] = []
-        if "filings" in chosen:
-            forms = list(settings.sources.edgar.forms) or None
-            results.append(pipeline.run_filings(names, since=since_d, until=until_d, forms=forms))
-            _print_result(results[-1])
-        if "insiders" in chosen:
-            results.append(pipeline.run_insider_filings(names, since=since_d, until=until_d))
-            _print_result(results[-1])
-        if "holdings" in chosen:
-            results.append(pipeline.run_institutional_holdings(ciks, since=since_d, until=until_d))
-            _print_result(results[-1])
-        if "facts" in chosen:
-            results.append(pipeline.run_filed_facts(names))
-            _print_result(results[-1])
-    _fail_when_nothing_worked(results)
+        for kind in _EDGAR_KINDS
+        if kind in chosen
+    ]
 
 
 @ingest_app.command("europe")
-@through_app(app_writes.ingest_europe, audit="ingest.start")
+@loads_data("ingest of European yearly reports")
 def ingest_europe(
     tickers: str | None = typer.Option(
         None,
@@ -962,26 +785,16 @@ def ingest_europe(
     since: str | None = typer.Option(
         None, "--since", help="first year to read, by any day in it", callback=_validate_iso_date
     ),
-) -> None:
+) -> Requests:
     """Pull the yearly figures of EU and UK companies from the free European
     filings index. Each figure counts only from the day after the index added
     its report. The index is not complete, and Germany and Ireland are
     missing."""
-    from stonks.app.ingest_kinds import run_europe
-
-    settings = _settings()
-    since_d = date.fromisoformat(since) if since else None
-    names = _parse_tickers(tickers) if tickers else None
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        try:
-            _print_result(run_europe(settings, lake, names, since=since_d))
-        except ValueError as exc:
-            raise typer.BadParameter(str(exc)) from None
+    return ingest_request(kind="europe", tickers=split_csv(tickers), since=since)
 
 
 @ingest_app.command("aggregate")
-@through_app(app_writes.ingest_aggregate, audit="ingest.start")
+@loads_data("aggregation")
 def ingest_aggregate(
     tickers: str = typer.Option(
         ..., "--tickers", callback=check_tickers, help="comma-separated tickers"
@@ -995,30 +808,20 @@ def ingest_aggregate(
         help="target interval (must be coarser, e.g. 4h, 3d, 6mo)",
         callback=bar_interval,
     ),
-) -> None:
+) -> Requests:
     """Derive coarser-interval bars by time-bucketing stored source bars.
     Source bars must already be in the lake (from ``ingest prices`` or
     ``ingest intraday``)."""
-    from stonks.core.interval import Interval
-
-    settings = _settings()
-    src_iv = Interval.parse(source_interval)
-    tgt_iv = Interval.parse(target_interval)
-    if tgt_iv.seconds <= src_iv.seconds:
-        raise typer.BadParameter(
-            f"{tgt_iv.code} must be coarser than {src_iv.code}", param_hint="--to"
-        )
-
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        ticker_list = _parse_tickers(tickers)
-        for ticker in ticker_list:
-            delta = lake.aggregate_bars(ticker, src_iv, tgt_iv)
-            console.print(f"[green]{ticker}[/green] {src_iv.code} → {tgt_iv.code}  +{delta} rows")
+    return ingest_request(
+        kind="aggregate",
+        tickers=split_csv(tickers),
+        interval=source_interval,
+        target_interval=target_interval,
+    )
 
 
 @ingest_app.command("all-intervals")
-@through_app(app_writes.ingest_all_intervals, audit="ingest.start")
+@loads_data("ingest of every interval")
 def ingest_all_intervals(
     tickers: str = typer.Option(
         ..., "--tickers", callback=check_tickers, help="comma-separated tickers"
@@ -1040,57 +843,17 @@ def ingest_all_intervals(
         callback=_validate_iso_date,
     ),
     source_id: str = _source_option(),
-) -> None:
+) -> Requests:
     """Populate every canonical interval for each ticker: native 1m / 5m /
     1h / 1d from the source, plus derived 4h / 6h / 12h / 3d / 5d / 1w /
     1mo / 6mo / 1y / 5y via aggregation."""
-    from stonks.ingest.derive import ingest_all_intervals as ingest_every_interval
-
-    settings = _settings()
-    source = _build_source(settings, source_id)
-
-    since_d = date.fromisoformat(since) if since else None
-    until_d = date.fromisoformat(until) if until else None
-    intraday_since_d = date.fromisoformat(intraday_since) if intraday_since else since_d
-
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        ticker_list = _parse_tickers(tickers)
-        pipeline = build_ingest_pipeline(settings, source, lake)
-
-        results = ingest_every_interval(
-            pipeline,
-            lake,
-            ticker_list,
-            since=since_d,
-            until=until_d,
-            intraday_since=intraday_since_d,
-            on_step=lambda line: err_console.print(f"[bold]→ {line}[/bold]"),
-            on_result=_print_result,
-            on_failure=lambda line: err_console.print(line, style="red", markup=False),
-        )
-    _fail_when_nothing_worked(results)
-
-
-def _finish(result: IngestRunResult) -> None:
-    """Print the run and end the command."""
-    _print_result(result)
-    _fail_when_nothing_worked([result])
-
-
-def _fail_when_nothing_worked(results: Sequence[IngestRunResult]) -> None:
-    """Exit 1 when every ticker of every run failed (REQ-API-CLI-3), the
-    rule that also fails the app's ingest job. A partly failed update exits 0
-    and its line has the counts."""
-    if any(r.tickers_failed for r in results) and not any(r.tickers_ok for r in results):
-        raise typer.Exit(ExitCode.FAILED)
-
-
-def _print_result(result: IngestRunResult) -> None:
-    color = {"ok": "green", "partial": "yellow", "error": "red"}.get(result.status, "white")
-    console.print(
-        f"[{color}]run #{result.run_id} — kind={result.kind} status={result.status} "
-        f"ok={result.tickers_ok} failed={result.tickers_failed}[/{color}]"
+    return ingest_request(
+        kind="all_intervals",
+        source=source_id,
+        tickers=split_csv(tickers),
+        since=since,
+        until=until,
+        intraday_since=intraday_since,
     )
 
 
@@ -1169,8 +932,7 @@ def registry_show(strategy_id: str, as_json: bool = JSON_FLAG) -> None:
         handles = registry.list_all()
         match = next((h for h in handles if h.id == strategy_id), None)
         if match is None:
-            err_console.print(f"[red]no strategy with id {strategy_id!r}[/red]")
-            raise typer.Exit(code=1)
+            raise typer.BadParameter(f"no strategy with id {strategy_id!r}")
         if as_json:
             print_json({"strategy": match, "survival_reports": registry.get_reports(strategy_id)})
             return
@@ -1209,39 +971,25 @@ def _change_status_or_exit(
 ) -> None:
     """Change a strategy's status through the governed service
     (``app.strategies.change_status``: go-live gate for promotions, audit
-    row for every change). Refusals print a friendly message and exit 1."""
+    row for every change). A refusal is a usage error (exit 2) after its
+    failing checks."""
     from stonks.app.context import AppContext
-    from stonks.app.errors import AppError, NotFoundError
-    from stonks.app.strategies import PromotionRefusedError, change_status
+    from stonks.app.strategies import change_status
 
     with SqliteState(settings.state.path) as state:
         state.migrate()
-    try:
-        change = change_status(
+    change = cli_common.call(
+        lambda: change_status(
             AppContext(settings),
             strategy_id,
             status,
             actor=_cli_actor(),
             reason=reason,
             override=override,
-        )
-    except NotFoundError:
-        err_console.print(f"[red]no strategy with id {strategy_id!r}[/red]")
-        raise typer.Exit(code=1) from None
-    except PromotionRefusedError as exc:
-        err_console.print(f"[red]promotion refused: {exc}[/red]")
-        if exc.failures:
-            err_console.print("failing approval checks:")
-            for line in exc.failures:
-                err_console.print(f"  - {line}")
-        err_console.print(
-            "See `stonks golive check <id>`, or pass --override with a --reason "
-            "of at least 20 characters."
-        )
-        raise typer.Exit(code=1) from None
-    except AppError as exc:
-        err_console.print(f"[red]{exc}[/red]")
-        raise typer.Exit(code=1) from None
+        ),
+        hint="See `stonks golive check <id>`, or pass --override "
+        "with a --reason of at least 20 characters.",
+    )
     colour = {"active": "green", "shadow": "cyan", "retired": "yellow"}[status]
     if change is None:
         console.print(f"[{colour}]{strategy_id} is already {status}[/{colour}]")
@@ -1284,8 +1032,7 @@ def registry_history(strategy_id: str, as_json: bool = JSON_FLAG) -> None:
     try:
         state.migrate()
         if not any(h.id == strategy_id for h in registry.list_all()):
-            err_console.print(f"[red]no strategy with id {strategy_id!r}[/red]")
-            raise typer.Exit(code=1)
+            raise typer.BadParameter(f"no strategy with id {strategy_id!r}")
         if as_json:
             print_json(registry.status_history(strategy_id))
             return
@@ -1367,6 +1114,11 @@ def tick(
         "trade the whole book (--full); default: scoped when --tickers or --asset-class "
         "narrow the universe",
     ),
+    reason: str | None = typer.Option(
+        None,
+        "--reason",
+        help="why you start it by hand; kept in the audit log with who started it",
+    ),
 ) -> None:
     """One trading run. Score every active strategy on the
     universe, build each portfolio's orders with its constructor (the
@@ -1375,7 +1127,7 @@ def tick(
     Designed to be invoked by cron or systemd. Runs the same code path as
     the API's job."""
     from stonks.app.errors import ConflictError, ValidationError
-    from stonks.app.ticks import TickRequest, execute_tick
+    from stonks.app.ticks import TickRequest, execute_tick, start_details
 
     _require_config()
     settings = _settings()
@@ -1393,12 +1145,14 @@ def tick(
         asset_class=asset_class,  # type: ignore[arg-type]
         scoped=scoped,
     )
+    cli_common.set_shell_reason(reason)
+    # a script never stops on a missing reason: the row says nobody gave one
+    request = request.model_copy(update={"reason": cli_common.shell_reason()})
     try:
         lake_cm = _open_lake(settings.lake.path)
     except LakeLocked:
         # The app holds the lake: it runs the tick as its own job (REQ-API-CLI-10).
         body = request.model_dump(mode="json", exclude_none=True)
-        body.setdefault("reason", "started from the shell")
         with RunningApp(settings) as running:
             running.job("/api/ticks", body, what="trading run")
         return
@@ -1406,13 +1160,16 @@ def tick(
     try:
         with lake_cm as lake:
             try:
+                # before it trades, as the app writes it when it queues the run
+                cli_common.audit_shell(
+                    settings.state.path, "tick.start", "tick", None, start_details(request)
+                )
                 result = execute_tick(settings, state, lake, registry, request)
             except ValidationError as exc:
                 hint = "--asset-class" if asset_class is not None else "--tickers"
                 raise typer.BadParameter(str(exc), param_hint=hint) from None
             except ConflictError as exc:
-                err_console.print(f"[red]{exc}[/red]")
-                raise typer.Exit(code=1) from None
+                raise typer.BadParameter(str(exc)) from None
     finally:
         state.close()
 
@@ -1798,21 +1555,6 @@ def _auth_service(settings: Settings) -> Any:
     return AuthService(state_factory, settings=settings.auth, notifier=configured_notifier())
 
 
-def _users_call(fn: Any) -> Any:
-    """Run ``fn`` and turn an app error into a red line and exit code 1. A
-    password prompt with nobody at a terminal is a usage error (exit 2)."""
-    from stonks.app.errors import AppError
-    from stonks.auth.prompt import NoTerminalError
-
-    try:
-        return fn()
-    except NoTerminalError as exc:
-        raise typer.BadParameter(str(exc)) from None
-    except AppError as exc:
-        err_console.print(f"[red]error:[/red] {exc}")
-        raise typer.Exit(1) from None
-
-
 @users_app.command("bootstrap")
 def users_bootstrap(
     email: str = typer.Option(..., "--email", help="the first admin's sign-in email"),
@@ -1833,7 +1575,7 @@ def users_bootstrap(
 
     settings = _settings()
     svc = _auth_service(settings)
-    user = _users_call(lambda: svc.bootstrap_admin(email, read_new_password()))
+    user = cli_common.call(lambda: svc.bootstrap_admin(email, read_new_password()))
     console.print(f"bootstrap admin {user.id} can now sign in as {user.email}")
     if starter:
         from stonks.cli_starter import install_and_print
@@ -1850,7 +1592,7 @@ def users_reset_password(
     from stonks.auth.prompt import read_new_password
 
     svc = _auth_service(_settings())
-    user = _users_call(lambda: svc.set_password_by_email(email, read_new_password()))
+    user = cli_common.call(lambda: svc.set_password_by_email(email, read_new_password()))
     console.print(f"password reset for {user.id}; sessions signed out, API tokens revoked")
 
 
@@ -1874,7 +1616,7 @@ def users_create(
     from stonks.auth.prompt import read_new_password
 
     svc = _auth_service(_settings())
-    info = _users_call(
+    info = cli_common.call(
         lambda: svc.create_user_from_shell(
             email=email,
             display_name=name,
@@ -1897,7 +1639,7 @@ def users_set_role(
     from stonks.accounts import Role
 
     svc = _auth_service(_settings())
-    info = _users_call(
+    info = cli_common.call(
         lambda: svc.update_user_from_shell(email, role=Role(role), actor=cli_common.shell_actor())
     )
     console.print(f"{info.user.id} is now {info.user.role.value}")
@@ -1910,7 +1652,7 @@ def users_disable(
     """Stop a person signing in: their sessions and API tokens are revoked
     and their auto subscriptions pause."""
     svc = _auth_service(_settings())
-    info = _users_call(
+    info = cli_common.call(
         lambda: svc.update_user_from_shell(email, status="disabled", actor=cli_common.shell_actor())
     )
     console.print(f"{info.user.id} is disabled")
@@ -1922,7 +1664,7 @@ def users_enable(
 ) -> None:
     """Let a disabled person sign in again."""
     svc = _auth_service(_settings())
-    info = _users_call(
+    info = cli_common.call(
         lambda: svc.update_user_from_shell(email, status="active", actor=cli_common.shell_actor())
     )
     console.print(f"{info.user.id} is active")
@@ -1945,7 +1687,7 @@ def users_sign_out(
     svc = _auth_service(_settings())
     actor = cli_common.shell_actor()
     if email is not None:
-        count = _users_call(lambda: svc.sign_out_from_shell(email, actor=actor))
+        count = cli_common.call(lambda: svc.sign_out_from_shell(email, actor=actor))
         console.print(f"signed out of {counted(count, 'session')}")
         return
     typed = typed_phrase(
@@ -1955,7 +1697,7 @@ def users_sign_out(
     if typed.strip() != SIGN_OUT_ALL_PHRASE:
         err_console.print("[red]the words did not match[/red]: nobody was signed out")
         raise typer.Exit(1)
-    people, sessions = _users_call(lambda: svc.sign_out_everyone_from_shell(actor=actor))
+    people, sessions = cli_common.call(lambda: svc.sign_out_everyone_from_shell(actor=actor))
     console.print(f"ended {counted(sessions, 'session')}, people signed out: {people}")
 
 
@@ -1979,7 +1721,7 @@ def users_reset_2fa(
     svc = _auth_service(_settings())
     actor = cli_common.shell_actor()
     if email is not None:
-        user_id = _users_call(lambda: svc.reset_mfa_from_shell(email, actor=actor))
+        user_id = cli_common.call(lambda: svc.reset_mfa_from_shell(email, actor=actor))
         console.print(f"second factor cleared for {user_id}, they enrol again at the next sign-in")
         return
     typed = typed_phrase(
@@ -1989,7 +1731,7 @@ def users_reset_2fa(
     if typed.strip() != RESET_ALL_PHRASE:
         err_console.print("[red]the words did not match[/red]: nothing was reset")
         raise typer.Exit(1)
-    done = _users_call(lambda: svc.reset_all_mfa_from_shell(actor=actor))
+    done = cli_common.call(lambda: svc.reset_all_mfa_from_shell(actor=actor))
     console.print(
         f"second factor cleared for {len(done)} people, each enrols again at the next sign-in"
     )
@@ -2000,7 +1742,7 @@ def users_list(as_json: bool = JSON_FLAG) -> None:
     """Everyone with an account: email, role, status, second factor. No holdings."""
     svc = _auth_service(_settings())
     cli = cli_common.shell_principal()
-    people = _users_call(lambda: svc.list_users(cli))
+    people = cli_common.call(lambda: svc.list_users(cli))
     if as_json:
         print_json(people)
         return
@@ -2039,11 +1781,10 @@ def users_deploy_token(
     (REQ-OPS-CD). The token is never printed; delete the file once installed."""
     out = Path(out_file)
     if out.exists():
-        err_console.print(f"[red]error:[/red] {out} exists; pick a new file")
-        raise typer.Exit(1)
+        raise typer.BadParameter(f"{out} exists; pick a new file", param_hint="--out")
     settings = _settings()
     svc = _auth_service(settings)
-    info, token = _users_call(
+    info, token = cli_common.call(
         lambda: svc.issue_deploy_token(email, expires_in_days=days, actor=cli_common.shell_actor())
     )
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -2081,7 +1822,7 @@ def users_signups(
     """Accounts made by sign-up, waiting ones first, then newest."""
     svc = _signup_service(_settings())
     cli = cli_common.shell_principal()
-    rows = _users_call(lambda: svc.list_signups(cli, pending_only=pending))
+    rows = cli_common.call(lambda: svc.list_signups(cli, pending_only=pending))
     if as_json:
         print_json(rows)
         return
@@ -2113,7 +1854,7 @@ def users_approve(
     """Approve an account that waits for an admin. They get an email when
     this server can send one."""
     svc = _signup_service(_settings())
-    user = _users_call(lambda: svc.approve_from_shell(email, actor=cli_common.shell_actor()))
+    user = cli_common.call(lambda: svc.approve_from_shell(email, actor=cli_common.shell_actor()))
     console.print(f"{user.id} is approved and can sign in")
 
 
@@ -2131,7 +1872,7 @@ def users_delete(
     if not yes:
         raise typer.BadParameter("deleting an account can't be undone; add --yes")
     svc = _signup_service(_settings())
-    result = _users_call(
+    result = cli_common.call(
         lambda: svc.delete_from_shell(email, reason=reason, actor=cli_common.shell_actor())
     )
     console.print(f"account {result}")
@@ -2182,8 +1923,8 @@ def users_export(
     svc = DataExportService(
         state_factory, data_dir=lambda: Path(settings.state.path).parent, lake=lake_factory
     )
-    user_id = _users_call(find)
-    data = _users_call(lambda: svc.export_for_admin(user_id, actor=cli_common.shell_actor()))
+    user_id = cli_common.call(find)
+    data = cli_common.call(lambda: svc.export_for_admin(user_id, actor=cli_common.shell_actor()))
     out.write_bytes(data)
     console.print(f"wrote {out} ({len(data)} bytes)")
 
@@ -2195,7 +1936,7 @@ app.add_typer(audit_app, name="audit")
 
 
 @audit_app.command("statements")
-@through_app(app_writes.audit_statements)
+@loads_data("statement audit", audit=None)
 def audit_statements_cmd(
     tickers: str | None = typer.Option(
         None,
@@ -2203,14 +1944,10 @@ def audit_statements_cmd(
         callback=check_tickers,
         help="comma-separated tickers; default every ticker with statements",
     ),
-) -> None:
+) -> Requests:
     """Check the three statements against each other (BL-36) and replace
     the audited tickers' rows in statement_flags. Tolerances: \\[audit]."""
-    settings = _settings()
-    with _open_lake(settings.lake.path) as lake:
-        lake.migrate()
-        report = _audit(settings, lake, _parse_tickers(tickers) or None)
-    _print_audit(report)
+    return ingest_request(kind="statement_audit", tickers=split_csv(tickers))
 
 
 _DATA_SET_OPT = typer.Option(
@@ -2321,13 +2058,11 @@ def audit_filing_review_draw_cmd(
         versions = lake.get_filed_facts()
     finally:
         lake.close()
-    try:
-        sheet = draw_filings(
+    sheet = cli_common.call(
+        lambda: draw_filings(
             versions, filings=filings, corrected=corrected, figures=figures, rng=random.Random(seed)
         )
-    except ValueError as exc:
-        err_console.print(f"[red]{exc}[/red]")
-        raise typer.Exit(code=1) from exc
+    )
     sheet.to_csv(out, index=False)
     console.print(
         f"wrote {len(sheet)} figures of {sheet['accession_number'].nunique()} filings to {out}."
@@ -2429,7 +2164,6 @@ def audit_source_compare_cmd(
     the record is not enough to add the source. Reads the lake only."""
     from pydantic import ValidationError
 
-    from stonks.core.clock import SYSTEM_CLOCK
     from stonks.production import source_comparison as sc
     from stonks.production.filing_review import vendor_statement_values
     from stonks.store.lake import DuckDBLake
@@ -2868,6 +2602,84 @@ def _record_cli_lockbox(
     )
 
 
+def _lab_default(field: str) -> str:
+    """The end of a help text: what the lab takes when the option is left
+    out. The API's request model owns the value, so a run started here and
+    the same run started in the app try the same settings."""
+    return f"; default {_LAB_DEFAULTS[field]}"
+
+
+#: For ``--help`` only: reading the model would load the lab for every
+#: command. A unit test holds these to ``LabRunOptions``.
+_LAB_DEFAULTS: dict[str, Any] = {
+    "train_ratio": 0.7,
+    "tuner": "random",
+    "budget": 20,
+    "seed": 0,
+    "objective": "sharpe",
+}
+
+_TRAIN_RATIO = typer.Option(
+    None,
+    "--train-ratio",
+    min=0.05,
+    max=0.95,
+    help="share of the window the search tunes on" + _lab_default("train_ratio"),
+)
+_TUNER = typer.Option(
+    None,
+    "--tuner",
+    callback=_tuner_choice,
+    help="grid|random|optuna|prescreen or a plugin (stonks lab tuners)" + _lab_default("tuner"),
+)
+_BUDGET = typer.Option(
+    None, "--budget", min=1, help="tuning trials per strategy" + _lab_default("budget")
+)
+_SEED = typer.Option(None, "--seed", help="tuner seed" + _lab_default("seed"))
+_OBJECTIVE = typer.Option(
+    None,
+    "--objective",
+    callback=_objective_choice,
+    help="sharpe|cagr|final_return|sortino|calmar|sharpe_dd|multi, or cv_ plus "
+    "sharpe, cagr or final_return to score on purged folds (stonks lab objectives)"
+    + _lab_default("objective"),
+)
+
+
+def _typed(**options: Any) -> dict[str, Any]:
+    """The options that were given, so the request model owns the rest."""
+    return {name: value for name, value in options.items() if value is not None}
+
+
+def _tuner_for(tuner: str | None, grid_size: int | None) -> str | None:
+    """``--grid-size`` alone asks for the grid. Without this the lab's
+    default tuner would ignore it."""
+    return tuner or ("grid" if grid_size is not None else None)
+
+
+def _refuse_lab_run(
+    settings: Any, state: Any, lake: Any, cls: type, pinned: dict[str, Any], request: Any
+) -> None:
+    """What the app refuses before it queues a run, on the window the run
+    will read: a rule strategy's stops at its practice end."""
+    from contextlib import nullcontext
+
+    from stonks.app.fair_tests import FairTests, Sender
+    from stonks.app.lab_checks import refuse_run
+    from stonks.app.lab_lockbox import LabLockbox
+    from stonks.lab.governance import ranks_universe
+
+    fair, sender = FairTests(settings, state), Sender()
+    request, _ = fair.cut(fair.flow(cls, pinned, sender=sender), request, sender)
+    refuse_run(
+        settings,
+        request,
+        lambda: nullcontext(lake),
+        ranking=ranks_universe(cls),
+        today=LabLockbox(_CliLockboxContext(settings)).today(),
+    )
+
+
 @lab_app.command("run")
 def lab_run(
     strategy: str = typer.Argument(
@@ -2901,19 +2713,17 @@ def lab_run(
     start: str = typer.Option(..., "--start", callback=_validate_iso_date, help="YYYY-MM-DD"),
     end: str = typer.Option(..., "--end", callback=_validate_iso_date, help="YYYY-MM-DD"),
     interval: str = typer.Option("1d", "--interval", help="bar interval (1d, 1h, 5m, ...)"),
-    train_ratio: float = typer.Option(0.7, "--train-ratio", min=0.05, max=0.95),
-    tuner: str = typer.Option(
-        "grid",
-        "--tuner",
-        callback=_tuner_choice,
-        help="grid|random|optuna|prescreen or a plugin (stonks lab tuners)",
-    ),
+    train_ratio: float | None = _TRAIN_RATIO,
+    tuner: str | None = _TUNER,
     tuner_options: str | None = _TUNER_OPTIONS,
     grid_size: int | None = typer.Option(
-        None, "--grid-size", min=1, help="points per numeric axis (grid, prescreen)"
+        None,
+        "--grid-size",
+        min=1,
+        help="points per numeric axis (grid, prescreen); alone it picks grid",
     ),
-    budget: int = typer.Option(20, "--budget", min=1, help="tuning trials"),
-    seed: int = typer.Option(0, "--seed", help="tuner seed"),
+    budget: int | None = _BUDGET,
+    seed: int | None = _SEED,
     sampler: str | None = typer.Option(
         None,
         "--sampler",
@@ -2931,13 +2741,7 @@ def lab_run(
     heatmap_full: bool = typer.Option(
         False, "--heatmap-full", help="score heatmap cells with full backtests, not the fast path"
     ),
-    objective: str = typer.Option(
-        "sharpe",
-        "--objective",
-        callback=_objective_choice,
-        help="sharpe|cagr|final_return|sortino|calmar|sharpe_dd|multi, or cv_ plus "
-        "sharpe, cagr or final_return to score on purged folds (stonks lab objectives)",
-    ),
+    objective: str | None = _OBJECTIVE,
     tests: str | None = typer.Option(
         None,
         "--tests",
@@ -3118,16 +2922,18 @@ def lab_run(
             start=start_d,
             end=end_d,
             interval=bar_interval.code,
-            train_ratio=train_ratio,
-            tuner=tuner,
             tuner_options=_tuner_options(tuner_options),
             grid_size=grid_size,
-            budget=budget,
-            seed=seed,
             sampler=sampler,
             prune=prune,
             heatmap=_heatmap_option(heatmap, heatmap_grid, heatmap_full),
-            objective=objective,
+            **_typed(
+                train_ratio=train_ratio,
+                tuner=_tuner_for(tuner, grid_size),
+                budget=budget,
+                seed=seed,
+                objective=objective,
+            ),
             survival_tests=suite,
             walk_forward=(
                 settings.lab.walk_forward.model_copy(update=wf_overrides)
@@ -3175,7 +2981,6 @@ def lab_run(
             body["strategy"]["params"] = pinned
             running.job("/api/lab/runs", body, what="lab run")
         return
-    _record_cli_lockbox(settings, opening, [class_path], start_d, end_d)
     state = SqliteState(settings.state.path)
     try:
         state.migrate()
@@ -3185,6 +2990,8 @@ def lab_run(
                 f"(stonks universe refresh {universe_id})",
                 param_hint="--universe-id",
             )
+        _refuse_lab_run(settings, state, lake, strategy_cls, pinned, request)
+        _record_cli_lockbox(settings, opening, [class_path], start_d, end_d)
         execution = execute_lab_run(
             settings,
             strategy_cls,
@@ -3226,7 +3033,7 @@ def lab_run(
     if result.timing is not None:
         console.print(f"time: {result.timing.sentence()}", markup=False, highlight=False)
     console.print(
-        f"best {objective} (train): {result.best_score:.4g}  "
+        f"best {request.objective} (train): {result.best_score:.4g}  "
         f"[{result.n_trials_run} trials, {result.n_trials_class} for this class]"
     )
     console.print(table)
@@ -3301,26 +3108,18 @@ def lab_sweep(
     ),
     exclude: str | None = typer.Option(None, "--exclude", help="comma-separated ids to skip"),
     interval: str = typer.Option("1d", "--interval", help="bar interval (1d, 1h, 5m, ...)"),
-    train_ratio: float = typer.Option(0.7, "--train-ratio", min=0.05, max=0.95),
-    tuner: str = typer.Option(
-        "random",
-        "--tuner",
-        callback=_tuner_choice,
-        help="grid|random|optuna|prescreen or a plugin (stonks lab tuners)",
-    ),
+    train_ratio: float | None = _TRAIN_RATIO,
+    tuner: str | None = _TUNER,
     tuner_options: str | None = _TUNER_OPTIONS,
     grid_size: int | None = typer.Option(
-        None, "--grid-size", min=1, help="points per numeric axis (grid, prescreen)"
+        None,
+        "--grid-size",
+        min=1,
+        help="points per numeric axis (grid, prescreen); alone it picks grid",
     ),
-    budget: int = typer.Option(10, "--budget", min=1, help="tuning trials per run"),
-    seed: int = typer.Option(0, "--seed", help="tuner seed"),
-    objective: str = typer.Option(
-        "sharpe",
-        "--objective",
-        callback=_objective_choice,
-        help="sharpe|cagr|final_return, or cv_ plus one of them to score on purged folds "
-        "(stonks lab objectives)",
-    ),
+    budget: int | None = _BUDGET,
+    seed: int | None = _SEED,
+    objective: str | None = _OBJECTIVE,
     tests: str | None = typer.Option(
         None, "--tests", help="comma-separated survival test ids; default: --preset"
     ),
@@ -3365,22 +3164,28 @@ def lab_sweep(
     ones one run over the basket. Every run is recorded in the trial
     ledger; nothing is registered.
     """
-    from stonks.app.lab import LabRunRequest
-    from stonks.app.strategies import StrategyRef
+    from contextlib import nullcontext
+
+    from stonks.app.errors import ValidationError as AppValidationError
+    from stonks.app.lab_checks import refuse_big_sweep, refuse_over_limits
     from stonks.app.sweep import (
+        SweepRequest,
         class_trial_counts,
         objective_direction,
         plan_sweep,
         rank_rows,
+        run_request,
         run_sweep,
         with_class_counts,
         write_csv,
         write_json,
     )
     from stonks.core.interval import Interval
-    from stonks.lab.governance import check_sweep_limits, hypothesis_problem
+    from stonks.lab.governance import hypothesis_problem
     from stonks.lab.trials import starter
+    from stonks.production.universe import EmptyUniverseError, window_tickers
 
+    # -- validate everything before touching the lake ------------------------
     start_d, end_d = date.fromisoformat(start), date.fromisoformat(end)
     if start_d >= end_d:
         raise typer.BadParameter("--start must be before --end")
@@ -3391,45 +3196,37 @@ def lab_sweep(
     suite = _lab_suite(tests, preset, mcpt=False, walk_forward=False)
 
     settings = _settings()
-    basket = _parse_tickers(tickers)
-    if not basket:
-        from stonks.production.universe import EmptyUniverseError, window_tickers
-
-        with _open_lake(settings.lake.path) as lake:
-            try:
-                basket = window_tickers(lake, settings.production.universe, start_d, end_d)
-            except EmptyUniverseError as exc:
-                raise typer.BadParameter(str(exc), param_hint="--tickers") from None
+    typed = _parse_tickers(tickers)
+    configured = settings.production.universe
+    universe_id = configured if not typed and isinstance(configured, str) else None
+    if not typed and not configured:
+        raise typer.BadParameter(
+            "pass --tickers or set [production].universe", param_hint="--tickers"
+        )
+    chosen, skipped = _parse_tickers(strategies), _parse_tickers(exclude)
     try:
-        tasks = plan_sweep(basket, _parse_tickers(strategies), _parse_tickers(exclude))
+        planned = plan_sweep(["X"], chosen, skipped)
     except ValueError as exc:
         raise typer.BadParameter(str(exc), param_hint="--strategies") from None
-    if not tasks:
+    if not planned:
         raise typer.BadParameter("no strategies left to sweep", param_hint="--strategies")
-    classes = sorted({t.class_path for t in tasks})
     problem = hypothesis_problem(hypothesis, premortem)
     if problem:
         raise typer.BadParameter(problem, param_hint="--hypothesis")
     try:
-        check_sweep_limits(settings.lab.limits, n_strategies=len(classes), n_tickers=len(basket))
-    except ValueError as exc:
-        raise typer.BadParameter(str(exc)) from None
-    opening = _cli_lockbox(settings, end_d, open_lockbox)
-    try:
-        request = LabRunRequest(
-            strategy=StrategyRef(class_path=tasks[0].class_path),
-            universe=basket,
+        request = SweepRequest(
+            universe=[] if universe_id else typed or list(configured),
+            universe_id=universe_id,
+            strategies=chosen or None,
+            exclude=skipped,
             start=start_d,
             end=end_d,
             interval=bar_interval.code,
-            train_ratio=train_ratio,
-            tuner=tuner,
             tuner_options=_tuner_options(tuner_options),
             grid_size=grid_size,
-            budget=budget,
-            seed=seed,
-            objective=objective,
             survival_tests=suite,
+            # the preset's test options apply unless --tests replaced its suite
+            preset=None if tests else preset or "quick",
             walk_forward=settings.lab.walk_forward if "walk_forward" in suite else None,
             cost_model=_cost_model_option(cost_model),  # type: ignore[arg-type]
             test_options=_parse_test_options(test_option),
@@ -3437,11 +3234,18 @@ def lab_sweep(
             account_currency=currency,
             hypothesis=hypothesis,
             premortem=premortem,
+            open_lockbox_reason=open_lockbox or None,
+            **_typed(
+                train_ratio=train_ratio,
+                tuner=_tuner_for(tuner, grid_size),
+                budget=budget,
+                seed=seed,
+                objective=objective,
+            ),
         )
     except ValueError as exc:  # pydantic ValidationError is a ValueError
         raise typer.BadParameter(str(exc)) from None
-    if open_lockbox is not None:
-        request = request.model_copy(update={"open_lockbox_reason": open_lockbox})
+    opening = _cli_lockbox(settings, end_d, open_lockbox)
     parallel = _parallel_settings(settings, workers)
     try:
         lake = _open_lake(settings.lake.path)
@@ -3452,18 +3256,32 @@ def lab_sweep(
                 running.refuse(
                     "its sweep jobs take no --workers, --csv-out or --json-out: leave them out"
                 )
-            body = request.model_dump(mode="json", exclude_none=True, exclude={"strategy"})
-            body["strategies"] = sorted({t.strategy_id for t in tasks})
+            body = request.model_dump(mode="json", exclude_none=True)
             running.job("/api/lab/sweeps", body, what="lab sweep")
         return
-    err_console.print(
-        f"sweeping {len(tasks)} lab runs ({len({t.strategy_id for t in tasks})} strategies, "
-        f"{len(basket)} tickers) on {counted(parallel.resolved_workers(), 'worker')}"
-    )
-    _record_cli_lockbox(settings, opening, classes, start_d, end_d)
     try:
+        try:
+            basket = typed or window_tickers(lake, configured, start_d, end_d)
+        except EmptyUniverseError as exc:
+            raise typer.BadParameter(str(exc), param_hint="--tickers") from None
+        try:
+            refuse_over_limits(settings, request, lambda: nullcontext(lake))
+            classes = refuse_big_sweep(settings, request, lambda: nullcontext(lake))
+        except AppValidationError as exc:
+            raise typer.BadParameter(str(exc)) from None
+        tasks = plan_sweep(basket, chosen, skipped)
+        err_console.print(
+            f"sweeping {len(tasks)} lab runs ({len({t.strategy_id for t in tasks})} strategies, "
+            f"{len(basket)} tickers) on {counted(parallel.resolved_workers(), 'worker')}"
+        )
+        _record_cli_lockbox(settings, opening, classes, start_d, end_d)
         rows = run_sweep(
-            settings, tasks, request, lake=lake, parallel=parallel, started_by=starter("cli")
+            settings,
+            tasks,
+            run_request(request, basket, tasks),
+            lake=lake,
+            parallel=parallel,
+            started_by=starter("cli"),
         )
         rows = with_class_counts(rows, class_trial_counts(settings, tasks))
         rows = rank_rows(rows, objective_direction(request.objective))
@@ -3530,18 +3348,6 @@ def _halt_scope(context: Any, user: str | None) -> Any:
     return Scope.for_user(found)
 
 
-def _halt_call(fn: Any) -> Any:
-    """Run a HaltService call, turning its errors into a usage error."""
-    from stonks.app.errors import AppError
-
-    try:
-        return fn()
-    except AppError as exc:
-        raise typer.BadParameter(str(exc)) from None
-    except ValueError as exc:  # request model validation
-        raise typer.BadParameter(str(exc)) from None
-
-
 def _halt_service() -> tuple[Any, Any]:
     from stonks.app.context import AppContext
     from stonks.app.halts import HaltService
@@ -3588,7 +3394,7 @@ def halts_list(
 ) -> None:
     """Halts in force today (with --all, every halt), newest first."""
     context, service = _halt_service()
-    views = _halt_call(
+    views = cli_common.call(
         lambda: service.list(_halt_scope(context, user), include_cleared=include_cleared)
     )
     if as_json:
@@ -3628,7 +3434,7 @@ def halts_kill(
 
     context, service = _halt_service()
     who = _halt_scope(context, user)
-    view = _halt_call(
+    view = cli_common.call(
         lambda: service.engage_kill(
             who,
             KillSwitchRequest(
@@ -3659,7 +3465,7 @@ def halts_resume(
 
     context, service = _halt_service()
     who = _halt_scope(context, user)
-    checks = _halt_call(lambda: service.resume_checks(who, halt_id))
+    checks = cli_common.call(lambda: service.resume_checks(who, halt_id))
     for c in checks.checks:
         mark = {
             True: "[green]ok[/green]",
@@ -3674,12 +3480,12 @@ def halts_resume(
     # PORT3: only a switch over a book that trades real money asks the typed
     # words; a paper-only resume needs the reason alone.
     typed = ""
-    if _halt_call(lambda: service.get(who, halt_id)).real_money:
+    if cli_common.call(lambda: service.get(who, halt_id)).real_money:
         typed = typed_phrase(
             f"Type {RESUME_PHRASE} to resume real-money trading", unchanged="trading stays stopped"
         )
     body = ResumeRequest(confirmation=typed, reason=reason, override_checks=override_checks)
-    view = _halt_call(lambda: service.resume_kill(who, halt_id, body))
+    view = cli_common.call(lambda: service.resume_kill(who, halt_id, body))
     console.print(f"[green]trading resumed[/green]: halt #{view.id} cleared")
 
 
@@ -3694,7 +3500,7 @@ def halts_clear(
 
     context, service = _halt_service()
     who = _halt_scope(context, user)
-    view = _halt_call(lambda: service.clear(who, halt_id, ClearHaltRequest(reason=reason)))
+    view = cli_common.call(lambda: service.clear(who, halt_id, ClearHaltRequest(reason=reason)))
     console.print(f"[green]cleared[/green]: halt #{view.id} ({view.kind})")
 
 
@@ -3762,7 +3568,7 @@ def golive_check(
     as_json: bool = JSON_FLAG,
 ) -> None:
     """Evaluate a strategy's paper period against \\[golive]. Exit code 1 when
-    any check fails. Never changes the strategy's status."""
+    any check fails, 2 for an unknown strategy. Never changes the strategy's status."""
     from stonks.production.golive import evaluate_golive
 
     settings = _settings()
@@ -3778,8 +3584,7 @@ def golive_check(
             production_universe=settings.production.universe,
         )
     except KeyError:
-        err_console.print(f"[red]no strategy with id {strategy_id!r}[/red]")
-        raise typer.Exit(code=1) from None
+        raise typer.BadParameter(f"no strategy with id {strategy_id!r}") from None
     finally:
         state.close()
 

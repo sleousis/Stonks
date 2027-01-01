@@ -63,7 +63,7 @@ def test_retrain_then_swap_through_the_cli(cli_env):
     assert "none resolved yet" in _ok(["registry", "calibration", "mf", "2"])
 
     refused = CliRunner().invoke(app, ["registry", "swap", "mf", "2", "--reason", "refit"])
-    assert refused.exit_code == 1 and "swap refused" in refused.output
+    assert refused.exit_code == 2 and "min_days" in refused.output
 
     out = _ok(["registry", "swap", "mf", "2", "--override", "--reason", LONG_REASON])
     assert "mf v2 is live" in out
@@ -74,10 +74,10 @@ def test_retrain_then_swap_through_the_cli(cli_env):
 def test_reject_needs_a_reason(cli_env):
     _ok(["registry", "retrain", "mf", "--as-of", "2026-03-18", "--tickers", "UP.US"])
     missing = CliRunner().invoke(app, ["registry", "reject", "mf", "2"])
-    assert missing.exit_code == 1
+    assert missing.exit_code == 2
     assert "rejected" in _ok(["registry", "reject", "mf", "2", "--reason", "worse fit"])
     unknown = CliRunner().invoke(app, ["registry", "versions", "nope"])
-    assert unknown.exit_code == 1
+    assert unknown.exit_code == 2
 
 
 def test_rollback_and_lineage_through_the_cli(cli_env):
@@ -87,7 +87,7 @@ def test_rollback_and_lineage_through_the_cli(cli_env):
     versions = _ok(["registry", "versions", "mf"])
     assert "data " in versions and "code " in versions
     short = CliRunner().invoke(app, ["registry", "rollback", "mf", "1", "--reason", "oops"])
-    assert short.exit_code == 1 and "at least 20" in short.output
+    assert short.exit_code == 2 and "at least 20" in short.output
     out = _ok(["registry", "rollback", "mf", "1", "--reason", LONG_REASON])
     assert "mf v1 is live again" in out
     assert "rollback: " in _ok(["registry", "version-history", "mf"])

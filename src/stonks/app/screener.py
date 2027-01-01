@@ -246,6 +246,11 @@ class ScreenUniverseRequest(BaseModel):
     rebalance: Literal["weekly", "monthly", "quarterly"] = "monthly"
     #: Queue the refresh that fills the members (a background job).
     refresh: bool = True
+    reason: str | None = Field(
+        default=None,
+        max_length=500,
+        description="Why. Needed only for the universe the daily trading run trades.",
+    )
 
     @model_validator(mode="after")
     def _check(self) -> Self:
@@ -657,6 +662,7 @@ class ScreenerService:
                 name=request.name,
                 description=description,
                 spec=body,
+                reason=request.reason,
             )
         else:
             result = self._run(
@@ -683,6 +689,7 @@ class ScreenerService:
                 name=request.name,
                 description=description,
                 spec={"tickers": tickers},
+                reason=request.reason,
             )
         universe = self._universes.create(create, principal)
         job = (

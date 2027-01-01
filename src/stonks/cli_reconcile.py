@@ -16,7 +16,7 @@ from typing import Any
 import typer
 from rich.table import Table
 
-from stonks.cli_common import JSON_FLAG, console, err_console, print_json
+from stonks.cli_common import JSON_FLAG, console, print_json
 from stonks.core.progress import counted
 from stonks.execution.drift import DriftItem
 
@@ -127,8 +127,7 @@ def show_cmd(
     finally:
         state.close()
     if report is None:
-        err_console.print(f"[red]error[/red]: no reconcile report {report_id!r}")
-        raise typer.Exit(code=1)
+        raise typer.BadParameter(f"no reconcile report {report_id!r}")
     if as_json:
         print_json(report)
         return
@@ -171,11 +170,10 @@ def run_cmd(
     try:
         config = settings.brokers.ibkr
         if not any(portfolio in gw.portfolios for gw in config.gateways.values()):
-            err_console.print(
-                f"[red]error[/red]: no IB Gateway lists portfolio {portfolio!r} "
+            raise typer.BadParameter(
+                f"no IB Gateway lists portfolio {portfolio!r} "
                 "([brokers.ibkr.gateways.<name>] portfolios)"
             )
-            raise typer.Exit(code=1)
         [result] = run_gateway_checks(
             state,
             config,
@@ -236,8 +234,7 @@ def settle_stop_cmd(
             state, client_id, actor=shell_actor(), reason=reason, price=price, filled_at=filled_at
         )
     except SettleError as exc:
-        err_console.print(f"[red]error[/red]: {exc}")
-        raise typer.Exit(code=1) from None
+        raise typer.BadParameter(str(exc)) from None
     finally:
         state.close()
     if done["outcome"] == "filled":

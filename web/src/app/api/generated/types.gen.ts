@@ -14877,6 +14877,10 @@ export type IngestStart = {
      */
     markets?: Array<string>;
     /**
+     * Max Expiry Days
+     */
+    max_expiry_days?: number;
+    /**
      * Pairs
      */
     pairs?: Array<string>;
@@ -14898,6 +14902,10 @@ export type IngestStart = {
      * Source
      */
     source?: 'eodhd' | 'yahoo' | 'defillama';
+    /**
+     * Strike Band
+     */
+    strike_band?: number;
     /**
      * Target Interval
      */
@@ -36507,6 +36515,12 @@ export type ScreenUniverseRequest = {
      * Name
      */
     name?: string | null;
+    /**
+     * Reason
+     *
+     * Why. Needed only for the universe the daily trading run trades.
+     */
+    reason?: string | null;
     /**
      * Rebalance
      */

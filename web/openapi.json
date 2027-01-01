@@ -26777,6 +26777,12 @@
             "title": "Markets",
             "type": "array"
           },
+          "max_expiry_days": {
+            "default": 365,
+            "exclusiveMinimum": 0.0,
+            "title": "Max Expiry Days",
+            "type": "integer"
+          },
           "pairs": {
             "default": [],
             "items": {
@@ -26836,6 +26842,12 @@
             ],
             "title": "Source",
             "type": "string"
+          },
+          "strike_band": {
+            "default": 0.3,
+            "exclusiveMinimum": 0.0,
+            "title": "Strike Band",
+            "type": "number"
           },
           "target_interval": {
             "anyOf": [
@@ -65507,6 +65519,19 @@
               }
             ],
             "title": "Name"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why. Needed only for the universe the daily trading run trades.",
+            "title": "Reason"
           },
           "rebalance": {
             "default": "monthly",

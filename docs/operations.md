@@ -59,7 +59,7 @@ Every `stonks` command ends with one of these codes, so a script or a scheduled 
 |---|---|---|
 | `0` | It worked. | Nothing. |
 | `1` | A check failed or the work did not finish, for example a failed health check, drift over tolerance, a refused job or an ingest that failed for every ticker. | Read the line the command printed. |
-| `2` | The command line was wrong, or Stonks refused the input. | Fix the option or value it names. `--help` lists the options. |
+| `2` | The command line was wrong, or Stonks refused what was asked: a name that is not there, a change that conflicts, a promotion whose checks fail. The code is the same while the app runs. | Fix the option or value it names. `--help` lists the options. |
 | `3` | Busy: the running app holds the lake, or `stonks serve` could not start. | Use the console or the API, see [below](#commands-while-the-app-runs), or free the port. |
 | `4` | `stonks ask` only: the answer waits for your yes or your choice. | Open the console page it prints. The command never says yes for you. |
 | `75` | `stonks serve` drained for a restart, and its launcher starts it again. | Nothing. Only `stonks serve` uses it. |
@@ -164,6 +164,7 @@ When no trading universe is set, the install also sets `production.universe` to 
 Every step is safe to rerun: ingest upserts, the tick reuses client ids for the same `as_of` and skips orders already placed (and model books already evaluated), and health only opens or clears the operational halt. Times are UTC. `tick` defaults `--as-of` to today's UTC date and refuses a date older than its latest snapshot.
 
 - `stonks tick --tickers ...` (or `--asset-class`) runs a scoped tick. It trades only those tickers and leaves every other holding alone, not even selling it. A tick over `[production].universe` still sells a holding that left the universe. Add `--full` to trade the whole book over those tickers. The CLI and the API tick job run the same code.
+- A run started by hand leaves a `tick.start` row in the audit log with who started it and why, from the console, the API and the shell. Give the shell's reason with `stonks tick --reason "..."`. Without one the run still trades, so a cron job never stops on it, and the row says nobody gave a reason.
 - When the broker fills less than an order asked for (a simulated buy scaled down to cash), the order row keeps the filled quantity. Its `status_reason` says what was asked for.
 
 ### How paper books fill
@@ -2425,7 +2426,7 @@ Plain cron works too. After the US close in UTC terms (22:30 UTC is safe all yea
 
 ```cron
 30 22 * * 1-5  cd /opt/stonks && uv run stonks ingest prices --tickers AAPL.US,MSFT.US >> logs/ingest.log 2>&1
-45 22 * * 1-5  cd /opt/stonks && uv run stonks tick >> logs/tick.log 2>&1
+45 22 * * 1-5  cd /opt/stonks && uv run stonks tick --reason "daily run" >> logs/tick.log 2>&1
 0  23 * * 1-5  cd /opt/stonks && uv run stonks health --notify >> logs/health.log 2>&1
 *  *  * * *    cd /opt/stonks && uv run python -m stonks.notify deliver >> logs/notify.log 2>&1
 0  */6 * * *   cd /opt/stonks && uv run python -m stonks.connections sync --due >> logs/sync.log 2>&1

@@ -104,7 +104,7 @@ Rerun only after the cause is fixed. Use the same `as_of` as the failed tick.
    uv run stonks schedule run-now tick --as-of <YYYY-MM-DD> --reason "<why>"
    ```
 
-   With no scheduler and nothing holding the lake, `uv run stonks tick --as-of <YYYY-MM-DD>` does the same. While `stonks serve` runs, use `run-now` (the `api` backend) or `POST /api/schedule/tick/run-now`. A CLI tick then runs as a job in the app.
+   With no scheduler and nothing holding the lake, `uv run stonks tick --as-of <YYYY-MM-DD> --reason "..."` does the same. While `stonks serve` runs, use `run-now` (the `api` backend) or `POST /api/schedule/tick/run-now`. A CLI tick then runs as a job in the app.
 
 4. Confirm: `uv run stonks schedule runs --job tick --limit 3` shows `succeeded`, and `uv run stonks health` passes. A passing health run clears the operational halt.
 

@@ -12,6 +12,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field
 
+from stonks.mcp.curves import without_curves
 from stonks.mcp.guards import applied, ingest_cancel_preview
 from stonks.mcp.progress import JobProgress
 from stonks.mcp.tools.common import (
@@ -82,19 +83,12 @@ Metric = Literal["sharpe", "cagr", "final_return"]
 
 
 def lean_result(result: Any) -> Any:
-    """A result without the curves that are drawn, not read, and would push
-    the verdict over the result cap: the equal-weight universe's (its figures
-    stay), and a rule strategy's summary curves, with the summary first."""
-    if isinstance(result, dict):
-        result = {k: v for k, v in result.items() if k != "equal_weight_equity"}
-    summary = result.get("summary") if isinstance(result, dict) else None
-    if not isinstance(summary, dict):
-        return result
-    lean = {k: v for k, v in summary.items() if k != "equity"}
-    lean["comparisons"] = [
-        {k: v for k, v in c.items() if k != "equity"} for c in summary.get("comparisons") or []
-    ]
-    return {"summary": lean} | {k: v for k, v in result.items() if k != "summary"}
+    """A result with its curves told by their ends, so the verdict fits the
+    result cap, and a rule strategy's summary first."""
+    result = without_curves(result)
+    if isinstance(result, dict) and isinstance(result.get("summary"), dict):
+        return {"summary": result["summary"]} | result
+    return result
 
 
 OptionalTickers = Annotated[
@@ -128,6 +122,23 @@ StrictPreflight = Annotated[
 def _need_universe(universe: list[str] | None, universe_id: str | None) -> None:
     if not universe and not universe_id:
         raise ToolError("give universe (tickers) or universe_id")
+
+
+TunerOptions = Annotated[
+    dict[str, Any] | None,
+    Field(
+        description="settings of the chosen tuner, checked by it (see list_lab_tuners), e.g. "
+        '{"grid_size": 7} for grid or {"sampler": "nsga2", "prune": true} for optuna'
+    ),
+]
+FillFrom = Annotated[
+    Literal["bars", "trades"],
+    Field(
+        description="trades: fill from stored trades and quotes where there are some "
+        "(intraday intervals only), beside the same test on bars alone"
+    ),
+]
+MinNames = Annotated[int, Field(ge=2, le=1000, description="skip a day with fewer names than this")]
 
 
 class _Options(BaseModel):
@@ -190,6 +201,20 @@ class HeatmapOptions(_Options):
     )
 
 
+WalkForward = Annotated[
+    WalkForwardOptions | None,
+    Field(description="walk_forward test settings; add 'walk_forward' to survival_tests"),
+]
+Mcpt = Annotated[
+    McptOptions | None,
+    Field(description="permutation (MCPT) settings; add 'permutation' to survival_tests"),
+]
+Heatmap = Annotated[
+    HeatmapOptions | None,
+    Field(description="parameter heatmap around the tuned set (22.5)"),
+]
+
+
 def strategy_ref(
     strategy_id: str | None, class_path: str | None, params: dict[str, Any] | None
 ) -> dict[str, Any]:
@@ -245,13 +270,7 @@ def register(t: ToolContext) -> None:
         ] = None,
         benchmark: Benchmark = None,
         account_currency: AccountCurrency = None,
-        fill_from: Annotated[
-            Literal["bars", "trades"],
-            Field(
-                description="trades: fill from stored trades and quotes where there are some "
-                "(intraday intervals only), beside the same test on bars alone"
-            ),
-        ] = "bars",
+        fill_from: FillFrom = "bars",
     ) -> dict[str, Any]:
         """Queue a backtest of one strategy over typed tickers (universe) or a
         stored universe (universe_id) and a date window. Returns the job. Use
@@ -294,6 +313,7 @@ def register(t: ToolContext) -> None:
             Field(description="survival suite; server default when omitted"),
         ] = None,
         tuner: TunerName = "random",
+        tuner_options: TunerOptions = None,
         sampler: Annotated[
             SamplerName, Field(description="optuna tuner: tpe, nsga2 (Pareto over multi) or random")
         ] = "tpe",
@@ -321,22 +341,13 @@ def register(t: ToolContext) -> None:
         cost_model: LabCostModel = None,
         hypothesis: Hypothesis = None,
         premortem: Premortem = None,
-        walk_forward: Annotated[
-            WalkForwardOptions | None,
-            Field(description="walk_forward test settings; add 'walk_forward' to survival_tests"),
-        ] = None,
-        mcpt: Annotated[
-            McptOptions | None,
-            Field(description="permutation (MCPT) settings; add 'permutation' to survival_tests"),
-        ] = None,
+        walk_forward: WalkForward = None,
+        mcpt: Mcpt = None,
         test_options: TestOptions = None,
         benchmark: Benchmark = None,
         account_currency: AccountCurrency = None,
         embargo_bars: EmbargoBars = None,
-        heatmap: Annotated[
-            HeatmapOptions | None,
-            Field(description="parameter heatmap around the tuned set (22.5)"),
-        ] = None,
+        heatmap: Heatmap = None,
     ) -> dict[str, Any]:
         """Queue a lab run: tune a strategy class, fit, run the survival suite and
         give a pass/fail verdict. Returns the job; use wait_for_job for the result.
@@ -358,6 +369,7 @@ def register(t: ToolContext) -> None:
                 "end": iso(end),
                 "survival_tests": survival_tests,
                 "tuner": tuner,
+                "tuner_options": tuner_options,
                 "sampler": sampler if tuner == "optuna" else None,
                 "prune": prune or None,
                 "objective": objective,
@@ -405,6 +417,7 @@ def register(t: ToolContext) -> None:
             Field(description="survival suite for every strategy, the server default when omitted"),
         ] = None,
         tuner: TunerName = "random",
+        tuner_options: TunerOptions = None,
         objective: ObjectiveName = "sharpe",
         budget: Annotated[int, Field(ge=1, le=1000, description="tuner trials each")] = 20,
         train_ratio: Annotated[
@@ -427,6 +440,10 @@ def register(t: ToolContext) -> None:
         strict_preflight: StrictPreflight = None,
         hypothesis: Hypothesis = None,
         premortem: Premortem = None,
+        walk_forward: WalkForward = None,
+        mcpt: Mcpt = None,
+        test_options: TestOptions = None,
+        heatmap: Heatmap = None,
     ) -> dict[str, Any]:
         """Queue a sweep: a lab run of every strategy (or the ones named) on
         the same tickers or stored universe and window, ranked best first.
@@ -446,6 +463,7 @@ def register(t: ToolContext) -> None:
                 "preset": preset,
                 "survival_tests": survival_tests,
                 "tuner": tuner,
+                "tuner_options": tuner_options,
                 "objective": objective,
                 "budget": budget,
                 "train_ratio": train_ratio,
@@ -459,6 +477,10 @@ def register(t: ToolContext) -> None:
                 "strict_preflight": strict_preflight,
                 "hypothesis": hypothesis,
                 "premortem": premortem,
+                "walk_forward": walk_forward.body() if walk_forward else None,
+                "mcpt": mcpt.body() if mcpt else None,
+                "test_options": test_options,
+                "heatmap": heatmap.body() if heatmap else None,
             }
         )
         return await t.post("/api/lab/sweeps", body)
@@ -498,6 +520,7 @@ def register(t: ToolContext) -> None:
                 ge=2, le=20, description="how many equal groups to split the ranked tickers into"
             ),
         ] = 5,
+        min_names: MinNames = 5,
     ) -> dict[str, Any]:
         """Queue a signal IC analysis: does the strategy's estimate_return rank
         future returns across the universe? Reports mean IC, ICIR, HAC t-stat
@@ -514,6 +537,7 @@ def register(t: ToolContext) -> None:
                 "horizons": horizons,
                 "every_bars": every_bars,
                 "n_quantiles": n_quantiles,
+                "min_names": min_names,
             }
         )
         return await t.post("/api/lab/signal-ic", body)
@@ -528,13 +552,29 @@ def register(t: ToolContext) -> None:
             float | None,
             Field(ge=0.0, description="allowed score drift (default [lab.verify] tolerance)"),
         ] = None,
+        on_snapshot: Annotated[
+            bool, Field(description="rescore strategies on the data kept with them, not today's")
+        ] = False,
+        suite: Annotated[
+            bool,
+            Field(
+                description="also rerun every survival test and list those whose result changed (slow)"
+            ),
+        ] = False,
     ) -> dict[str, Any]:
         """Queue a rerun of lab results from their stored manifests: per
         target the stored and rerun objective score, whether it moved beyond
         the tolerance, and the tickers whose bars or corporate actions changed
         since (vendor restatements). Returns the job; use wait_for_job for the
         result. Research only: writes nothing."""
-        body = drop_none({"targets": targets, "tolerance": tolerance})
+        body = drop_none(
+            {
+                "targets": targets,
+                "tolerance": tolerance,
+                "on_snapshot": on_snapshot or None,
+                "suite": suite or None,
+            }
+        )
         return await t.post("/api/lab/verify", body)
 
     @server.tool(annotations=JOB_OPEN_WORLD)
@@ -626,6 +666,14 @@ def register(t: ToolContext) -> None:
         intraday_since: Annotated[
             IsoDate | None, Field(description="for all_intervals: first day of intraday bars")
         ] = None,
+        max_expiry_days: Annotated[
+            int | None,
+            Field(description="for options: keep contracts that expire within this many days"),
+        ] = None,
+        strike_band: Annotated[
+            float | None,
+            Field(description="for options: keep strikes within this share of spot, e.g. 0.3"),
+        ] = None,
         reason: Annotated[
             str | None,
             Field(description="why, kept in the audit log; a person has to give one"),
@@ -652,6 +700,8 @@ def register(t: ToolContext) -> None:
                 "filers": filers,
                 "target_interval": target_interval,
                 "intraday_since": iso(intraday_since),
+                "max_expiry_days": max_expiry_days,
+                "strike_band": strike_band,
                 "reason": reason,
             }
         )
@@ -671,7 +721,11 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=READ)
     @returns(
         timed_out={"type": "boolean", "description": "true: the job still runs"},
-        job={"type": "object", "description": "the job as get_job shows it"},
+        job={
+            "type": "object",
+            "description": "the job as get_job shows it, without its own result once "
+            "`result` holds it",
+        },
         result={"description": "the finished job's typed result, else null"},
     )
     async def wait_for_job(
@@ -688,7 +742,8 @@ def register(t: ToolContext) -> None:
         {"timed_out": bool, "job": {...}, "result": {...} | null}: once the job
         succeeded, "result" is its typed result (BacktestResult, LabRunView,
         SignalICView, data update or trading run result); otherwise null and the
-        job carries its error. Sends progress while it waits when the client asks for it.
+        job carries its error. A curve in it is given as its first point, last
+        point and count. Sends progress while it waits when the client asks for it.
         Cancelling this call stops the wait, not the job (cancel_job does)."""
         jid = seg(job_id)
         progress = JobProgress(ctx)
@@ -697,7 +752,9 @@ def register(t: ToolContext) -> None:
             job = await t.get(f"/api/jobs/{jid}")
             if job.get("status") in TERMINAL_JOB_STATUSES:
                 result = lean_result(await typed_result(jid, job))
-                job = job | {"result": lean_result(job.get("result"))}
+                if result is not None:
+                    # once, as the typed result
+                    job = {k: v for k, v in job.items() if k != "result"}
                 return {"timed_out": False, "job": job, "result": result}
             await progress.update(job)
             remaining = deadline - time.monotonic()

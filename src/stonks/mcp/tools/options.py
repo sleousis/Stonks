@@ -13,6 +13,8 @@ from stonks.mcp.tools.common import (
     JOB,
     READ,
     IsoDate,
+    Limit,
+    Offset,
     Ticker,
     ToolContext,
     drop_none,
@@ -30,11 +32,14 @@ def register(t: ToolContext) -> None:
     server = t.server
 
     @server.tool(annotations=READ)
-    async def list_option_underlyings() -> dict[str, Any]:
+    async def list_option_underlyings(
+        limit: Limit = 100,
+        offset: Offset = 0,
+    ) -> dict[str, Any]:
         """Underlyings with stored option chains: first and last day, days,
         contracts and sources. synthetic=true means generated chains, fine
         for trying the tools but never evidence."""
-        return items(await t.get("/api/options/underlyings"))
+        return items(await t.get("/api/options/underlyings", {"limit": limit, "offset": offset}))
 
     @server.tool(annotations=READ)
     async def get_option_chain(
@@ -65,13 +70,18 @@ def register(t: ToolContext) -> None:
         portfolio_id: Annotated[
             str | None, Field(description="only this portfolio's runs; all of yours otherwise")
         ] = None,
+        limit: Limit = 100,
+        offset: Offset = 0,
     ) -> dict[str, Any]:
         """Your options strategies that run each day, on paper or with real
         money: the last days, their orders with the worst loss of each, and
         what is still missing before real money. Read only: starting and
         stopping one is done in the web app."""
         return items(
-            await t.get("/api/options/runs", params=drop_none({"portfolio_id": portfolio_id}))
+            await t.get(
+                "/api/options/runs",
+                params=drop_none({"portfolio_id": portfolio_id, "limit": limit, "offset": offset}),
+            )
         )
 
     @server.tool(annotations=READ)

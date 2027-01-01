@@ -25,6 +25,7 @@ from stonks.mcp.tools.common import (
     READ,
     STATUS_CHANGE,
     STATUS_HINTS,
+    AccountCurrency,
     BarInterval,
     Benchmark,
     Confirm,
@@ -58,6 +59,16 @@ from stonks.mcp.tools.common import (
     seg,
     status_body,
     step_up_refusal,
+)
+from stonks.mcp.tools.jobs import (
+    FillFrom,
+    Heatmap,
+    Mcpt,
+    Preflight,
+    StrictPreflight,
+    TunerOptions,
+    UniverseId,
+    WalkForward,
 )
 
 ROUTE_READS: tuple[RouteRead, ...] = (
@@ -132,6 +143,14 @@ FlowEdits = Annotated[
         "upgrade_block {id} (to the newest version of its maths, see get_draft_upgrades), "
         "set_text {name, description, hypothesis}, set_interval {interval}, "
         "set_view {id, view: {x, y, colour, collapsed}} (layout only)",
+    ),
+]
+
+DraftUniverse = Annotated[
+    list[str] | None,
+    Field(
+        description="instrument ids to test. Leave it out for rules that choose from a stored "
+        "universe: the test then reads its members as of each day"
     ),
 ]
 
@@ -290,15 +309,24 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=READ)
     async def estimate_draft_test(
         draft_id: DraftId,
-        universe: Tickers,
         start: IsoDate,
         end: IsoDate,
+        universe: DraftUniverse = None,
+        universe_id: UniverseId = None,
         interval: BarInterval = "1d",
     ) -> dict[str, Any]:
         """What a backtest of a rule draft would cost before it starts. Over
         the limit it would be refused: offer fewer names (names_that_fit) or
         a lab run, never a shorter window. Nothing runs and nothing counts."""
-        body = {"universe": universe, "start": iso(start), "end": iso(end), "interval": interval}
+        body = drop_none(
+            {
+                "universe": universe,
+                "universe_id": universe_id,
+                "start": iso(start),
+                "end": iso(end),
+                "interval": interval,
+            }
+        )
         return await t.post(draft_path(draft_id, "estimate"), body)
 
     @server.tool(annotations=READ)
@@ -381,13 +409,27 @@ def register(t: ToolContext) -> None:
                 description="a rule draft as blocks (see get_flow_schema): blocks, and for each the blocks it reads under in. Instead of spec"
             ),
         ] = None,
+        copy_of: Annotated[
+            str | None,
+            Field(
+                max_length=64,
+                description="one of your rule drafts this one is a copy of: it counts as the same strategy, so its checks and the months kept back stay together",
+            ),
+        ] = None,
     ) -> dict[str, Any]:
         """Create a Studio draft (saved, not registered, never traded). Rule
         drafts take a spec, or a flow (the strategy as blocks); code drafts (kind code) take source_code, run only
         in the sandbox and are refused (403) unless get_studio_capabilities
         says code_strategies is true. Test a draft with validate_draft."""
         body = drop_none(
-            {"name": name, "kind": kind, "spec": spec, "source_code": source_code, "flow": flow}
+            {
+                "name": name,
+                "kind": kind,
+                "spec": spec,
+                "source_code": source_code,
+                "flow": flow,
+                "copy_of": copy_of,
+            }
         )
         return _shown(await t.post("/api/studio/drafts", body, hints=HINTS))
 
@@ -435,9 +477,10 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=JOB)
     async def run_draft_backtest(
         draft_id: DraftId,
-        universe: Tickers,
         start: IsoDate,
         end: IsoDate,
+        universe: DraftUniverse = None,
+        universe_id: UniverseId = None,
         interval: BarInterval = "1d",
         initial_cash: Annotated[
             float, Field(gt=0, description="starting cash of the test")
@@ -459,12 +502,15 @@ def register(t: ToolContext) -> None:
         ] = 0.0,
         cost_model: LabCostModel = None,
         benchmark: Benchmark = None,
+        account_currency: AccountCurrency = None,
+        fill_from: FillFrom = "bars",
     ) -> dict[str, Any]:
         """Queue a backtest of a draft. Returns the job; wait_for_job gives the
         BacktestResult. Simulated only: never places real orders."""
         body = drop_none(
             {
                 "universe": universe,
+                "universe_id": universe_id,
                 "start": iso(start),
                 "end": iso(end),
                 "interval": interval,
@@ -475,6 +521,8 @@ def register(t: ToolContext) -> None:
                 "fee_per_trade": fee_per_trade,
                 "cost_model": cost_model,
                 "benchmark": benchmark,
+                "account_currency": account_currency,
+                "fill_from": fill_from,
             }
         )
         return await t.post(draft_path(draft_id, "backtests"), body, hints=HINTS)
@@ -482,14 +530,16 @@ def register(t: ToolContext) -> None:
     @server.tool(annotations=JOB)
     async def run_draft_lab(
         draft_id: DraftId,
-        universe: Tickers,
         start: IsoDate,
         end: IsoDate,
+        universe: DraftUniverse = None,
+        universe_id: UniverseId = None,
         survival_tests: Annotated[
             list[SurvivalTestName] | None,
             Field(description="survival suite; server default when omitted"),
         ] = None,
         tuner: TunerName = "random",
+        tuner_options: TunerOptions = None,
         objective: ObjectiveName = "sharpe",
         budget: Annotated[int, Field(ge=1, le=1000, description="tuner trials")] = 20,
         train_ratio: Annotated[
@@ -506,6 +556,12 @@ def register(t: ToolContext) -> None:
         ] = 0,
         register_strategy: RegisterStrategy = False,
         register_if_passes: RegisterIfPasses = False,
+        walk_forward: WalkForward = None,
+        mcpt: Mcpt = None,
+        heatmap: Heatmap = None,
+        account_currency: AccountCurrency = None,
+        preflight: Preflight = None,
+        strict_preflight: StrictPreflight = None,
         confirm: RegisterConfirm = False,
         preset: SurvivalPreset = None,
         cost_model: LabCostModel = None,
@@ -525,10 +581,12 @@ def register(t: ToolContext) -> None:
         body = drop_none(
             {
                 "universe": universe,
+                "universe_id": universe_id,
                 "start": iso(start),
                 "end": iso(end),
                 "survival_tests": survival_tests,
                 "tuner": tuner,
+                "tuner_options": tuner_options,
                 "objective": objective,
                 "budget": budget,
                 "train_ratio": train_ratio,
@@ -543,6 +601,12 @@ def register(t: ToolContext) -> None:
                 "test_options": test_options,
                 "benchmark": benchmark,
                 "embargo_bars": embargo_bars,
+                "walk_forward": walk_forward.body() if walk_forward else None,
+                "mcpt": mcpt.body() if mcpt else None,
+                "heatmap": heatmap.body() if heatmap else None,
+                "account_currency": account_currency,
+                "preflight": preflight,
+                "strict_preflight": strict_preflight,
             }
         )
         return await queue_lab_run(t, draft_path(draft_id, "lab-runs"), body, confirm, HINTS)
@@ -596,7 +660,10 @@ def register(t: ToolContext) -> None:
         )
 
     @server.tool(annotations=GUARDED_CREATE)
-    async def register_draft(draft_id: DraftId, confirm: Confirm = False) -> dict[str, Any]:
+    async def register_draft(
+        draft_id: DraftId,
+        confirm: Confirm = False,
+    ) -> dict[str, Any]:
         """Put a draft's strategy on trial (a test book, never traded until
         enabled). Without confirm=true returns a preview and changes nothing:
         its daily_run says which of its names the daily run does not trade."""

@@ -46,7 +46,7 @@ def test_list_approve_and_delete(state_path):
     approved = _run("approve", "--email", "WAIT@example.com")
     assert approved.exit_code == 0, approved.output
     again = _run("approve", "--email", "wait@example.com")
-    assert again.exit_code == 1 and "not waiting" in again.output
+    assert again.exit_code == 2 and "not waiting" in again.output
 
     reason = ("--reason", "asked by email")
     assert _run("delete", "--email", "new@example.com", *reason).exit_code == 2  # needs --yes
@@ -87,4 +87,4 @@ def test_an_admin_exports_one_persons_data(state_path, tmp_path):
         )
     assert [(r["actor"], r["target_id"]) for r in audit] == [("service:cli", "usr_wait")]
     missing = _run("export", "--email", "nobody@example.com", "--out", str(out))
-    assert missing.exit_code == 1 and "no user" in missing.output
+    assert missing.exit_code == 2 and "no user" in missing.output

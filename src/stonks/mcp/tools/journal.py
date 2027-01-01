@@ -7,7 +7,15 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
-from stonks.mcp.tools.common import READ, Offset, PortfolioId, ShortLimit, ToolContext, drop_none
+from stonks.mcp.tools.common import (
+    READ,
+    Limit,
+    Offset,
+    PortfolioId,
+    ShortLimit,
+    ToolContext,
+    drop_none,
+)
 
 Day = Annotated[str | None, Field(description="YYYY-MM-DD")]
 Origin = Annotated[
@@ -30,6 +38,24 @@ By = Annotated[
 ]
 
 
+Instrument = Annotated[str | None, Field(description="only this instrument, e.g. AAPL.US")]
+Tag = Annotated[str | None, Field(description="only trades you gave this tag")]
+Mistake = Annotated[str | None, Field(description="only trades you tagged with this mistake")]
+Playbook = Annotated[str | None, Field(description="only trades of this playbook (list_playbooks)")]
+Plan = Annotated[
+    Literal["followed", "broke", "not_said"] | None,
+    Field(description="whether the plan was followed"),
+]
+Series = Annotated[
+    Literal["paper", "live"] | None,
+    Field(description="only trades entered on paper, or once the portfolio traded real money"),
+]
+Side = Annotated[Literal["long", "short"] | None, Field(description="only long or short trades")]
+Outcome = Annotated[
+    Literal["win", "loss"] | None, Field(description="only closed trades that won, or lost")
+]
+
+
 def register(t: ToolContext) -> None:
     server = t.server
 
@@ -40,19 +66,25 @@ def register(t: ToolContext) -> None:
         ] = "all",
         sleeve: Annotated[str | None, Field(description="one strategy id, or manual")] = None,
         origin: Origin = None,
-        ticker: Annotated[
-            str | None, Field(description="only this instrument, e.g. AAPL.US")
-        ] = None,
+        ticker: Instrument = None,
         since: Day = None,
         until: Day = None,
-        tag: Annotated[str | None, Field(description="only trades you gave this tag")] = None,
-        mistake: Annotated[
-            str | None, Field(description="only trades you tagged with this mistake")
+        tag: Tag = None,
+        mistake: Mistake = None,
+        playbook_id: Playbook = None,
+        plan: Plan = None,
+        series: Series = None,
+        side: Side = None,
+        outcome: Outcome = None,
+        sort: Annotated[
+            Literal["pnl", "held", "entered", "r"] | None,
+            Field(
+                description="sort by P&L, holding time, entry day or R; default open first, then newest exit"
+            ),
         ] = None,
-        plan: Annotated[
-            Literal["followed", "broke", "not_said"] | None,
-            Field(description="whether the plan was followed"),
-        ] = None,
+        dir: Annotated[
+            Literal["asc", "desc"], Field(description="asc or desc, with sort")
+        ] = "desc",
         portfolio_id: PortfolioId = None,
         limit: ShortLimit = 50,
         offset: Offset = 0,
@@ -72,6 +104,12 @@ def register(t: ToolContext) -> None:
                 "tag": tag,
                 "mistake": mistake,
                 "plan": plan,
+                "playbook_id": playbook_id,
+                "series": series,
+                "side": side,
+                "outcome": outcome,
+                "sort": sort,
+                "dir": dir,
                 "portfolio_id": portfolio_id,
                 "limit": limit,
                 "offset": offset,
@@ -95,6 +133,14 @@ def register(t: ToolContext) -> None:
         until: Day = None,
         sleeve: Annotated[str | None, Field(description="one strategy id, or manual")] = None,
         origin: Origin = None,
+        ticker: Instrument = None,
+        tag: Tag = None,
+        mistake: Mistake = None,
+        playbook_id: Playbook = None,
+        plan: Plan = None,
+        series: Series = None,
+        side: Side = None,
+        outcome: Outcome = None,
         portfolio_id: PortfolioId = None,
     ) -> dict[str, Any]:
         """Realised P&L of closed trades by exit day, with weekly and
@@ -105,6 +151,14 @@ def register(t: ToolContext) -> None:
                 "until": until,
                 "sleeve": sleeve,
                 "origin": origin,
+                "ticker": ticker,
+                "tag": tag,
+                "mistake": mistake,
+                "playbook_id": playbook_id,
+                "plan": plan,
+                "series": series,
+                "side": side,
+                "outcome": outcome,
                 "portfolio_id": portfolio_id,
             }
         )
@@ -117,6 +171,14 @@ def register(t: ToolContext) -> None:
         until: Day = None,
         sleeve: Annotated[str | None, Field(description="one strategy id, or manual")] = None,
         origin: Origin = None,
+        ticker: Instrument = None,
+        tag: Tag = None,
+        mistake: Mistake = None,
+        playbook_id: Playbook = None,
+        plan: Plan = None,
+        series: Series = None,
+        side: Side = None,
+        outcome: Outcome = None,
         portfolio_id: PortfolioId = None,
     ) -> dict[str, Any]:
         """Win rate, P&L, profit factor, average R and exit efficiency per
@@ -129,6 +191,14 @@ def register(t: ToolContext) -> None:
                 "until": until,
                 "sleeve": sleeve,
                 "origin": origin,
+                "ticker": ticker,
+                "tag": tag,
+                "mistake": mistake,
+                "playbook_id": playbook_id,
+                "plan": plan,
+                "series": series,
+                "side": side,
+                "outcome": outcome,
                 "portfolio_id": portfolio_id,
             }
         )
@@ -139,6 +209,11 @@ def register(t: ToolContext) -> None:
         include_archived: Annotated[
             bool, Field(description="also list the playbooks you archived")
         ] = False,
+        limit: Limit = 100,
+        offset: Offset = 0,
     ) -> dict[str, Any]:
         """Your playbooks: the setups you trade, with their rules."""
-        return await t.get("/api/journal/playbooks", params={"include_archived": include_archived})
+        return await t.get(
+            "/api/journal/playbooks",
+            params={"include_archived": include_archived, "limit": limit, "offset": offset},
+        )

@@ -13,7 +13,17 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from stonks.mcp.guards import applied, preview
-from stonks.mcp.tools.common import READ, Confirm, StrategyId, ToolContext, drop_none, items, seg
+from stonks.mcp.tools.common import (
+    READ,
+    Confirm,
+    Limit,
+    Offset,
+    StrategyId,
+    ToolContext,
+    drop_none,
+    items,
+    seg,
+)
 
 #: Changes which strategies trade or signal for your portfolios.
 SUBSCRIPTION_WRITE = ToolAnnotations(
@@ -38,23 +48,34 @@ def register(t: ToolContext) -> None:
     server = t.server
 
     @server.tool(annotations=READ)
-    async def list_portfolios() -> dict[str, Any]:
+    async def list_portfolios(
+        limit: Limit = 100,
+        offset: Offset = 0,
+    ) -> dict[str, Any]:
         """Your portfolios, oldest first, each marked paper or live."""
-        return items(await t.get("/api/portfolios"))
+        return items(await t.get("/api/portfolios", {"limit": limit, "offset": offset}))
 
     @server.tool(annotations=READ)
-    async def list_trading_modes() -> dict[str, Any]:
+    async def list_trading_modes(
+        limit: Limit = 100,
+        offset: Offset = 0,
+    ) -> dict[str, Any]:
         """For each of your portfolios: paper or live money, and the broker
         (simulated ledger, the configured Alpaca account, or a linked
         connection)."""
-        return items(await t.get("/api/portfolios/trading-modes"))
+        return items(
+            await t.get("/api/portfolios/trading-modes", {"limit": limit, "offset": offset})
+        )
 
     @server.tool(annotations=READ)
-    async def list_subscriptions() -> dict[str, Any]:
+    async def list_subscriptions(
+        limit: Limit = 100,
+        offset: Offset = 0,
+    ) -> dict[str, Any]:
         """Your subscriptions: strategy, portfolio, mode (notify, paper,
         auto), whether it is on, the paper-day count and what still blocks
         auto."""
-        return items(await t.get("/api/subscriptions"))
+        return items(await t.get("/api/subscriptions", {"limit": limit, "offset": offset}))
 
     @server.tool(annotations=SUBSCRIPTION_WRITE)
     async def subscribe(
@@ -63,11 +84,26 @@ def register(t: ToolContext) -> None:
         portfolio_id: Annotated[
             str | None, Field(description="one of your portfolios (needed for paper)")
         ] = None,
+        weight: Annotated[
+            float,
+            Field(
+                ge=0,
+                le=100,
+                description="its share of the portfolio's risk budget next to your other follows",
+            ),
+        ] = 1.0,
         confirm: Confirm = False,
     ) -> dict[str, Any]:
         """Follow a strategy in notify or paper mode. Without confirm=true
         returns a preview and changes nothing."""
-        body = drop_none({"strategy_id": strategy_id, "mode": mode, "portfolio_id": portfolio_id})
+        body = drop_none(
+            {
+                "strategy_id": strategy_id,
+                "mode": mode,
+                "portfolio_id": portfolio_id,
+                "weight": weight,
+            }
+        )
         if not confirm:
             target = f"portfolio {portfolio_id}" if portfolio_id else "no portfolio (signals only)"
             return preview(

@@ -249,12 +249,7 @@ class TickService:
                 "tick.start",
                 "job",
                 job.id,
-                details={
-                    "dry_run": request.dry_run,
-                    "as_of": request.as_of,
-                    "tickers": len(request.tickers or []),
-                    **({"reason": reason} if reason else {}),
-                },
+                details=start_details(request),
             )
         return job
 
@@ -293,6 +288,17 @@ class TickService:
             wait = self._ctx.settings.production.lake_wait_seconds
             with self._runner.hold_lane(LAKE_WRITE_LANE, timeout=wait):
                 return self.run(request)
+
+
+def start_details(request: TickRequest) -> dict[str, Any]:
+    """What a ``tick.start`` audit row says, from the app and the shell."""
+    reason = (request.reason or "").strip()
+    return {
+        "dry_run": request.dry_run,
+        "as_of": request.as_of,
+        "tickers": len(request.tickers or []),
+        **({"reason": reason} if reason else {}),
+    }
 
 
 def request_universe(settings: Any, lake: Any, request: TickRequest) -> list[str]:

@@ -555,6 +555,19 @@ class SweepResultView(BaseModel):
         )
 
 
+def run_request(
+    request: SweepRequest, basket: Sequence[str], tasks: Sequence[SweepTask]
+) -> LabRunRequest:
+    """The lab request every task of the sweep shares, over ``basket``."""
+    options = request.model_dump(exclude={"strategies", "exclude", "universe", "universe_id"})
+    return LabRunRequest(
+        **options,
+        strategy=StrategyRef(class_path=tasks[0].class_path),
+        universe=list(basket),
+        universe_id=request.universe_id,
+    )
+
+
 def execute_sweep(
     settings: Any,
     request: SweepRequest,
@@ -585,14 +598,14 @@ def execute_sweep(
             return SweepResultView.of(request, basket, counted, stopped=True)
 
         on_plan(stopped)
-    options = request.model_dump(exclude={"strategies", "exclude", "universe", "universe_id"})
-    lab_request = LabRunRequest(
-        **options,
-        strategy=StrategyRef(class_path=tasks[0].class_path),
-        universe=basket,
-        universe_id=request.universe_id,
+    rows = run_sweep(
+        settings,
+        tasks,
+        run_request(request, basket, tasks),
+        lake=lake,
+        parallel=parallel,
+        **parts,
     )
-    rows = run_sweep(settings, tasks, lab_request, lake=lake, parallel=parallel, **parts)
     rows = with_class_counts(rows, class_trial_counts(settings, tasks))
     rows = rank_rows(rows, objective_direction(request.objective))
     return SweepResultView.of(request, basket, rows)

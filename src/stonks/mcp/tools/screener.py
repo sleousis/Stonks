@@ -15,8 +15,11 @@ from stonks.mcp.tools.common import (
     EDIT,
     READ,
     WRITE,
+    ChangeReason,
     Confirm,
     IsoDate,
+    Limit,
+    Offset,
     ToolContext,
     drop_none,
     iso,
@@ -81,9 +84,14 @@ def register(t: ToolContext) -> None:
         return await t.post_or_job("/api/screener/run", body, "/api/screener/jobs")
 
     @server.tool(annotations=READ)
-    async def list_screens() -> dict[str, Any]:
+    async def list_screens(
+        limit: Limit = 100,
+        offset: Offset = 0,
+    ) -> dict[str, Any]:
         """Your saved screens, oldest first."""
-        return items(await t.get("/api/screener/screens", params={"limit": 500}))
+        return items(
+            await t.get("/api/screener/screens", params={"limit": limit, "offset": offset})
+        )
 
     @server.tool(annotations=READ)
     async def get_screen(
@@ -154,6 +162,12 @@ def register(t: ToolContext) -> None:
         name: Annotated[
             str | None, Field(description="the universe's name; default the screen's")
         ] = None,
+        description: Annotated[
+            str | None,
+            Field(max_length=2000, description="what the universe is for, in your words"),
+        ] = None,
+        refresh: Annotated[bool, Field(description="fill the members now, in a job")] = True,
+        reason: ChangeReason = None,
         confirm: Confirm = False,
     ) -> dict[str, Any]:
         """Store a screen as a universe for the lab and queue its refresh
@@ -168,6 +182,9 @@ def register(t: ToolContext) -> None:
                 "end": iso(end),
                 "rebalance": rebalance,
                 "name": name,
+                "description": description,
+                "refresh": refresh,
+                "reason": reason,
             }
         )
         if not confirm:

@@ -17,6 +17,8 @@ from stonks.mcp.tools.common import (
     READ,
     WRITE,
     Confirm,
+    Limit,
+    Offset,
     PortfolioId,
     Ticker,
     ToolContext,
@@ -41,6 +43,22 @@ ClientKey = Annotated[
     ),
 ]
 DRAFT_HINTS = {409: "The draft was refused by a check (price band, caps or an unknown ticker)"}
+#: A resting stop waits at the broker for its trigger price.
+OrderType = Annotated[
+    Literal["market", "limit", "stop", "stop_limit"],
+    Field(
+        description="market, limit (with limit_price), stop (with trigger_price) or stop_limit "
+        "(with both). A stop rests at the broker until the price reaches its trigger"
+    ),
+]
+ConfirmAmount = Annotated[
+    float | None,
+    Field(
+        gt=0,
+        description="a large order's amount typed back by the person, in the portfolio's "
+        "currency. Needed when the preview's large_order is set: ask them, never fill it in",
+    ),
+]
 ORDER_HINTS = {
     409: "The order was refused by a check (Stop trading, a halt or a risk rule)",
 }
@@ -56,9 +74,7 @@ def register(t: ToolContext) -> None:
         quantity: Annotated[float, Field(gt=0, description="how many shares or units")],
         reason: OrderReason,
         portfolio_id: PortfolioId = None,
-        order_type: Annotated[
-            Literal["market", "limit"], Field(description="market, or limit with a limit_price")
-        ] = "market",
+        order_type: OrderType = "market",
         limit_price: Annotated[
             float | None,
             Field(
@@ -70,12 +86,45 @@ def register(t: ToolContext) -> None:
         allow_reduce: Annotated[
             bool, Field(description="accept a smaller order when a risk rule shrinks it")
         ] = False,
+        trigger_price: Annotated[
+            float | None,
+            Field(
+                gt=0,
+                description="the price that triggers a stop or stop_limit order: above the latest close for a buy, below it for a sell",
+            ),
+        ] = None,
+        time_in_force: Annotated[
+            Literal["day", "gtc"] | None,
+            Field(
+                description="day (the session) or gtc (until cancelled, stops only); default the broker's own"
+            ),
+        ] = None,
+        stop_price: Annotated[
+            float | None,
+            Field(
+                gt=0,
+                description="a protective stop for this entry: below a buy, above a short sale",
+            ),
+        ] = None,
+        target_price: Annotated[
+            float | None,
+            Field(gt=0, description="where the person plans to take the profit (recorded)"),
+        ] = None,
+        confirm_amount: ConfirmAmount = None,
+        override_id: Annotated[
+            str | None,
+            Field(
+                pattern=r"^[A-Za-z0-9_.:\-]{1,120}$",
+                description="a one-time override the person made in the web app for one blocked rule of this order",
+            ),
+        ] = None,
         confirm: Confirm = False,
     ) -> dict[str, Any]:
         """Place a manual order on one of your portfolios. It goes through
         Stop trading, every halt and every risk rule, like a strategy's order.
         Without confirm=true returns the preview (what would be placed, the
-        risk rules' adjustments) and places nothing. Real-money books are
+        risk rules' adjustments) and places nothing. A large order
+        also needs its amount from the person (confirm_amount). Real-money books are
         refused here: place those in the web app with a fresh second factor."""
         body = drop_none(
             {
@@ -88,6 +137,12 @@ def register(t: ToolContext) -> None:
                 "reason": reason,
                 "client_id": client_id,
                 "allow_reduce": allow_reduce,
+                "trigger_price": trigger_price,
+                "time_in_force": time_in_force,
+                "stop_price": stop_price,
+                "target_price": target_price,
+                "confirm_amount": confirm_amount,
+                "override_id": override_id,
             }
         )
         if not confirm:
@@ -97,6 +152,11 @@ def register(t: ToolContext) -> None:
                 warnings.append(
                     "this book trades real money: the order must be placed in the web app "
                     "with a fresh second factor"
+                )
+            if checked.get("large_order"):
+                warnings.append(
+                    "this is a large order: ask the person for its amount in the portfolio's "
+                    "currency and send it as confirm_amount"
                 )
             if checked.get("adjustments"):
                 warnings.append("the risk rules change this order; see adjustments")
@@ -126,6 +186,7 @@ def register(t: ToolContext) -> None:
                 description="accept a smaller order when a risk rule shrinks it. Off: the change is refused"
             ),
         ] = False,
+        confirm_amount: ConfirmAmount = None,
         confirm: Confirm = False,
     ) -> dict[str, Any]:
         """Change the quantity or limit of one of your working manual orders.
@@ -140,6 +201,7 @@ def register(t: ToolContext) -> None:
                 "limit_price": limit_price,
                 "reason": reason,
                 "allow_reduce": allow_reduce,
+                "confirm_amount": confirm_amount,
             }
         )
         if not confirm:
@@ -217,10 +279,17 @@ def register(t: ToolContext) -> None:
             Literal["pending", "placed", "rejected", "expired", "cancelled"] | None,
             Field(description="only drafts in this state"),
         ] = None,
+        limit: Limit = 100,
+        offset: Offset = 0,
     ) -> dict[str, Any]:
         """Your order drafts, newest first: proposed orders waiting for your
         approval in the web app, and what became of the others."""
-        return items(await t.get("/api/orders/drafts", drop_none({"status": status, "limit": 200})))
+        return items(
+            await t.get(
+                "/api/orders/drafts",
+                drop_none({"status": status, "limit": limit, "offset": offset}),
+            )
+        )
 
     @server.tool(annotations=READ)
     async def list_tickets(
@@ -240,12 +309,29 @@ def register(t: ToolContext) -> None:
             Field(description="only tickets in this state"),
         ] = None,
         portfolio_id: PortfolioId = None,
+        tick_id: Annotated[
+            str | None, Field(description="only the tickets of this trading run (list_ticks)")
+        ] = None,
+        shared: Annotated[
+            bool, Field(description="also the tickets of portfolios shared with you, to read")
+        ] = False,
+        limit: Limit = 100,
+        offset: Offset = 0,
     ) -> dict[str, Any]:
         """Your order tickets, newest first: the orders a live book decided
         after the close. Approve mode tickets wait for your approval in the
         web app (a fresh second factor, never through MCP). Approved ones are
         sent before the next open."""
-        query = drop_none({"status": status, "portfolio_id": portfolio_id, "limit": 200})
+        query = drop_none(
+            {
+                "status": status,
+                "portfolio_id": portfolio_id,
+                "tick_id": tick_id,
+                "shared": shared or None,
+                "limit": limit,
+                "offset": offset,
+            }
+        )
         return items(await t.get("/api/tickets", query))
 
     @server.tool(annotations=READ)

@@ -14,6 +14,7 @@ from stonks.mcp.guards import applied, preview
 from stonks.mcp.tools.common import (
     READ,
     BarInterval,
+    ChangeReason,
     Confirm,
     IsoDate,
     Limit,
@@ -22,6 +23,7 @@ from stonks.mcp.tools.common import (
     drop_none,
     iso,
     items,
+    page_of_list,
     seg,
 )
 
@@ -56,9 +58,12 @@ def register(t: ToolContext) -> None:
     server = t.server
 
     @server.tool(annotations=READ)
-    async def list_universes() -> dict[str, Any]:
+    async def list_universes(
+        limit: Limit = 100,
+        offset: Offset = 0,
+    ) -> dict[str, Any]:
         """Stored universes: id, kind, spec, last refresh and member count."""
-        return items(await t.get("/api/universes"))
+        return items(await t.get("/api/universes", {"limit": limit, "offset": offset}))
 
     @server.tool(annotations=READ)
     async def get_universe(universe_id: UniverseId) -> dict[str, Any]:
@@ -72,13 +77,17 @@ def register(t: ToolContext) -> None:
             IsoDate | None,
             Field(description="YYYY-MM-DD; the members on this day; default today (UTC)"),
         ] = None,
+        limit: Limit = 50,
+        offset: Offset = 0,
     ) -> dict[str, Any]:
         """Members of a universe on a date (default today's UTC date, and
         ``as_of_default`` is then true), point in time: names that later
-        died are members on the days they were listed."""
-        return await t.get(
+        died are members on the days they were listed. `count`
+        is all of them: page a long list with limit and offset."""
+        answer = await t.get(
             f"/api/universes/{seg(universe_id)}/members", drop_none({"as_of": iso(as_of)})
         )
+        return page_of_list(answer, "tickers", limit, offset)
 
     @server.tool(annotations=UNIVERSE_WRITE)
     async def create_universe(
@@ -95,6 +104,7 @@ def register(t: ToolContext) -> None:
         csv: Annotated[
             str | None, Field(description="list only: CSV with a ticker column (replaces spec)")
         ] = None,
+        reason: ChangeReason = None,
         confirm: Confirm = False,
     ) -> dict[str, Any]:
         """Store a universe definition. It has no members until refreshed
@@ -107,6 +117,7 @@ def register(t: ToolContext) -> None:
                 "name": name,
                 "description": description,
                 "csv": csv,
+                "reason": reason,
             }
         )
         if not confirm:
@@ -142,10 +153,13 @@ def register(t: ToolContext) -> None:
         return await t.get(f"/api/universes/{seg(universe_id)}/coverage")
 
     @server.tool(annotations=READ)
-    async def list_universe_exchanges() -> dict[str, Any]:
+    async def list_universe_exchanges(
+        limit: Limit = 100,
+        offset: Offset = 0,
+    ) -> dict[str, Any]:
         """Exchanges our instruments name, with instrument counts, for an
         exchange universe's spec. The data source may list more."""
-        return await t.get("/api/universes/exchanges", {"limit": 500})
+        return await t.get("/api/universes/exchanges", {"limit": limit, "offset": offset})
 
     @server.tool(annotations=UNIVERSE_WRITE)
     async def update_universe(
@@ -162,6 +176,7 @@ def register(t: ToolContext) -> None:
         csv: Annotated[
             str | None, Field(description="list only: CSV with a ticker column (replaces spec)")
         ] = None,
+        reason: ChangeReason = None,
         confirm: Confirm = False,
     ) -> dict[str, Any]:
         """Replace a universe's definition. The members stay as they are
@@ -175,6 +190,7 @@ def register(t: ToolContext) -> None:
                 "name": name,
                 "description": description,
                 "csv": csv,
+                "reason": reason,
             }
         )
         if not confirm:
@@ -257,23 +273,39 @@ def register(t: ToolContext) -> None:
         format: Annotated[
             Literal["csv", "json"], Field(description="the format of the text: csv or json")
         ] = "csv",
+        reason: ChangeReason = None,
         confirm: Confirm = False,
     ) -> dict[str, Any]:
         """Import an index's constituents and changes. CSV columns
         date,ticker,action with action add, remove or member. Without
         confirm=true returns a preview."""
-        body = {"index_id": index_id, "format": format, "content": content}
+        body = drop_none(
+            {"index_id": index_id, "format": format, "content": content, "reason": reason}
+        )
         if not confirm:
             return preview(
                 action="import_index_history",
-                target={"index_id": index_id, "format": format, "bytes": len(content)},
+                target=drop_none(
+                    {
+                        "index_id": index_id,
+                        "format": format,
+                        "bytes": len(content),
+                        "reason": reason,
+                    }
+                ),
                 warnings=["adds to the stored history of this index"],
             )
         result = await t.post("/api/universes/index-history", body)
         return applied(result=result)
 
     @server.tool(annotations=UNIVERSE_DELETE)
-    async def delete_universe(universe_id: UniverseId, confirm: Confirm = False) -> dict[str, Any]:
+    async def delete_universe(
+        universe_id: UniverseId,
+        reason: Annotated[
+            str | None, Field(max_length=500, description="why; kept in the audit log")
+        ] = None,
+        confirm: Confirm = False,
+    ) -> dict[str, Any]:
         """Delete a stored universe and its membership rows (admins only).
         Refused with the list of users while the daily trading run, a
         strategy, a rule universe or a screen alert uses it.
@@ -290,5 +322,5 @@ def register(t: ToolContext) -> None:
                     "screen alert uses it",
                 ],
             )
-        await t.delete(f"/api/universes/{uid}")  # 204, no body
+        await t.delete(f"/api/universes/{uid}", {"reason": reason})  # 204, no body
         return applied(universe=current)

@@ -46,6 +46,14 @@ Trigger = Annotated[
 Cooldown = Annotated[
     int | None, Field(ge=0, le=8760, description="every: hours between firings (default 24)")
 ]
+Rearm = Annotated[
+    float | None,
+    Field(
+        ge=0,
+        le=50,
+        description="percent the price must move back past the level before a crossing fires again (default 0.5)",
+    ),
+]
 Ends = Annotated[str | None, Field(description="the last day checked, YYYY-MM-DD")]
 
 
@@ -96,6 +104,7 @@ def register(t: ToolContext) -> None:
             str | None,
             Field(max_length=80, description="a label of your own; default made from the rule"),
         ] = None,
+        rearm_pct: Rearm = None,
         trigger_mode: Trigger = None,
         cooldown_hours: Cooldown = None,
         expires_on: Ends = None,
@@ -123,6 +132,7 @@ def register(t: ToolContext) -> None:
                 "window_days": window_days,
                 "days_ahead": days_ahead,
                 "name": name,
+                "rearm_pct": rearm_pct,
                 "trigger_mode": trigger_mode,
                 "cooldown_hours": cooldown_hours,
                 "expires_on": expires_on,
@@ -145,6 +155,7 @@ def register(t: ToolContext) -> None:
             bool | None,
             Field(description="true switches the alert on, false off; left out: unchanged"),
         ] = None,
+        rearm_pct: Rearm = None,
         trigger_mode: Trigger = None,
         cooldown_hours: Cooldown = None,
         expires_on: Ends = None,
@@ -158,6 +169,7 @@ def register(t: ToolContext) -> None:
                 "window_days": window_days,
                 "days_ahead": days_ahead,
                 "name": name,
+                "rearm_pct": rearm_pct,
                 "enabled": enabled,
                 "trigger_mode": trigger_mode,
                 "cooldown_hours": cooldown_hours,

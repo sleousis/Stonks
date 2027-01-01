@@ -6823,11 +6823,13 @@ A run's quality summary (``ingest_runs.quality_json``, REQ-DATA-ING-9): what was
 | `intraday_since` | date \| null | no |  |
 | `kind` | "prices" \| "intraday" \| "fundamentals" \| "metadata" \| "borrow" \| "options" \| "funds" \| "macro" \| "tvl" \| "fx" \| "filings" \| "insiders" \| "holdings" \| "facts" \| "aggregate" \| "all_intervals" \| "europe" \| "statement_audit" \| "stream_final" \| "estimates" | yes |  |
 | `markets` | list[string] | no |  |
+| `max_expiry_days` | integer | no |  |
 | `pairs` | list[string] | no |  |
 | `parts` | list["profile" \| "dividends" \| "splits" \| "market_cap" \| "news" \| "sentiment" \| "insiders"] | no |  |
 | `reason` | string \| null | no | Why, kept in the audit log. Required when a person asks, 422 without it. |
 | `since` | date \| null | no |  |
 | `source` | "eodhd" \| "yahoo" \| "defillama" | no |  |
+| `strike_band` | number | no |  |
 | `target_interval` | string \| null | no |  |
 | `tickers` | list[string] | no |  |
 | `until` | date \| null | no |  |
@@ -14500,6 +14502,7 @@ Store a screen (``spec`` or ``screen_id``) as a universe.
 | `end` | date \| null | no |  |
 | `mode` | "rule" \| "snapshot" | no |  |
 | `name` | string \| null | no |  |
+| `reason` | string \| null | no | Why. Needed only for the universe the daily trading run trades. |
 | `rebalance` | "weekly" \| "monthly" \| "quarterly" | no |  |
 | `refresh` | boolean | no |  |
 | `screen_id` | string \| null | no |  |

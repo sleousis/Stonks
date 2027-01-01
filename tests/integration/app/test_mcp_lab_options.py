@@ -92,7 +92,7 @@ async def test_lab_run_draft_takes_the_new_options(mcp):
         },
     )
     done = await _wait(mcp, job["job"])
-    result = done["job"]["result"]
+    result = done["result"]
     registered = result["registered_strategy_id"]
     assert (registered is not None) == (result["verdict"] == "pass")
 
@@ -168,7 +168,7 @@ async def test_run_backtest_returns_the_benchmark(mcp):
     )
     done = await _wait(mcp, job)
     assert done["result"]["benchmark"]["name"] == "FLAT.US"
-    assert len(done["result"]["benchmark_equity"]) == len(done["result"]["equity"])
+    assert done["result"]["benchmark_equity"]["count"] == done["result"]["equity"]["count"]
 
 
 @pytest.mark.anyio

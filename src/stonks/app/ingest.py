@@ -9,7 +9,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal, Self
 
 import pandas as pd
-from pydantic import BaseModel, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from stonks.app import ingest_kinds
 from stonks.app.context import AppContext
@@ -28,6 +28,7 @@ from stonks.ingest.key_refusals import KEY_REFUSED_MESSAGE, is_refused
 from stonks.ingest.metadata_bundle import MetadataPart
 from stonks.ingest.pipeline import IngestPipeline, IngestRunResult
 from stonks.ingest.redact import format_exception
+from stonks.ingest.sources.eodhd import classify_asset_class
 from stonks.ingest.sources.registry import (
     DEFAULT_SOURCE_ID,
     SOURCE_IDS,
@@ -121,11 +122,19 @@ class IngestRequest(BaseModel):
     #: Only these parts of each company's data (``metadata`` only), e.g.
     #: ``splits``. Empty: every part.
     parts: list[MetadataPart] = []
+    #: Keep option contracts that expire within this many days (``options`` only).
+    max_expiry_days: int = Field(default=365, gt=0)
+    #: Keep strikes within this share of the spot price (``options`` only).
+    strike_band: float = Field(default=0.3, gt=0, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def _check(self) -> Self:
         if self.parts and self.kind != "metadata":
             raise ValueError("parts is only supported for kind='metadata'")
+        if self.kind != "options" and (self.max_expiry_days, self.strike_band) != (365, 0.3):
+            raise ValueError(
+                "max_expiry_days and strike_band are only supported for kind='options'"
+            )
         if self.kind == "borrow":
             from stonks.ingest.sources.ibkr_borrow import resolve_markets
 
@@ -150,6 +159,14 @@ class IngestRequest(BaseModel):
             raise ValueError("provide tickers or exchange")
         if self.kind == "intraday" and not self.interval:
             raise ValueError("kind='intraday' requires interval")
+        if self.kind == "fundamentals":
+            others = [t for t in self.tickers if classify_asset_class(t) != "equity"]
+            if others:
+                raise ValueError(
+                    "fundamentals are equity-only (income, balance sheet and cash flow "
+                    f"statements), not for {', '.join(others)}. Use kind='metadata' for the "
+                    "profile of a crypto, bond or commodity"
+                )
         return self
 
 
@@ -262,7 +279,204 @@ class DataSourceInfo(BaseModel):
     licence: SourceLicence | None = None
 
 
-class IngestService:
+def uses_source(request: IngestRequest) -> bool:
+    """Whether the request fetches from ``request.source``."""
+    if request.kind in ingest_kinds.RUNS:
+        return request.kind in ingest_kinds.USES_SOURCE
+    return request.kind != "borrow"
+
+
+class IngestRuns:
+    """Runs an :class:`IngestRequest` in this process. The app's ingest job
+    and a shell command with the lake to itself both load data here, so a
+    kind and its rules are written once (REQ-API-CLI-10)."""
+
+    def __init__(
+        self,
+        context: AppContext,
+        *,
+        after_prices: Callable[[], None] | None = None,
+        told: ingest_kinds.IngestTold | None = None,
+    ) -> None:
+        self._ctx = context
+        #: Called after a daily prices ingest stored bars (the breadth card
+        #: measures again in the background, so its next view is warm).
+        self._after_prices = after_prices
+        self._told = told or ingest_kinds.IngestTold()
+
+    def run(self, request: IngestRequest, progress: JobContext | None = None) -> IngestResultView:
+        """Run ``request``. As a job it parks between two tickers when the
+        app restarts and goes on with the tickers left (REQ-OPS-CD-48)."""
+        self._check_interval(request)
+        cursor = PartCursor.of(progress)
+        stop = park_asked(progress)
+        if request.kind == "borrow":
+            asked, part = self._run_borrow(request, cursor, stop)
+        elif request.kind == "options":
+            asked, part = self._run_options(request, cursor, stop)
+        elif request.kind in ingest_kinds.RUNS:
+            with self._ctx.lake() as lake:
+                asked = list(request.tickers)
+                part = ingest_kinds.RUNS[request.kind](self._ctx, request, lake, self._told)
+        else:
+            asked, part = self._run_pipeline(request, cursor, stop)
+        self._told.result(part)
+        total = (cursor or PartCursor()).add(asked, part)
+        unread = [*total.state.get(_UNREAD, []), *getattr(part, "events_unread", ())]
+        if unread:
+            total.state = {**total.state, _UNREAD: unread}
+        total.park_if_left()
+        if request.kind == "prices" and total.tickers_ok and self._after_prices is not None:
+            self._after_prices()
+        return IngestResultView(
+            run_id=part.run_id,
+            kind=part.kind,
+            # a part that stopped early is an error, whatever was stored before
+            status=(
+                part.status if cursor is None or getattr(part, "not_tried", ()) else total.status
+            ),
+            tickers_ok=total.tickers_ok,
+            tickers_failed=total.tickers_failed,
+            quality=IngestQualityView.parse(getattr(part, "quality", None)),
+            events_unread=unread,
+            outage=getattr(part, "outage", False),
+        )
+
+    def _run_pipeline(
+        self, request: IngestRequest, cursor: PartCursor | None, stop: Callable[[], bool] | None
+    ) -> tuple[list[str], IngestRunResult]:
+        source = self._ctx.build_source(request.source)
+        with self._ctx.lake() as lake:
+            pipeline = build_ingest_pipeline(self._ctx.settings, source, lake, stop=stop)
+            tickers = list(request.tickers)
+            if cursor is not None:
+                tickers = cursor.tickers_left
+            elif not tickers and request.exchange:
+                plan([("list", "Listing tickers", 1), ("fetch", "Fetching", 9)])
+                with step("list", "Listing tickers", weight=1) as listing:
+                    tickers = source.list_tickers(request.exchange)
+                    listing.detail(f"{len(tickers)} tickers on {request.exchange}")
+                if not tickers:
+                    raise ValidationError(
+                        f"{source.source_id} lists no tickers on {request.exchange!r}, "
+                        "so nothing was loaded"
+                    )
+            elif not tickers and request.kind == "funds":
+                # Found here, inside the job, so its parameters never name
+                # what people hold (REQ-BOOKS-LT-8).
+                from stonks.funds.held import held_funds
+
+                with self._ctx.state() as state:
+                    tickers = held_funds(state, lake)
+            # the pipeline reports "Fetching", one ticker at a time
+            result = self._dispatch(pipeline, request, tickers)
+            if request.kind == "fundamentals" and tickers:
+                # BL-36: the accounting identities of what just landed are
+                # checked again.
+                waiting = set(result.left)
+                self._told.audited(
+                    ingest_kinds.audit_statements_of(
+                        self._ctx, lake, [t for t in tickers if t not in waiting]
+                    )
+                )
+            return tickers, result
+
+    def _run_borrow(
+        self, request: IngestRequest, cursor: PartCursor | None, stop: Callable[[], bool] | None
+    ) -> tuple[list[str], IngestRunResult]:
+        from stonks.ingest.sources.ibkr_borrow import IbkrBorrowDataSource, resolve_markets
+
+        cfg = self._ctx.settings.sources.ibkr_borrow
+        markets = list(resolve_markets(request.markets, cfg.markets))
+        if cursor is not None:
+            markets = cursor.tickers_left
+        source = IbkrBorrowDataSource.from_config(cfg)
+        with self._ctx.lake() as lake:
+            pipeline = build_ingest_pipeline(self._ctx.settings, source, lake, stop=stop)
+            return markets, pipeline.run_borrow_rates(markets)
+
+    def _run_options(
+        self, request: IngestRequest, cursor: PartCursor | None, stop: Callable[[], bool] | None
+    ) -> tuple[list[str], OptionIngestResult]:
+        """End-of-day option chains (forward only, ADV2) of the named
+        underlyings, or of every held and watched one (ADV3). One
+        ``ingest_runs`` row with the underlyings that loaded and failed."""
+        from stonks.options.data.budget import (
+            estimate_calls,
+            options_budget,
+            request_cost,
+            store_spent,
+        )
+        from stonks.options.ingest import OptionIngestResult, ingest_option_quotes
+        from stonks.options.snapshot import snapshot_underlyings
+
+        tickers = list(request.tickers)
+        if cursor is not None:
+            tickers = cursor.tickers_left
+        elif not tickers:
+            with self._ctx.state() as state:
+                tickers = list(snapshot_underlyings(state))
+        source = self._ctx.build_source(request.source)
+        settings = self._ctx.settings
+        with self._ctx.state() as state:
+            # the backfill's daily allowance meters this run too (REQ-ADV-OPTDATA-15)
+            budget = options_budget(settings, source, state)
+        with self._ctx.lake() as lake:
+            if not tickers:
+                run_id = lake.open_ingest_run(source.source_id, "options")
+                lake.close_ingest_run(run_id, 0, 0, "ok", rows_written=0)
+                return [], OptionIngestResult(run_id=run_id, status="ok", rows=0)
+            try:
+                result = ingest_option_quotes(
+                    source,
+                    lake,
+                    tickers,
+                    since=request.since,
+                    until=request.until,
+                    max_expiry_days=request.max_expiry_days,
+                    strike_band=request.strike_band,
+                    stop=stop,
+                    budget=budget,
+                    calls_needed=estimate_calls(
+                        len(tickers),
+                        request.since,
+                        request.until,
+                        cost_per_request=request_cost(settings, source.source_id),
+                    ),
+                )
+            finally:
+                if budget is not None:
+                    with self._ctx.state() as state:
+                        store_spent(budget, state)
+            return tickers, result
+
+    def _dispatch(
+        self, pipeline: IngestPipeline, req: IngestRequest, tickers: list[str]
+    ) -> IngestRunResult:
+        if req.kind == "prices":
+            return pipeline.run_prices(tickers, since=req.since, until=req.until)
+        if req.kind == "intraday":
+            return pipeline.run_intraday_bars(
+                tickers, Interval.parse(req.interval or ""), since=req.since, until=req.until
+            )
+        if req.kind == "fundamentals":
+            return pipeline.run_fundamentals(tickers)
+        if req.kind == "funds":
+            return pipeline.run_fund_holdings(tickers)
+        return pipeline.run_metadata(tickers, req.parts)
+
+    @staticmethod
+    def _check_interval(req: IngestRequest) -> None:
+        if req.interval is not None:
+            try:
+                Interval.parse(req.interval)
+            except (ValueError, TypeError) as exc:
+                raise ValidationError(f"invalid interval {req.interval!r}: {exc}") from None
+
+
+class IngestService(IngestRuns):
+    """The ``ingest_runs`` ledger, and an ingest as a job."""
+
     def __init__(
         self,
         context: AppContext,
@@ -270,11 +484,8 @@ class IngestService:
         *,
         after_prices: Callable[[], None] | None = None,
     ) -> None:
-        self._ctx = context
+        super().__init__(context, after_prices=after_prices)
         self._runner = runner
-        #: Called after a daily prices ingest stored bars (the breadth card
-        #: measures again in the background, so its next view is warm).
-        self._after_prices = after_prices
         # DuckDB write-write conflicts: one lake writer at a time. A running
         # ingest can be cancelled: it stops once the ticker in flight is
         # stored (REQ-DATA-ING-8, the pipeline's cancel checkpoint).
@@ -332,7 +543,7 @@ class IngestService:
         and price ingests a tick depends on) starts before older waiting lake writes
         (REQ-OPS-SCHED-20)."""
         self._validate(request)
-        if self._uses_source(request):
+        if uses_source(request):
             self._ctx.build_source(request.source)  # fail fast when it isn't configured
         job = self._runner.submit(
             INGEST_JOB, request.model_dump(mode="json"), owner_id=owner_id, priority=priority
@@ -354,144 +565,6 @@ class IngestService:
             actor=principal.actor,
             priority=principal.kind == "service" and request.kind in ("metadata", "prices"),
         )
-
-    def run(self, request: IngestRequest, progress: JobContext | None = None) -> IngestResultView:
-        """Run ``request``. As a job it parks between two tickers when the
-        app restarts and goes on with the tickers left (REQ-OPS-CD-48)."""
-        self._validate(request)
-        cursor = PartCursor.of(progress)
-        stop = park_asked(progress)
-        if request.kind == "borrow":
-            asked, part = self._run_borrow(request, cursor, stop)
-        elif request.kind == "options":
-            asked, part = self._run_options(request, cursor, stop)
-        elif request.kind in ingest_kinds.RUNS:
-            with self._ctx.lake() as lake:
-                asked = list(request.tickers)
-                part = ingest_kinds.RUNS[request.kind](self._ctx, request, lake)
-        else:
-            asked, part = self._run_pipeline(request, cursor, stop)
-        total = (cursor or PartCursor()).add(asked, part)
-        unread = [*total.state.get(_UNREAD, []), *getattr(part, "events_unread", ())]
-        if unread:
-            total.state = {**total.state, _UNREAD: unread}
-        total.park_if_left()
-        if request.kind == "prices" and total.tickers_ok and self._after_prices is not None:
-            self._after_prices()
-        return IngestResultView(
-            run_id=part.run_id,
-            kind=part.kind,
-            # a part that stopped early is an error, whatever was stored before
-            status=(
-                part.status if cursor is None or getattr(part, "not_tried", ()) else total.status
-            ),
-            tickers_ok=total.tickers_ok,
-            tickers_failed=total.tickers_failed,
-            quality=IngestQualityView.parse(getattr(part, "quality", None)),
-            events_unread=unread,
-            outage=getattr(part, "outage", False),
-        )
-
-    def _run_pipeline(
-        self, request: IngestRequest, cursor: PartCursor | None, stop: Callable[[], bool] | None
-    ) -> tuple[list[str], IngestRunResult]:
-        source = self._ctx.build_source(request.source)
-        with self._ctx.lake() as lake:
-            pipeline = build_ingest_pipeline(self._ctx.settings, source, lake, stop=stop)
-            tickers = list(request.tickers)
-            if cursor is not None:
-                tickers = cursor.tickers_left
-            elif not tickers and request.exchange:
-                plan([("list", "Listing tickers", 1), ("fetch", "Fetching", 9)])
-                with step("list", "Listing tickers", weight=1) as listing:
-                    tickers = source.list_tickers(request.exchange)
-                    listing.detail(f"{len(tickers)} tickers on {request.exchange}")
-            elif not tickers and request.kind == "funds":
-                # Found here, inside the job, so its parameters never name
-                # what people hold (REQ-BOOKS-LT-8).
-                from stonks.funds.held import held_funds
-
-                with self._ctx.state() as state:
-                    tickers = held_funds(state, lake)
-            # the pipeline reports "Fetching", one ticker at a time
-            result = self._dispatch(pipeline, request, tickers)
-            if request.kind == "fundamentals" and tickers:
-                # As `stonks ingest fundamentals` does: the accounting
-                # identities of what just landed are checked again.
-                waiting = set(result.left)
-                ingest_kinds.audit_statements_of(
-                    self._ctx, lake, [t for t in tickers if t not in waiting]
-                )
-            return tickers, result
-
-    def _run_borrow(
-        self, request: IngestRequest, cursor: PartCursor | None, stop: Callable[[], bool] | None
-    ) -> tuple[list[str], IngestRunResult]:
-        from stonks.ingest.sources.ibkr_borrow import IbkrBorrowDataSource, resolve_markets
-
-        cfg = self._ctx.settings.sources.ibkr_borrow
-        markets = list(resolve_markets(request.markets, cfg.markets))
-        if cursor is not None:
-            markets = cursor.tickers_left
-        source = IbkrBorrowDataSource.from_config(cfg)
-        with self._ctx.lake() as lake:
-            pipeline = build_ingest_pipeline(self._ctx.settings, source, lake, stop=stop)
-            return markets, pipeline.run_borrow_rates(markets)
-
-    def _run_options(
-        self, request: IngestRequest, cursor: PartCursor | None, stop: Callable[[], bool] | None
-    ) -> tuple[list[str], OptionIngestResult]:
-        """End-of-day option chains (forward only, ADV2) of the named
-        underlyings, or of every held and watched one (ADV3). One
-        ``ingest_runs`` row with the underlyings that loaded and failed."""
-        from stonks.options.data.budget import (
-            estimate_calls,
-            options_budget,
-            request_cost,
-            store_spent,
-        )
-        from stonks.options.ingest import OptionIngestResult, ingest_option_quotes
-        from stonks.options.snapshot import snapshot_underlyings
-
-        tickers = list(request.tickers)
-        if cursor is not None:
-            tickers = cursor.tickers_left
-        elif not tickers:
-            with self._ctx.state() as state:
-                tickers = list(snapshot_underlyings(state))
-        source = self._ctx.build_source(request.source)
-        settings = self._ctx.settings
-        with self._ctx.state() as state:
-            # the backfill's daily allowance meters this run too (REQ-ADV-OPTDATA-15)
-            budget = options_budget(settings, source, state)
-        with self._ctx.lake() as lake:
-            if not tickers:
-                run_id = lake.open_ingest_run(source.source_id, "options")
-                lake.close_ingest_run(run_id, 0, 0, "ok", rows_written=0)
-                return [], OptionIngestResult(run_id=run_id, status="ok", rows=0)
-            try:
-                result = ingest_option_quotes(
-                    source,
-                    lake,
-                    tickers,
-                    since=request.since,
-                    until=request.until,
-                    max_expiry_days=365,
-                    strike_band=0.3,
-                    stop=stop,
-                    budget=budget,
-                    calls_needed=estimate_calls(
-                        len(tickers),
-                        request.since,
-                        request.until,
-                        cost_per_request=request_cost(settings, source.source_id),
-                    ),
-                )
-            finally:
-                if budget is not None:
-                    with self._ctx.state() as state:
-                        store_spent(budget, state)
-            return tickers, result
 
     def sources(self, principal: Principal | None = None) -> list[DataSourceInfo]:
         """Every data source the registry knows and whether it is usable.
@@ -527,27 +600,6 @@ class IngestService:
             )
         return out
 
-    def _dispatch(
-        self, pipeline: IngestPipeline, req: IngestRequest, tickers: list[str]
-    ) -> IngestRunResult:
-        if req.kind == "prices":
-            return pipeline.run_prices(tickers, since=req.since, until=req.until)
-        if req.kind == "intraday":
-            return pipeline.run_intraday_bars(
-                tickers, Interval.parse(req.interval or ""), since=req.since, until=req.until
-            )
-        if req.kind == "fundamentals":
-            return pipeline.run_fundamentals(tickers)
-        if req.kind == "funds":
-            return pipeline.run_fund_holdings(tickers)
-        return pipeline.run_metadata(tickers, req.parts)
-
-    @staticmethod
-    def _uses_source(req: IngestRequest) -> bool:
-        if req.kind in ingest_kinds.RUNS:
-            return req.kind in ingest_kinds.USES_SOURCE
-        return req.kind != "borrow"
-
     def _validate(self, req: IngestRequest) -> None:
         limit = self._ctx.settings.ingest.requests.max_tickers
         if len(req.tickers) > limit:
@@ -555,11 +607,7 @@ class IngestService:
                 f"too many tickers: {len(req.tickers)} asked, at most {limit} per ingest "
                 "([ingest.requests] max_tickers)"
             )
-        if req.interval is not None:
-            try:
-                Interval.parse(req.interval)
-            except (ValueError, TypeError) as exc:
-                raise ValidationError(f"invalid interval {req.interval!r}: {exc}") from None
+        self._check_interval(req)
 
     def _handle(self, params: dict[str, Any], ctx: JobContext) -> IngestResultView:
         request = IngestRequest.model_validate(params)

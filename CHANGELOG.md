@@ -38,6 +38,12 @@ Going back to 1.0.0 after this upgrade means restoring the backup taken before i
 - Upgrading: Stonks loads only the `.env` of its own checkout or install. A `.env` in a folder above it is no longer picked up: move it, or name it with `STONKS_ENV_FILE`. See [docs/container-env.md](docs/container-env.md#which-env-is-read).
 - A `stonks` command that changes data names its data folder on stderr.
 
+### Shell commands
+
+- Upgrading: every refused command ends with exit code 2. A name that is not there, a change that conflicts, a refused promotion and a trading run that cannot start ended with 1 in some commands before. 1 now only means a failed check or failed work. `stonks options ingest` ends with 1 when every name failed.
+- `stonks lab run` and `stonks lab sweep` follow the app's limits, window checks and defaults: the random tuner with 20 trials. Name `--tuner grid` for a full grid.
+- `stonks tick` takes `--reason`, and each run leaves a row in the audit log. `stonks universe` changes take `--reason` too, and need it for the universe the daily run trades.
+
 ### Code strategies and lab workers
 
 - Upgrading: `[api] allow_code_strategies` works only when Stonks runs on Linux, as in its Docker image. On Windows and macOS it stays off, and the console says why.

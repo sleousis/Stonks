@@ -38,182 +38,6 @@ def _ingest(app: RunningApp, body: dict[str, Any], *, what: str) -> None:
 # ---- ingest ---------------------------------------------------------------------------
 
 
-def ingest_prices(
-    app: RunningApp,
-    *,
-    tickers: str | None,
-    exchange: str | None,
-    asset_class: str | None,
-    since: str | None,
-    until: str | None,
-    source_id: str,
-) -> None:
-    from stonks import cli
-
-    names = cli.price_tickers(tickers, exchange, asset_class)
-    body = _given(
-        kind="prices",
-        source=source_id,
-        tickers=names.tickers or None,
-        exchange=names.exchange,
-        since=since,
-        until=until,
-    )
-    _ingest(app, body, what="price ingest")
-
-
-def ingest_fundamentals(
-    app: RunningApp, *, tickers: str, asset_class: str | None, source_id: str
-) -> None:
-    body = {"kind": "fundamentals", "source": source_id, "tickers": split_csv(tickers)}
-    _ingest(app, body, what="fundamentals ingest")
-
-
-def ingest_metadata(
-    app: RunningApp, *, tickers: str | None, asset_class: str | None, source_id: str
-) -> None:
-    from stonks import cli
-
-    # The route takes tickers only, so a class is listed here first.
-    names = cli.metadata_tickers(
-        tickers, asset_class, lambda: cli._build_source(app.settings, source_id)
-    )
-    body = {"kind": "metadata", "source": source_id, "tickers": names}
-    _ingest(app, body, what="metadata ingest")
-
-
-def ingest_intraday(
-    app: RunningApp,
-    *,
-    tickers: str,
-    interval: str,
-    since: str | None,
-    until: str | None,
-    source_id: str,
-) -> None:
-    body = _given(
-        kind="intraday",
-        source=source_id,
-        tickers=split_csv(tickers),
-        interval=interval,
-        since=since,
-        until=until,
-    )
-    _ingest(app, body, what="intraday ingest")
-
-
-def ingest_macro(
-    app: RunningApp, *, countries: str, indicators: str | None, source_id: str
-) -> None:
-    wanted = split_csv(indicators)
-    if [w.lower() for w in wanted] == ["all"]:
-        wanted = ["all"]
-    body = {
-        "kind": "macro",
-        "source": source_id,
-        "countries": [c.upper() for c in split_csv(countries)],
-        "indicators": wanted,
-    }
-    _ingest(app, body, what="macro ingest")
-
-
-def ingest_tvl(app: RunningApp, *, chains: str, since: str | None, source_id: str) -> None:
-    body = _given(kind="tvl", source=source_id, chains=split_csv(chains), since=since)
-    _ingest(app, body, what="TVL ingest")
-
-
-def ingest_fx(app: RunningApp, *, pairs: str | None, since: str | None, source_id: str) -> None:
-    body = _given(kind="fx", source=source_id, pairs=split_csv(pairs), since=since)
-    _ingest(app, body, what="FX ingest")
-
-
-def ingest_borrow(app: RunningApp, *, markets: str | None) -> None:
-    _ingest(app, {"kind": "borrow", "markets": split_csv(markets)}, what="borrow rate ingest")
-
-
-def ingest_funds(app: RunningApp, *, tickers: str, source_id: str) -> None:
-    body = {"kind": "funds", "source": source_id, "tickers": split_csv(tickers)}
-    _ingest(app, body, what="fund holdings ingest")
-
-
-def ingest_edgar(
-    app: RunningApp,
-    *,
-    tickers: str | None,
-    filers: str | None,
-    kinds: str,
-    since: str | None,
-    until: str | None,
-) -> None:
-    chosen = set(split_csv(kinds))
-    for kind in ("filings", "insiders", "holdings", "facts"):
-        if kind not in chosen:
-            continue
-        names = {"filers": split_csv(filers)} if kind == "holdings" else {}
-        names = names or {"tickers": split_csv(tickers)}
-        body = {"kind": kind, **names, **_given(since=since, until=until)}
-        _ingest(app, body, what=f"EDGAR {kind} ingest")
-
-
-def ingest_europe(app: RunningApp, *, tickers: str | None, since: str | None) -> None:
-    body = {"kind": "europe", "tickers": split_csv(tickers), **_given(since=since)}
-    _ingest(app, body, what="ingest of European yearly reports")
-
-
-def ingest_aggregate(
-    app: RunningApp, *, tickers: str, source_interval: str, target_interval: str
-) -> None:
-    body = {
-        "kind": "aggregate",
-        "tickers": split_csv(tickers),
-        "interval": source_interval,
-        "target_interval": target_interval,
-    }
-    _ingest(app, body, what="aggregation")
-
-
-def ingest_all_intervals(
-    app: RunningApp,
-    *,
-    tickers: str,
-    since: str | None,
-    until: str | None,
-    intraday_since: str | None,
-    source_id: str,
-) -> None:
-    body = _given(
-        kind="all_intervals",
-        source=source_id,
-        tickers=split_csv(tickers),
-        since=since,
-        until=until,
-        intraday_since=intraday_since,
-    )
-    _ingest(app, body, what="ingest of every interval")
-
-
-def options_ingest(
-    app: RunningApp,
-    *,
-    underlyings: str,
-    since: str | None,
-    until: str | None,
-    source_id: str,
-    max_expiry_days: int | None,
-    strike_band: float | None,
-) -> None:
-    if (max_expiry_days, strike_band) != (365, 0.3):
-        app.refuse("it keeps chains to 365 days and a 0.3 strike band: leave those options out")
-    body = _given(
-        kind="options",
-        source=source_id,
-        tickers=split_csv(underlyings),
-        since=since or None,
-        until=until or None,
-    )
-    _ingest(app, body, what="options ingest")
-
-
 def options_paper_day(app: RunningApp, *, as_of: str | None) -> None:
     from stonks.cli_options import _print_day
 
@@ -224,11 +48,6 @@ def options_paper_day(app: RunningApp, *, as_of: str | None) -> None:
             what="day of the options strategies",
         )
     )
-
-
-def audit_statements(app: RunningApp, *, tickers: str | None) -> None:
-    body = {"kind": "statement_audit", "tickers": split_csv(tickers)}
-    _ingest(app, body, what="statement audit")
 
 
 def backfill_run(
@@ -288,12 +107,6 @@ def calendars_refresh(
 # ---- universes and screens ------------------------------------------------------------
 
 
-def _definition_body(definition: Any) -> dict[str, Any]:
-    return definition.model_dump(
-        mode="json", include={"kind", "name", "description", "spec"}, exclude_none=True
-    )
-
-
 def universe_create(
     app: RunningApp,
     *,
@@ -304,11 +117,14 @@ def universe_create(
     spec: str | None,
     name: str | None,
     description: str | None,
+    reason: str | None,
 ) -> None:
-    from stonks.universes.commands import _definition
+    from stonks.universes.commands import _definition, definition_body
 
     made = _definition(universe_id, kind, tickers, csv, spec, name, description)
-    app.post("/api/universes", {"id": universe_id, **_definition_body(made)}, what="new universe")
+    app.post(
+        "/api/universes", {"id": universe_id, **definition_body(made, reason)}, what="new universe"
+    )
     app.done(f"created {universe_id} ({kind}); refresh it to add members")
 
 
@@ -322,28 +138,29 @@ def universe_update(
     spec: str | None,
     name: str | None,
     description: str | None,
+    reason: str | None,
 ) -> None:
-    from stonks.universes.commands import _definition
+    from stonks.universes.commands import changed_definition, definition_body
 
     path = f"/api/universes/{_seg(universe_id)}"
     current = app.get(path, what="universe change")
-    new_kind = kind or current["kind"]
-    changed = _definition(
-        universe_id,
-        new_kind,
-        tickers,
-        csv,
-        spec,
-        current.get("name") if name is None else name,
-        current.get("description") if description is None else description,
-        current=current["spec"] if new_kind == current["kind"] else {},
+    changed = changed_definition(
+        current,
+        universe_id=universe_id,
+        kind=kind,
+        tickers=tickers,
+        csv=csv,
+        spec=spec,
+        name=name,
+        description=description,
     )
-    app.put(path, _definition_body(changed), what="universe change")
+    app.put(path, definition_body(changed, reason), what="universe change")
     app.done(f"updated {universe_id}; refresh it to rebuild the members")
 
 
-def universe_delete(app: RunningApp, *, universe_id: str, yes: bool) -> None:
-    app.delete(f"/api/universes/{_seg(universe_id)}", what="universe delete")
+def universe_delete(app: RunningApp, *, universe_id: str, yes: bool, reason: str | None) -> None:
+    query = f"?reason={_seg(reason)}" if reason else ""
+    app.delete(f"/api/universes/{_seg(universe_id)}{query}", what="universe delete")
     app.done(f"deleted {universe_id}")
 
 
@@ -360,12 +177,14 @@ def universe_ensure(
     app.job(f"/api/universes/{_seg(universe_id)}/ensure", body, what="fetch of missing bars")
 
 
-def universe_import_index(app: RunningApp, *, index_id: str, path: Path, fmt: str | None) -> None:
-    body = {
-        "index_id": index_id,
-        "format": fmt or ("json" if path.suffix.lower() == ".json" else "csv"),
-        "content": path.read_text(encoding="utf-8"),
-    }
+def universe_import_index(
+    app: RunningApp, *, index_id: str, path: Path, fmt: str | None, reason: str | None
+) -> None:
+    from stonks.cli_common import call
+    from stonks.universes.commands import index_history_body
+
+    made = call(lambda: index_history_body(index_id, path, fmt, reason))
+    body = made.model_dump(mode="json", exclude_none=True)
     view = app.post("/api/universes/index-history", body, what="index import")
     app.done(f"{index_id}: {view['constituents']} constituents, {view['changes']} changes")
 
@@ -517,6 +336,7 @@ def screener_universe(
     rebalance: str,
     name: str | None,
     refresh: bool,
+    reason: str | None,
 ) -> None:
     from stonks.cli_screener import _spec
 
@@ -530,6 +350,7 @@ def screener_universe(
         rebalance=rebalance,
         name=name,
         refresh=refresh,
+        reason=reason,
     )
     view = app.post("/api/screener/universes", body, what="universe from a screen")
     for warning in view.get("warnings") or []:
